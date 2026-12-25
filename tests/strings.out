@@ -1,0 +1,16 @@
+Language: PL/I      |
+Length of fixed NAME:   10                      trimmed:                4
+INDEX of World:         8
+SUBSTR:                 World                   Hello
+After pseudovariable:   HOWDY, World
+Upper/lower:            HOWDY, WORLD            howdy, world
+Reverse:                desserts
+Translate:              a+b+c
+Repeat:                 ababab                  xyxyxy
+Verify:                 4
+Equal with padding?     '1'B
+Bits:                   '10110000'B             '01001111'B             '10110000'B             '10111111'B
+Number to string: [42] [3.75]
+'123' + 1 =             124
+Left[abc   ]  Right[   abc]
+[exit 0]

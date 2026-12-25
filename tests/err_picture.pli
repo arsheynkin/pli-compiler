@@ -1,0 +1,4 @@
+/* a picture can have only one sign */
+T: PROC OPTIONS(MAIN);
+  DCL A PIC '+99-';
+END T;

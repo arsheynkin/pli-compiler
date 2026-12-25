@@ -1,0 +1,15 @@
+producer: put           apples
+consumer: got           APPLES
+producer: put           bread
+consumer: got           BREAD
+producer: put           cheese
+consumer: got           CHEESE
+producer: put           dates
+consumer: got           DATES
+producer: put           eggs
+consumer: got           EGGS
+producer: put           *end*
+consumer: end of input
+
+Both tasks finished; letters moved:             26
+[exit 0]

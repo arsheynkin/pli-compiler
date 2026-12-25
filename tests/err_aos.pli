@@ -1,0 +1,6 @@
+/* an element of an array of structures cannot be transmitted by record I/O */
+T: PROC OPTIONS(MAIN);
+  DCL 1 S(3), 2 A FIXED BIN, 2 B CHAR(2);
+  DCL F FILE RECORD OUTPUT;
+  WRITE FILE(F) FROM(S(2));
+END T;

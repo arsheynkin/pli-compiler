@@ -1,0 +1,39 @@
+/* Array expressions, cross sections, LABEL variables, condition prefixes and overlays */
+VECTORS: PROC OPTIONS(MAIN);
+   DCL (X(5), Y(5)) FLOAT DEC(6), M(3,3) FIXED BIN(31), (I, J) FIXED BIN(31);
+   DCL NEXT LABEL;
+
+   X = 1; DO I = 1 TO 5; Y(I) = I; END;
+   PUT SKIP LIST('dot product X.Y =', SUM(X * Y));
+   PUT SKIP LIST('|Y| =', SQRT(SUM(Y * Y)));
+   Y = Y * 2 - X;
+   PUT SKIP LIST('2Y - X =', Y);
+   IF ALL(Y > 0) THEN PUT SKIP LIST('every element is positive');
+
+   DO I = 1 TO 3; DO J = 1 TO 3; M(I, J) = I * 10 + J; END; END;
+   M(*, 2) = M(*, 1) + M(*, 3);          /* a column from two others */
+   PUT SKIP LIST('row 2:', M(2, *));
+   PUT SKIP LIST('column sums:', SUM(M(*, 1)), SUM(M(*, 2)), SUM(M(*, 3)));
+
+   /* label variables and subscripted labels */
+   DO I = 1 TO 3;
+      NEXT = STEP(I);
+      GO TO NEXT;
+STEP(1): PUT SKIP LIST('step one'); GO TO DONE;
+STEP(2): PUT SKIP LIST('step two'); GO TO DONE;
+STEP(3): PUT SKIP LIST('step three');
+DONE: END;
+
+   /* condition prefixes: disable ZERODIVIDE for one statement */
+   ON ZERODIVIDE BEGIN; PUT SKIP LIST('ZERODIVIDE raised'); GO TO AFTER; END;
+   I = 0;
+   X(1) = 1 / I;
+AFTER: ;
+   (NOZERODIVIDE): X(2) = 1 / I;
+   PUT SKIP LIST('with NOZERODIVIDE no condition was raised');
+
+   /* a based variable overlaying the bytes of another */
+   DCL N FIXED BIN(31) INIT(1347569985), C4 CHAR(4) BASED(P), P PTR;
+   P = ADDR(N);
+   PUT SKIP LIST('the bytes of', N, 'are', C4);
+END VECTORS;

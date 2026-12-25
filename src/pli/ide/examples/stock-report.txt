@@ -1,0 +1,15 @@
+STOCK REPORT                           page  1
+
+Code    Item                Qty      Price     Value
+
+A100    Widget                 35      2.50      87.50
+B220    Gadget                 20     13.95     279.00
+C310    Sprocket               23      0.75      17.25
+D040    Flange                 40      4.10     164.00
+STOCK REPORT                           page  2
+
+Code    Item                Qty      Price     Value
+
+E555    Doohickey              50     99.00    4950.00
+
+Total value                                        5497.75

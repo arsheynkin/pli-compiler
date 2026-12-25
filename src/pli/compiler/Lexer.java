@@ -1,0 +1,238 @@
+package pli.compiler;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Converts PL/I source text into tokens. Identifiers and keywords are upper-cased. */
+final class Lexer {
+    enum T { IDENT, NUMBER, STRING, BITSTRING, WSTRING, OP, EOF }
+
+    static final class Token {
+        final T type;
+        final String text;
+        final int line;
+
+        Token(T type, String text, int line) {
+            this.type = type;
+            this.text = text;
+            this.line = line;
+        }
+
+        boolean is(String s) {
+            return (type == T.OP || type == T.IDENT) && text.equals(s);
+        }
+
+        @Override
+        public String toString() {
+            switch (type) {
+                case EOF: return "end of file";
+                case STRING: return "'" + text + "'";
+                case WSTRING: return "'" + text + "'W";
+                case BITSTRING: return "'" + text + "'B";
+                default: return "'" + text + "'";
+            }
+        }
+    }
+
+    private final String src;
+    private int pos = 0;
+    private int line = 1;
+    private final List<Token> out = new ArrayList<>();
+
+    Lexer(String src) {
+        this.src = src;
+    }
+
+    static boolean identStart(char c) {
+        return Character.isLetter(c) || c == '_' || c == '#' || c == '@' || c == '$';
+    }
+
+    static boolean identPart(char c) {
+        return identStart(c) || Character.isDigit(c);
+    }
+
+    private char peek(int k) {
+        int p = pos + k;
+        return p < src.length() ? src.charAt(p) : '\0';
+    }
+
+    List<Token> run() {
+        while (true) {
+            skipSpaceAndComments();
+            if (pos >= src.length()) break;
+            char c = src.charAt(pos);
+            int startLine = line;
+            if (identStart(c)) {
+                int s = pos;
+                while (pos < src.length() && identPart(src.charAt(pos))) pos++;
+                out.add(new Token(T.IDENT, src.substring(s, pos).toUpperCase(), startLine));
+            } else if (Character.isDigit(c) || (c == '.' && Character.isDigit(peek(1)))) {
+                lexNumber();
+            } else if (c == '\'' || c == '"') {
+                lexString(c);
+            } else {
+                lexOp();
+            }
+        }
+        out.add(new Token(T.EOF, "", line));
+        return out;
+    }
+
+    private void skipSpaceAndComments() {
+        while (pos < src.length()) {
+            char c = src.charAt(pos);
+            if (c == '\n') {
+                line++;
+                pos++;
+                if (atProcessLine()) skipLine();
+            } else if (Character.isWhitespace(c)) {
+                pos++;
+            } else if (c == '/' && peek(1) == '*') {
+                int startLine = line;
+                pos += 2;
+                while (pos < src.length() && !(src.charAt(pos) == '*' && peek(1) == '/')) {
+                    if (src.charAt(pos) == '\n') line++;
+                    pos++;
+                }
+                if (pos >= src.length()) throw new CompileError(startLine, "unterminated comment");
+                pos += 2;
+            } else if (pos == 0 && atProcessLine()) {
+                skipLine();
+            } else {
+                break;
+            }
+        }
+    }
+
+    /** *PROCESS and %PROCESS compiler-option lines are ignored. */
+    private boolean atProcessLine() {
+        int p = pos;
+        while (p < src.length() && (src.charAt(p) == ' ' || src.charAt(p) == '\t')) p++;
+        if (p >= src.length()) return false;
+        char c = src.charAt(p);
+        if (c != '*' && c != '%') return false;
+        return src.regionMatches(true, p + 1, "PROCESS", 0, 7);
+    }
+
+    private void skipLine() {
+        while (pos < src.length() && src.charAt(pos) != '\n') pos++;
+    }
+
+    private void lexNumber() {
+        int s = pos;
+        while (Character.isDigit(peek(0))) pos++;
+        if (peek(0) == '.' && peek(1) != '.') {
+            pos++;
+            while (Character.isDigit(peek(0))) pos++;
+        }
+        boolean otherExp = false;
+        if ("EeDdQq".indexOf(peek(0)) >= 0
+                && (Character.isDigit(peek(1)) || ((peek(1) == '+' || peek(1) == '-') && Character.isDigit(peek(2))))) {
+            // 1.5E3; also 1.5D3 and 1.5Q3 (double and extended precision): the same here
+            otherExp = "Ee".indexOf(peek(0)) < 0;
+            pos += 2;
+            while (Character.isDigit(peek(0))) pos++;
+        }
+        if ((peek(0) == 'I' || peek(0) == 'i') && !identPart(peek(1))) {
+            // an imaginary constant: 2I, 1.5I, 3E2I
+            pos++;
+            out.add(new Token(T.NUMBER, src.substring(s, pos - 1) + "I", line));
+            return;
+        }
+        if ((peek(0) == 'S' || peek(0) == 's') && src.regionMatches(true, pos, "SUB", 0, 3) && !identPart(peek(3))
+                && src.substring(s, pos).matches("\\d+")) {
+            // iSUB in the base of a DEFINED array: 1SUB is the first subscript of the defined item
+            pos += 3;
+            out.add(new Token(T.IDENT, src.substring(s, pos).toUpperCase(), line));
+            return;
+        }
+        if (identStart(peek(0))) {
+            throw new CompileError(line, "unsupported numeric constant suffix '" + peek(0) + "' after " + src.substring(s, pos));
+        }
+        String num = src.substring(s, pos).toUpperCase();
+        if (otherExp) num = num.replace('D', 'E').replace('Q', 'E');
+        out.add(new Token(T.NUMBER, num, line));
+    }
+
+    private void lexString(char q) {
+        int startLine = line;
+        pos++;
+        StringBuilder sb = new StringBuilder();
+        while (true) {
+            if (pos >= src.length()) throw new CompileError(startLine, "unterminated string constant");
+            char c = src.charAt(pos);
+            if (c == q) {
+                if (peek(1) == q) {
+                    sb.append(q);
+                    pos += 2;
+                    continue;
+                }
+                pos++;
+                break;
+            }
+            if (c == '\n') line++;
+            sb.append(c);
+            pos++;
+        }
+        char suf = Character.toUpperCase(peek(0));
+        if (suf == 'B' && !identPart(peek(1))) {
+            pos++;
+            String bits = sb.toString();
+            for (char b : bits.toCharArray())
+                if (b != '0' && b != '1') throw new CompileError(startLine, "invalid bit string constant '" + bits + "'B");
+            out.add(new Token(T.BITSTRING, bits, startLine));
+        } else if ((suf == 'W' || suf == 'G') && (!identPart(peek(1))
+                || (Character.toUpperCase(peek(1)) == 'X' && !identPart(peek(2))))) {
+            // 'text'W, 'text'G: WIDECHAR / GRAPHIC; '0041'WX, '0041'GX: the same in hexadecimal (4 digits a character)
+            boolean hx = Character.toUpperCase(peek(1)) == 'X';
+            pos += hx ? 2 : 1;
+            String t = sb.toString();
+            if (hx) {
+                if (t.length() % 4 != 0) throw new CompileError(startLine, "a WX string needs 4 hexadecimal digits per character");
+                StringBuilder r = new StringBuilder();
+                try {
+                    for (int i = 0; i < t.length(); i += 4) r.append((char) Integer.parseInt(t.substring(i, i + 4), 16));
+                } catch (NumberFormatException e) {
+                    throw new CompileError(startLine, "invalid hexadecimal string '" + t + "'WX");
+                }
+                t = r.toString();
+            }
+            out.add(new Token(T.WSTRING, t, startLine));
+        } else if (suf == 'X' && !identPart(peek(1))) {
+            pos++;
+            String hex = sb.toString();
+            if (hex.length() % 2 != 0) throw new CompileError(startLine, "hex string must have an even number of digits");
+            StringBuilder r = new StringBuilder();
+            for (int i = 0; i < hex.length(); i += 2) r.append((char) Integer.parseInt(hex.substring(i, i + 2), 16));
+            out.add(new Token(T.STRING, r.toString(), startLine));
+        } else {
+            out.add(new Token(T.STRING, sb.toString(), startLine));
+        }
+    }
+
+    private static final String[] OPS = {
+        "||=", "**", "||", "^=", "<=", ">=", "^<", "^>", "<>", "+=", "-=", "*=", "/=", "->", "=>", "!!",
+        "+", "-", "*", "/", "=", "<", ">", "(", ")", ",", ";", ":", ".", "&", "|", "^", "%", "!"
+    };
+
+    private void lexOp() {
+        char c = src.charAt(pos);
+        // normalise the various NOT signs to ^
+        if (c == '¬' || c == '~') {
+            c = '^';
+        }
+        String rest = c + src.substring(pos + 1, Math.min(src.length(), pos + 3));
+        for (String op : OPS) {
+            if (rest.startsWith(op)) {
+                pos += op.length();
+                String t = op;
+                if (t.equals("<>")) t = "^=";
+                else if (t.equals("!!")) t = "||";
+                else if (t.equals("!")) t = "|";
+                out.add(new Token(T.OP, t, line));
+                return;
+            }
+        }
+        throw new CompileError(line, "unexpected character '" + c + "'");
+    }
+}

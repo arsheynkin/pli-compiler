@@ -1,0 +1,35 @@
+/* Matrix multiplication with two-dimensional arrays */
+MATRIX: PROCEDURE OPTIONS(MAIN);
+   DECLARE A(3,4) FLOAT DECIMAL(6) INIT(1, 2, 3, 4,
+                                        5, 6, 7, 8,
+                                        9, 10, 11, 12);
+   DECLARE B(4,2) FLOAT DECIMAL(6) INIT(1, 0,
+                                        0, 1,
+                                        1, 1,
+                                        2, -1);
+   DECLARE C(3,2) FLOAT DECIMAL(6);
+   DECLARE (I, J, K) FIXED BINARY;
+
+   C = 0;
+   DO I = 1 TO HBOUND(A, 1);
+      DO J = 1 TO HBOUND(B, 2);
+         DO K = 1 TO HBOUND(A, 2);
+            C(I,J) = C(I,J) + A(I,K) * B(K,J);
+         END;
+      END;
+   END;
+
+   CALL SHOW('A', A);
+   CALL SHOW('B', B);
+   CALL SHOW('A x B', C);
+
+   SHOW: PROCEDURE(NAME, M);
+      DECLARE NAME CHAR(*);
+      DECLARE M(*,*) FLOAT DECIMAL(6);
+      DECLARE (R, S) FIXED BINARY;
+      PUT SKIP(2) EDIT(NAME, ' =') (A, A);
+      DO R = 1 TO HBOUND(M, 1);
+         PUT SKIP EDIT((M(R,S) DO S = 1 TO HBOUND(M, 2))) (F(7,1));
+      END;
+   END SHOW;
+END MATRIX;

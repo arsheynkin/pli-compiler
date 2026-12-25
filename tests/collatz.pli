@@ -1,0 +1,44 @@
+/* Collatz sequences: n -> n/2 if even, 3n+1 if odd */
+COLLATZ: PROCEDURE OPTIONS(MAIN);
+   DECLARE (N, BEST, BEST_LEN, LEN) FIXED BINARY(31) INIT(0);
+
+   PUT LIST('Sequence for 27:');
+   PUT SKIP;
+   N = 27;
+   DO WHILE(N ^= 1);
+      PUT EDIT(N) (F(6));
+      IF MOD(STEPS_SO_FAR(), 12) = 0 THEN PUT SKIP;
+      IF MOD(N, 2) = 0 THEN N = N / 2;
+      ELSE N = 3 * N + 1;
+   END;
+   PUT EDIT(1) (F(6));
+
+   DO N = 1 TO 100000;
+      LEN = CHAIN(N);
+      IF LEN > BEST_LEN THEN DO;
+         BEST = N;
+         BEST_LEN = LEN;
+      END;
+   END;
+   PUT SKIP(2) LIST('Longest chain below 100000 starts at', BEST);
+   PUT SKIP LIST('and has', BEST_LEN, 'steps.');
+
+   STEPS_SO_FAR: PROCEDURE RETURNS(FIXED BINARY(31));
+      DECLARE K FIXED BINARY(31) STATIC INIT(0);
+      K = K + 1;
+      RETURN(K);
+   END STEPS_SO_FAR;
+
+   CHAIN: PROCEDURE(START) RETURNS(FIXED BINARY(31));
+      DECLARE START FIXED BINARY(31);
+      DECLARE (X, STEPS) FIXED BINARY(63);
+      X = START;
+      STEPS = 0;
+      DO WHILE(X ^= 1);
+         IF MOD(X, 2) = 0 THEN X = X / 2;
+         ELSE X = 3 * X + 1;
+         STEPS = STEPS + 1;
+      END;
+      RETURN(STEPS);
+   END CHAIN;
+END COLLATZ;

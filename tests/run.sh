@@ -1,0 +1,64 @@
+#!/bin/sh
+# Regression tests: compiles and runs each tests/*.pli, comparing stdout+stderr+exit code
+# with tests/NAME.out, then the Rosetta Code programs in tests/rosetta (ROSETTA=0 skips them).
+# Use "tests/run.sh --update" to record new expected output.
+#   NAME.in    standard input for the program (default: none)
+#   NAME.args  more compiler arguments, e.g. other source files or -L lib
+# Files the programs create should be named *.tmp; they are removed after each test.
+cd "$(dirname "$0")"
+PLIC="../plic"
+pass=0; fail=0
+for src in *.pli; do
+    name=${src%.pli}
+    input=/dev/null
+    [ -f "$name.in" ] && input="$name.in"
+    extra=""
+    [ -f "$name.args" ] && extra=$(cat "$name.args")
+    # shellcheck disable=SC2086
+    actual=$($PLIC -r "$src" $extra < "$input" 2>&1; echo "[exit $?]")
+    rm -f ./*.tmp
+    if [ "$1" = "--update" ]; then
+        printf '%s\n' "$actual" > "$name.out"
+        echo "recorded $name"
+        continue
+    fi
+    if [ "$actual" = "$(cat "$name.out" 2>/dev/null)" ]; then
+        pass=$((pass + 1))
+    else
+        fail=$((fail + 1))
+        echo "FAIL: $name"
+        printf '%s\n' "$actual" | diff "$name.out" - | head -20
+    fi
+done
+[ "$1" = "--update" ] && exit 0
+
+# a stand-alone jar must run with only the run-time library it carries
+tmp=$(mktemp -d)
+for prog in hello tasks linkedlist; do
+    if $PLIC -o "$tmp/$prog.jar" "$prog.pli" 2>/dev/null \
+        && [ "$(cd "$tmp" && java -jar "$prog.jar" 2>&1; echo "[exit $?]")" = "$(cat "$prog.out")" ]; then
+        pass=$((pass + 1))
+    else
+        fail=$((fail + 1))
+        echo "FAIL: java -jar $prog.jar"
+    fi
+done
+
+# FETCH: a procedure compiled on its own (plic -c) is loaded when the program runs
+if $PLIC -c -o "$tmp/PLUGIN.jar" lib/plugin.pli 2>/dev/null && $PLIC -o "$tmp/fetchmain.jar" lib/fetchmain.pli 2>/dev/null \
+    && [ "$(cd "$tmp" && java -jar fetchmain.jar 2>&1; echo "[exit $?]")" = "$(cat lib/fetchmain.expected)" ]; then
+    pass=$((pass + 1))
+else
+    fail=$((fail + 1))
+    echo "FAIL: FETCH"
+fi
+rm -rf "$tmp"
+
+echo "$pass passed, $fail failed"
+ok=$fail
+
+# the Rosetta Code programs, if this copy has them (they are not in git): skip with ROSETTA=0
+if [ -x rosetta/run.sh ] && [ "${ROSETTA:-1}" != 0 ]; then
+    rosetta/run.sh || ok=1
+fi
+[ $ok -eq 0 ]

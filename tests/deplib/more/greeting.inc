@@ -1,0 +1,1 @@
+   DCL GREETING CHAR(5) INIT('hello');

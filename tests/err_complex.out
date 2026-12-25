@@ -1,0 +1,2 @@
+err_complex.pli:5: error: complex values can only be compared with = and ^= (compare ABS(z) or REAL(z))
+[exit 1]

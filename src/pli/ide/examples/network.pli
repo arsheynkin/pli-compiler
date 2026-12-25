@@ -1,0 +1,173 @@
+/* Network files: a file whose TITLE is a URL is a network connection, used with
+   the ordinary GET, PUT, READ and WRITE statements (an extension of this compiler).
+
+   Part 1: a small key-value store. The server is a task of this program that
+   waits for a client on port 47900 (TITLE('tcp://:47900')) and answers one line
+   for each request line:
+       SET key value   ->  OK
+       GET key         ->  the value, or NOT FOUND
+       LIST            ->  the number of keys, then one line per key
+       QUIT            ->  BYE, and the connection ends
+   The main procedure is the client (TITLE('tcp://localhost:47900')).
+   Two files with the same tcp:// title share one connection: one reads it and
+   the other writes it.
+
+   Part 2: an HTTP GET. Another task answers on port 47901 like a web server, and
+   the main procedure reads the page through TITLE('http://localhost:47901/...').
+   Put any real address there, e.g. TITLE('https://example.com/'), to read a page
+   from the web. */
+NETWORK: PROCEDURE OPTIONS(MAIN);
+   DECLARE (TO_SERVER, FROM_SERVER, PAGE) FILE STREAM;
+   DECLARE (STORE_DONE, WEB_DONE) EVENT;
+   DECLARE REQUESTS(9) CHARACTER(40) VARYING INIT(
+              'SET language PL/I', 'SET year 1964', 'SET designer IBM',
+              'GET year', 'GET colour', 'SET year 1966', 'GET year', 'LIST', 'QUIT');
+   DECLARE (REPLY, LINE) CHARACTER(200) VARYING;
+   DECLARE (I, J, N) FIXED BINARY(31);
+
+   PUT SKIP LIST('--- Part 1: a key-value store over tcp://');
+   CALL STORE_SERVER EVENT(STORE_DONE);
+   OPEN FILE(TO_SERVER)   TITLE('tcp://localhost:47900') OUTPUT,
+        FILE(FROM_SERVER) TITLE('tcp://localhost:47900') INPUT;
+   DO I = 1 TO HBOUND(REQUESTS, 1);
+      /* a line is sent when it ends: end each one with SKIP */
+      PUT FILE(TO_SERVER) EDIT(REQUESTS(I)) (A, SKIP);
+      GET FILE(FROM_SERVER) EDIT(REPLY) (L);
+      PUT SKIP EDIT('> ', REQUESTS(I), '< ', REPLY) (A, A, COL(25), A, A);
+      IF REQUESTS(I) = 'LIST' THEN DO;
+         N = REPLY;
+         DO J = 1 TO N;
+            GET FILE(FROM_SERVER) EDIT(REPLY) (L);
+            PUT SKIP EDIT('< ', REPLY) (COL(25), A, A);
+         END;
+      END;
+   END;
+   CLOSE FILE(TO_SERVER), FILE(FROM_SERVER);
+   WAIT(STORE_DONE);
+
+   PUT SKIP(2) LIST('--- Part 2: reading a page through http://');
+   CALL WEB_SERVER EVENT(WEB_DONE);
+   OPEN FILE(PAGE) TITLE('http://localhost:47901/report.txt') INPUT;
+   ON ENDFILE(PAGE) GOTO PAGE_READ;
+   N = 0;
+   DO FOREVER;
+      GET FILE(PAGE) EDIT(LINE) (L);
+      N = N + 1;
+      PUT SKIP EDIT(N, ' | ', LINE) (F(3), A, A);
+   END;
+PAGE_READ:
+   CLOSE FILE(PAGE);
+   WAIT(WEB_DONE);
+
+   /* a server that is not there: UNDEFINEDFILE, which an ON-unit can handle */
+   ON UNDEFINEDFILE(PAGE) BEGIN;
+      PUT SKIP LIST('No server on port 47902: UNDEFINEDFILE raised for file ' || ONFILE);
+      GOTO FINISHED;
+   END;
+   OPEN FILE(PAGE) TITLE('http://localhost:47902/') INPUT;
+FINISHED:
+   PUT SKIP LIST('Done.');
+
+/* ------------------------------------------------------------------ the store */
+STORE_SERVER: PROCEDURE;
+   DECLARE (REQUESTS_IN, REPLIES_OUT) FILE STREAM;
+   DECLARE 1 ENTRY_TABLE(20),
+             2 KEY   CHARACTER(20) VARYING,
+             2 VALUE CHARACTER(100) VARYING;
+   DECLARE (USED, K, BLANK) FIXED BINARY(31) INIT(0);
+   DECLARE (REQUEST, VERB, REST, NAME) CHARACTER(200) VARYING;
+
+   ON ENDFILE(REQUESTS_IN) GOTO HANG_UP;     /* the client went away */
+   OPEN FILE(REQUESTS_IN) TITLE('tcp://:47900') INPUT;   /* waits for a client */
+   OPEN FILE(REPLIES_OUT) TITLE('tcp://:47900') OUTPUT;  /* the same connection */
+   DO FOREVER;
+      GET FILE(REQUESTS_IN) EDIT(REQUEST) (L);
+      CALL SPLIT(REQUEST, VERB, REST);
+      SELECT (UPPERCASE(VERB));
+         WHEN ('SET') DO;
+            CALL SPLIT(REST, NAME, REST);
+            K = FIND(NAME);
+            IF K = 0 & USED < HBOUND(ENTRY_TABLE, 1) THEN DO;
+               USED = USED + 1;
+               K = USED;
+               KEY(K) = NAME;
+            END;
+            IF K = 0 THEN CALL ANSWER('FULL');
+            ELSE DO;
+               VALUE(K) = REST;
+               CALL ANSWER('OK');
+            END;
+         END;
+         WHEN ('GET') DO;
+            K = FIND(REST);
+            IF K = 0 THEN CALL ANSWER('NOT FOUND');
+            ELSE CALL ANSWER(VALUE(K));
+         END;
+         WHEN ('LIST') DO;
+            CALL ANSWER(TRIM(CHARACTER(USED)));
+            DO K = 1 TO USED;
+               CALL ANSWER(KEY(K) || ' = ' || VALUE(K));
+            END;
+         END;
+         WHEN ('QUIT') DO;
+            CALL ANSWER('BYE');
+            GOTO HANG_UP;
+         END;
+         OTHERWISE CALL ANSWER('ERROR unknown request ' || VERB);
+      END;
+   END;
+HANG_UP:
+   CLOSE FILE(REPLIES_OUT), FILE(REQUESTS_IN);
+
+   ANSWER: PROCEDURE(TEXT);
+      DECLARE TEXT CHARACTER(*) VARYING;
+      PUT FILE(REPLIES_OUT) EDIT(TEXT) (A, SKIP);
+   END ANSWER;
+
+   FIND: PROCEDURE(WANTED) RETURNS(FIXED BINARY(31));
+      DECLARE WANTED CHARACTER(*) VARYING, I FIXED BINARY(31);
+      DO I = 1 TO USED;
+         IF KEY(I) = WANTED THEN RETURN(I);
+      END;
+      RETURN(0);
+   END FIND;
+
+   /* the first word of S, and the rest after one blank */
+   SPLIT: PROCEDURE(S, FIRST, AFTER);
+      DECLARE (S, FIRST, AFTER) CHARACTER(*) VARYING, COPY CHARACTER(200) VARYING;
+      COPY = TRIM(S);
+      BLANK = INDEX(COPY, ' ');
+      IF BLANK = 0 THEN DO;
+         FIRST = COPY;
+         AFTER = '';
+      END;
+      ELSE DO;
+         FIRST = SUBSTR(COPY, 1, BLANK - 1);
+         AFTER = TRIM(SUBSTR(COPY, BLANK + 1));
+      END;
+   END SPLIT;
+END STORE_SERVER;
+
+/* ------------------------------------------------------- a one-page web server */
+WEB_SERVER: PROCEDURE;
+   DECLARE (BROWSER_IN, BROWSER_OUT) FILE STREAM;
+   DECLARE HEADER CHARACTER(500) VARYING;
+   DECLARE CR CHARACTER(1) INIT('0D'X);   /* HTTP lines end with CR LF */
+
+   OPEN FILE(BROWSER_IN)  TITLE('tcp://:47901') INPUT,
+        FILE(BROWSER_OUT) TITLE('tcp://:47901') OUTPUT;
+   HEADER = 'x';
+   DO WHILE (HEADER ^= '');               /* the request line and its headers */
+      GET FILE(BROWSER_IN) EDIT(HEADER) (L);
+      IF INDEX(HEADER, 'GET ') = 1 THEN
+         PUT SKIP LIST('(the web server was asked: ' || HEADER || ')');
+   END;
+   PUT FILE(BROWSER_OUT) EDIT('HTTP/1.0 200 OK' || CR,
+                              'Content-Type: text/plain; charset=utf-8' || CR,
+                              CR) (3 (A, SKIP));
+   PUT FILE(BROWSER_OUT) EDIT('Quarterly report', '================',
+                              'Sales        1,204 units', 'Returns         31 units',
+                              'Served by PL/I procedure ' || PROCEDURENAME()) (5 (A, SKIP));
+   CLOSE FILE(BROWSER_OUT), FILE(BROWSER_IN);
+END WEB_SERVER;
+END NETWORK;

@@ -1,0 +1,187 @@
+package pli.runtime;
+
+import java.math.BigDecimal;
+import java.util.Map;
+
+/**
+ * BASED variables that overlay storage of another type or shape (byte-level overlays): a
+ * CHAR(4) BASED variable over a FIXED BIN(31), a structure over a CHAR(80) buffer, an array
+ * located by a pointer to an element of another array. The storage the pointer refers to is
+ * laid out in bytes as record I/O lays it out (FIXED BINARY big-endian, FIXED DECIMAL packed,
+ * characters one byte each, ...); the BASED item's bytes are decoded into a temporary of its own
+ * type, and a store into the temporary is encoded back into those bytes.
+ */
+public final class Views {
+    private Views() {}
+
+    /** set once any overlay is made: until then, stores need not look for one */
+    public static volatile boolean any;
+
+    /** the overlays made by this thread, by the Java array that holds the temporary's values */
+    private static final ThreadLocal<Map<Object, View>> VIEWS = ThreadLocal.withInitial(java.util.WeakHashMap::new);
+
+    private static final class View {
+        Object[] parts;
+        String layout, item, var;
+        int off, len;
+        Object temp;
+        byte[] snap;
+    }
+
+    /** the based variable's members, from the compiler's description */
+    private static final class Desc {
+        String[] items;
+        int[] counts, kinds, offsets;
+        int[][] shapes;
+        String layout;
+    }
+
+    private static final Map<String, Desc> DESCS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** desc: for each elementary item, "item TAB count TAB kind TAB lo:hi;lo:hi", separated by newlines */
+    private static Desc desc(String d) {
+        return DESCS.computeIfAbsent(d, s -> {
+            String[] lines = s.split("\n");
+            Desc x = new Desc();
+            int n = lines.length;
+            x.items = new String[n];
+            x.counts = new int[n];
+            x.kinds = new int[n];
+            x.offsets = new int[n];
+            x.shapes = new int[n][];
+            StringBuilder lay = new StringBuilder();
+            int off = 0;
+            for (int i = 0; i < n; i++) {
+                String[] f = lines[i].split("\t", -1);
+                x.items[i] = f[0];
+                x.counts[i] = Integer.parseInt(f[1]);
+                x.kinds[i] = Integer.parseInt(f[2]);
+                if (!f[3].isEmpty()) {
+                    String[] ds = f[3].split(";");
+                    x.shapes[i] = new int[ds.length * 2];
+                    for (int k = 0; k < ds.length; k++) {
+                        String[] lh = ds[k].split(":");
+                        x.shapes[i][2 * k] = Integer.parseInt(lh[0]);
+                        x.shapes[i][2 * k + 1] = Integer.parseInt(lh[1]);
+                    }
+                }
+                x.offsets[i] = off;
+                off += x.counts[i] * PFile.size(x.items[i]);
+                if (i > 0) lay.append(',');
+                lay.append(x.items[i]);
+            }
+            x.layout = lay.toString();
+            return x;
+        });
+    }
+
+    /** the storage a pointer refers to: {parts, layout, byte offset}, or null if its layout is not known */
+    private static Object[] target(Object p) {
+        if (p instanceof Ptr) {
+            Ptr x = (Ptr) p;
+            if (x.base instanceof Rec) {
+                Rec r = (Rec) x.base;
+                String lay = r.layout != null ? r.layout : x.layout;
+                if (lay == null) return null;
+                return new Object[] {r.m, lay, x.offset()};
+            }
+            if (x.layout == null) return null;
+            return new Object[] {new Object[] {x.base}, x.layout, x.offset()};
+        }
+        if (p instanceof Rec && ((Rec) p).layout != null) return new Object[] {((Rec) p).m, ((Rec) p).layout, 0L};
+        return null;
+    }
+
+    /** the based variable described by d is reached through p by overlaying bytes, not directly */
+    static boolean needed(Object p, String d) {
+        if (d == null) return false;
+        Object[] t = target(p);
+        if (t == null) return false;
+        Desc x = desc(d);
+        String lay = (String) t[1];
+        long off = (Long) t[2];
+        if (lay.equals(x.layout) && off == 0) return false;
+        Ptr ptr = p instanceof Ptr ? (Ptr) p : null;
+        if (ptr != null && ptr.base instanceof PArr && x.items.length == 1 && x.shapes[0] == null && lay.equals(x.items[0])
+                && ptr.size == PFile.size(lay))
+            return false; // a scalar over an element of an array of its own type
+        if (ptr != null && ptr.count > 0 && lay.startsWith("S") && lay.substring(lay.indexOf('|') + 1).equals(x.layout))
+            return false; // a structure over an element of an array of structures like it
+        return true;
+    }
+
+    private static Object newStorage(Desc x, int i, Class<?> c) {
+        int[] sh = x.shapes[i];
+        if (sh == null) {
+            if (c == long[].class) return new long[1];
+            if (c == double[].class) return new double[1];
+            if (c == BigDecimal[].class) return new BigDecimal[] {BigDecimal.ZERO};
+            if (c == Object[].class) return new Object[1];
+            return new String[] {""};
+        }
+        switch (x.kinds[i]) {
+            case 0: return PArr.mkL(sh);
+            case 1: return PArr.mkD(sh);
+            case 3: return PArr.mkB(sh, 0);
+            case 5: return PArr.mkO(sh, 0);
+            default: return PArr.mkS(sh, "");
+        }
+    }
+
+    /** the temporary holding member i of the based variable (desc d) over the storage p refers to */
+    static Object make(Object p, int i, Class<?> c, String var, String d) {
+        Desc x = desc(d);
+        Object[] t = target(p);
+        Object[] parts = (Object[]) t[0];
+        String lay = (String) t[1];
+        byte[] image = PFile.encode(parts, lay);
+        long off = (Long) t[2] + x.offsets[i];
+        int len = x.counts[i] * PFile.size(x.items[i]);
+        if (off < 0 || off + len > image.length)
+            throw RT.signal("ERROR", "BASED variable " + var + " extends beyond the storage its pointer refers to ("
+                    + image.length + " bytes)");
+        byte[] slice = java.util.Arrays.copyOfRange(image, (int) off, (int) off + len);
+        Object temp = newStorage(x, i, c);
+        PFile.decode(slice, new Object[] {temp}, x.items[i]);
+        View v = new View();
+        v.parts = parts;
+        v.layout = lay;
+        v.item = x.items[i];
+        v.var = var;
+        v.off = (int) off;
+        v.len = len;
+        v.temp = temp;
+        v.snap = slice;
+        Map<Object, View> m = VIEWS.get();
+        m.put(temp, v);
+        if (temp instanceof PArr) {
+            PArr a = (PArr) temp;
+            m.put(Ptrs.backing(a, a.l != null ? long[].class : a.d != null ? double[].class : a.b != null ? BigDecimal[].class
+                    : a.o != null ? Object[].class : String[].class), v);
+        }
+        any = true;
+        return temp;
+    }
+
+    private static void writeBack(View v) {
+        byte[] now = PFile.encode(new Object[] {v.temp}, v.item);
+        if (java.util.Arrays.equals(now, v.snap)) return;
+        byte[] image = PFile.encode(v.parts, v.layout);
+        System.arraycopy(now, 0, image, v.off, v.len);
+        PFile.decode(image, v.parts, v.layout);
+        v.snap = now;
+    }
+
+    /** after a store into a (possible) overlay temporary held in the Java array arr: put its bytes back */
+    public static void flush(Object arr) {
+        View v = VIEWS.get().get(arr);
+        if (v != null) writeBack(v);
+    }
+
+    /** after a statement that may have changed overlay temporaries as a whole (arrays, structures, GET, READ) */
+    public static void flushAll() {
+        Map<Object, View> m = VIEWS.get();
+        if (m.isEmpty()) return;
+        for (View v : new java.util.ArrayList<>(new java.util.LinkedHashSet<>(m.values()))) writeBack(v);
+    }
+}

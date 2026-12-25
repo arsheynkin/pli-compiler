@@ -1,0 +1,2 @@
+err_record.pli:3: error: INTO needs an unsubscripted variable (a scalar, array or structure), not an array element
+[exit 1]

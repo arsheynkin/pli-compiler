@@ -1,0 +1,65 @@
+/* ENTRY statements, structure parameters, FORMAT statements, CHECK and ONSOURCE */
+ENTRIES: PROC OPTIONS(MAIN);
+  DCL 1 BOX, 2 W FLOAT INIT(3), 2 H FLOAT INIT(4), 2 NAME CHAR(8) INIT('BOX');
+  DCL 1 SHAPES(3), 2 W FLOAT, 2 H FLOAT, 2 NAME CHAR(8);
+  DCL I FIXED BIN;
+  DCL N FIXED BIN(31);
+
+HEAD: FORMAT (SKIP, A(10), A(10), A(10));
+ROW:  FORMAT (SKIP, A(10), 2 F(10,2));
+
+  /* one procedure, three entry points */
+  PUT SKIP LIST('rectangle', AREA(3, 4));
+  PUT SKIP LIST('square   ', SQUARE(5));
+  PUT SKIP LIST('circle   ', CIRCLE(1));
+
+  /* structures passed to procedures */
+  SHAPES(1).NAME = 'SMALL'; SHAPES(2).NAME = 'MEDIUM'; SHAPES(3).NAME = 'LARGE';
+  DO I = 1 TO 3;
+    SHAPES(I).W = I; SHAPES(I).H = I * 2;
+  END;
+  CALL GROW(SHAPES(3), 10);
+  PUT SKIP;
+  PUT EDIT('NAME', 'AREA', 'PERIMETER')(R(HEAD));
+  CALL SHOW(BOX);
+  DO I = 1 TO 3;
+    CALL SHOW(SHAPES(I));
+  END;
+
+  /* CHECK shows N each time it is assigned */
+  PUT SKIP(2) LIST('Watching N:');
+  BEGIN;
+    (CHECK(N)): DO I = 1 TO 3;
+      N = I * I;
+    END;
+  END;
+
+  /* fixing bad input: the ON-unit corrects the character and the conversion is tried again */
+  ON CONVERSION BEGIN;
+    PUT SKIP LIST('bad character "' || ONCHAR() || '" in "' || ONSOURCE() || '", ONCODE', ONCODE());
+    ONCHAR() = '0';
+  END;
+  GET STRING('12O5') LIST(N);
+  PUT SKIP LIST('read', N);
+
+AREA: PROC(X, Y) RETURNS(FLOAT);
+  DCL (X, Y, R) FLOAT;
+  RETURN(X * Y);
+SQUARE: ENTRY(X) RETURNS(FLOAT);
+  RETURN(X * X);
+CIRCLE: ENTRY(R) RETURNS(FLOAT);
+  RETURN(3.14159E0 * R * R);
+END AREA;
+
+GROW: PROC(S, BY);
+  DCL 1 S, 2 W FLOAT, 2 H FLOAT, 2 NAME CHAR(8);
+  DCL BY FLOAT;
+  S.W = S.W + BY;
+  S.H = S.H + BY;
+END GROW;
+
+SHOW: PROC(S);
+  DCL 1 S, 2 W FLOAT, 2 H FLOAT, 2 NAME CHAR(8);
+  PUT EDIT(S.NAME, S.W * S.H, 2 * (S.W + S.H))(R(ROW));
+END SHOW;
+END ENTRIES;

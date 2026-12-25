@@ -1,0 +1,6 @@
+/* lib/bump.pli (found by autocall) declares TALLY as FIXED BIN(31) EXTERNAL */
+ERREXT: PROC OPTIONS(MAIN);
+  DCL TALLY FLOAT EXTERNAL;
+  DCL BUMP ENTRY(FIXED BIN(15));
+  CALL BUMP(1);
+END ERREXT;

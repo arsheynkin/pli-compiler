@@ -1,0 +1,17 @@
+ALLOCATION(X) =         0
+after 3 allocations:    3                       30
+after FREE:             2                       20
+passed by reference:    21
+all freed:              0
+A has                   3                       elements:               1                       4
+9
+new A has               5                       elements:               7                       7
+7                       7                       7
+back to old A:          1                       4                       9
+S = "HELLO"             5
+1.50000E+00             2.50000E+00
+1.50000E+00             2.50000E+00             2
+9.00000E+00             2.50000E+00             1
+recursion with a controlled stack:              3628800
+PL/I: ERROR condition raised at line 46 in procedure CTLTEST: FREE X: the variable is not allocated
+[exit 3]

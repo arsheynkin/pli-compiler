@@ -1,0 +1,30 @@
+/* Character strings: fixed and varying, built-ins, pseudovariable */
+STRINGS: PROC OPTIONS(MAIN);
+   DCL NAME    CHAR(10)  INIT('PL/I');
+   DCL MSG     CHAR(80)  VARYING;
+   DCL S       CHAR(20)  VAR INIT('Hello, World');
+   DCL K       FIXED BIN(31);
+   DCL FLAG    BIT(1);
+   DCL BITS    BIT(8)    INIT('10110000'B);
+
+   MSG = 'Language: ' || NAME || '|';
+   PUT LIST(MSG);
+   PUT SKIP LIST('Length of fixed NAME:', LENGTH(NAME), 'trimmed:', LENGTH(TRIM(NAME)));
+   K = INDEX(S, 'World');
+   PUT SKIP LIST('INDEX of World:', K);
+   PUT SKIP LIST('SUBSTR:', SUBSTR(S, K, 5), SUBSTR(S, 1, 5));
+   SUBSTR(S, 1, 5) = 'HOWDY';
+   PUT SKIP LIST('After pseudovariable:', S);
+   PUT SKIP LIST('Upper/lower:', UPPERCASE(S), LOWERCASE(S));
+   PUT SKIP LIST('Reverse:', REVERSE('stressed'));
+   PUT SKIP LIST('Translate:', TRANSLATE('a-b-c', '+', '-'));
+   PUT SKIP LIST('Repeat:', REPEAT('ab', 2), COPY('xy', 3));
+   PUT SKIP LIST('Verify:', VERIFY('123a5', '0123456789'));
+   FLAG = (NAME = 'PL/I');           /* trailing blanks ignored in comparison */
+   PUT SKIP LIST('Equal with padding?', FLAG);
+   PUT SKIP LIST('Bits:', BITS, ^BITS, BITS & '11110000'B, BITS | '00001111'B);
+   PUT SKIP LIST('Number to string: [' || 42 || '] [' || 3.75 || ']');
+   K = '123' + 1;                    /* character-to-arithmetic conversion */
+   PUT SKIP LIST('''123'' + 1 =', K);
+   PUT SKIP EDIT('Left[', 'abc', ']  Right[', RIGHT('abc', 6), ']')(A, A(6), A, A, A);
+END STRINGS;

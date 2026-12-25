@@ -1,0 +1,48 @@
+L1: PROC OPTIONS(MAIN);
+  DCL 1 COPY LIKE EMP;                    /* LIKE a structure declared later */
+  DCL 1 EMP,
+        2 NAME CHAR(10),
+        2 PAY,
+          3 BASE  FIXED DEC(7,2),
+          3 BONUS FIXED DEC(7,2),
+        2 DEPT CHAR(4);
+  DCL 1 TEAM(3) LIKE EMP;                 /* an array of structures like EMP */
+  DCL 1 P BASED(Q) LIKE EMP, Q PTR;
+  DCL 1 SALARY, 2 PAY, 3 BONUS FIXED DEC(7,2), 3 BASE FIXED DEC(7,2), 2 EXTRA FIXED BIN;
+  DCL 1 RAISE, 2 PAY, 3 BASE FIXED DEC(7,2), 3 BONUS FIXED DEC(7,2);
+  DCL (I, K, N) FIXED BIN;
+  EMP.NAME = 'Ada'; EMP.BASE = 1000; EMP.BONUS = 50; EMP.DEPT = 'R&D';
+  COPY = EMP;
+  PUT SKIP LIST(COPY.NAME, COPY.PAY.BASE, COPY.DEPT);
+  DO I = 1 TO 3; TEAM(I) = EMP; TEAM(I).BASE = I * 100; END;
+  PUT SKIP LIST(TEAM(2).NAME, TEAM.BASE(3));
+  ALLOCATE P; P.NAME = 'Bob'; PUT SKIP LIST(P.NAME); FREE P;
+  /* BY NAME: the members are paired by name, not by position */
+  SALARY = EMP, BY NAME;
+  PUT SKIP LIST(SALARY.PAY.BASE, SALARY.PAY.BONUS);
+  RAISE.BASE = 10; RAISE.BONUS = 1;
+  COPY = EMP + RAISE, BY NAME;            /* only PAY.BASE and PAY.BONUS are in all three */
+  PUT SKIP LIST(COPY.NAME, COPY.BASE, COPY.BONUS);
+  TEAM = 0, BY NAME;
+  PUT SKIP LIST(TEAM(1).BASE, TEAM(3).DEPT || '|');
+  TEAM = EMP, BY NAME;
+  PUT SKIP LIST(TEAM(3).NAME, TEAM(3).BASE);
+  /* DO lists */
+  PUT SKIP;
+  DO I = 1, 3, 5 TO 9 BY 2, 20;
+     PUT EDIT(I) (F(3));
+  END;
+  PUT SKIP;
+  DO K = 1 REPEAT K * 2 WHILE(K < 100);
+     PUT EDIT(K) (F(4));
+  END;
+  PUT SKIP;
+  N = 0;
+  DO I = 10 TO 1 BY -3, 100 UNTIL(N > 0);
+     IF I = 4 THEN ITERATE;
+     PUT EDIT(I) (F(4));
+     IF I = 100 THEN N = 1;
+  END;
+  PUT SKIP LIST((I DO I = 2, 4, 8));
+  DO I = 7;  PUT SKIP LIST('once', I); END;
+END L1;

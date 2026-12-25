@@ -1,0 +1,2 @@
+err_syntax.pli:3: error: expected an expression but found ';'
+[exit 1]

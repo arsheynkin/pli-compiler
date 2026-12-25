@@ -1,0 +1,64 @@
+CTLTEST: PROC OPTIONS(MAIN);
+   DCL X FIXED BIN(31) CONTROLLED;
+   DCL A(N) FIXED BIN CTL;
+   DCL S CHAR(*) CTL;
+   DCL N FIXED BIN INIT(3);
+   DCL 1 PT CTL,
+         2 PX FLOAT INIT(1.5),
+         2 PY FLOAT INIT(2.5);
+   DCL I FIXED BIN;
+
+   PUT LIST('ALLOCATION(X) =', ALLOCATION(X));
+   ALLOCATE X;  X = 10;
+   ALLOCATE X;  X = 20;
+   ALLOCATE X;  X = 30;
+   PUT SKIP LIST('after 3 allocations:', ALLOCATION(X), X);
+   FREE X;
+   PUT SKIP LIST('after FREE:', ALLOCATION(X), X);
+   CALL BUMP(X);
+   PUT SKIP LIST('passed by reference:', X);
+   FREE X; FREE X;
+   PUT SKIP LIST('all freed:', ALLOCATION(X));
+
+   ALLOCATE A;
+   DO I = 1 TO HBOUND(A); A(I) = I * I; END;
+   PUT SKIP LIST('A has', DIM(A), 'elements:', A);
+   ALLOCATE A(5);
+   A = 7;
+   PUT SKIP LIST('new A has', DIM(A), 'elements:', A);
+   FREE A;
+   PUT SKIP LIST('back to old A:', A);
+
+   ALLOCATE S CHAR(5);
+   S = 'HELLO, WORLD';
+   PUT SKIP LIST('S = "' || S || '"', LENGTH(S));
+
+   ALLOCATE PT;
+   PUT SKIP LIST(PX, PY);
+   PX = 9;
+   ALLOCATE PT;
+   PUT SKIP LIST(PX, PY, ALLOCATION(PT));
+   FREE PT;
+   PUT SKIP LIST(PX, PY, ALLOCATION(PT));
+
+   PUT SKIP LIST('recursion with a controlled stack:', FACT(10));
+
+   FREE X;  /* error: nothing allocated */
+
+BUMP: PROC(V);
+   DCL V FIXED BIN(31);
+   V = V + 1;
+END BUMP;
+
+FACT: PROC(K) RETURNS(FIXED BIN(31)) RECURSIVE;
+   DCL K FIXED BIN(31);
+   DCL T FIXED BIN(31) CONTROLLED;
+   DCL R FIXED BIN(31);
+   ALLOCATE T;
+   T = K;
+   IF K <= 1 THEN R = 1;
+   ELSE R = T * FACT(K - 1);
+   FREE T;
+   RETURN(R);
+END FACT;
+END CTLTEST;

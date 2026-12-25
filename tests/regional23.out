@@ -1,0 +1,10 @@
+BROWN  R5   
+ADAMS  R9   
+KEY condition, ONCODE   51
+JONES00000002           JONES  R2   
+BROWN00000005           BROWN  R5   
+SMITH00000005           SMITH  R5   
+ADAMS00000009           ADAMS  R9   
+REGIONAL(3) searches only the region
+UNO         
+[exit 0]

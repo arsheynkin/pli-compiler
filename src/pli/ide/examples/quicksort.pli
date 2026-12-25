@@ -1,0 +1,36 @@
+/* Quicksort on an array of random numbers */
+QSORT: PROCEDURE OPTIONS(MAIN);
+   DECLARE N FIXED BINARY(31) INIT(20);
+   DECLARE A(20) FIXED BINARY(31);
+   DECLARE I FIXED BINARY(31);
+
+   DO I = 1 TO N;
+      A(I) = FLOOR(RANDOM() * 1000);
+   END;
+   PUT LIST('Unsorted:');
+   PUT SKIP EDIT((A(I) DO I = 1 TO N)) (10 F(5), SKIP);
+   CALL QUICK(A, 1, N);
+   PUT SKIP LIST('Sorted:');
+   PUT SKIP EDIT((A(I) DO I = 1 TO N)) (10 F(5), SKIP);
+
+   QUICK: PROCEDURE(V, LO, HI) RECURSIVE;
+      DECLARE V(*) FIXED BINARY(31);
+      DECLARE (LO, HI) FIXED BINARY(31);
+      DECLARE (P, L, R, T) FIXED BINARY(31);
+      IF LO >= HI THEN RETURN;
+      P = V((LO + HI) / 2);
+      L = LO;
+      R = HI;
+      DO WHILE(L <= R);
+         DO WHILE(V(L) < P); L = L + 1; END;
+         DO WHILE(V(R) > P); R = R - 1; END;
+         IF L <= R THEN DO;
+            T = V(L); V(L) = V(R); V(R) = T;
+            L = L + 1;
+            R = R - 1;
+         END;
+      END;
+      CALL QUICK(V, LO, R);
+      CALL QUICK(V, L, HI);
+   END QUICK;
+END QSORT;

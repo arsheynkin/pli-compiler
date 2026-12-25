@@ -1,0 +1,35 @@
+/* IBM and Iron Spring extensions used by the Rosetta Code programs */
+%replace LIMIT by 3,
+         TRUE by '1'b,
+         GREETING by 'it''s';
+EXT: PROC OPTIONS(MAIN);
+   DCL A(LIMIT) FIXED BIN, (I, N, W) FIXED BIN, LINE CHAR(80) VARYING, D FIXED BIN(31);
+   DCL (P, Q) BIT(8);
+   /* PUT and GET with a data list but no LIST */
+   DO I = 1 TO LIMIT; A(I) = I * 10; END;
+   put (A);
+   put skip; put (GREETING, TRUE);
+   get (N);
+   put skip list ('read', N);
+   /* the L format item reads the rest of a line */
+   ON ENDFILE(SYSIN) GOTO DONE;
+   DO I = 1 TO 99;
+      GET EDIT (LINE) (L);
+      PUT SKIP EDIT (I, ': [', LINE, ']') (F(2), A, L, A);
+   END;
+DONE:
+   /* formats with expressions and computed repetition factors */
+   W = 5;
+   PUT SKIP EDIT (A) ((LIMIT) F(W));
+   PUT SKIP EDIT (1234) (F(LENGTH(TRIM(1234))));
+   PUT SKIP EDIT ('a', 'b') (A, COL(W * 2), A);
+   /* built-ins */
+   D = DAYS('20000101', 'YYYYMMDD');
+   PUT SKIP LIST (D, WEEKDAY(D), DAYSTODATE(D + 59, 'DD Mmm YYYY'));
+   PUT SKIP LIST (SECSTODATE(SECS('1999-12-31 23:59:59', 'YYYY-MM-DD HH:MI:SS') + 1, 'YYYY-MM-DD HH:MI:SS'));
+   PUT SKIP LIST (IAND(12, 10), IOR(12, 10), IEOR(12, 10), INOT(0), ISLL(1, 4), ISRL(-8, 28), ISRA(-8, 1));
+   PUT SKIP LIST (INDEX('abcabc', 'bc', 3), VERIFY('aab', 'a', 2), ASCII(80) || ASCII(76), PROCEDURENAME());
+   /* infix ^ is exclusive or; D and Q exponents */
+   P = '11001100'B; Q = '10101010'B;
+   PUT SKIP LIST (P ^ Q, ^P, 1.5D2, 2Q-1);
+END EXT;

@@ -1,0 +1,74 @@
+/* A reverse-Polish calculator whose operand stack is a CONTROLLED
+   variable: ALLOCATE pushes a new generation, FREE pops it, and
+   ALLOCATION() tells how many there are. */
+RPN: PROCEDURE OPTIONS(MAIN);
+   DECLARE STACK FLOAT DECIMAL(12) CONTROLLED;
+   DECLARE EXPRS(4) CHARACTER(40) VARYING
+           INIT('3 4 + 2 *', '5 1 2 + 4 * + 3 -', '2 3 4 * 5 6 * + *', '1 +');
+   DECLARE I FIXED BIN;
+
+   ON ERROR BEGIN;
+      PUT EDIT('error: not enough operands') (A);
+      GO TO NEXT;
+   END;
+
+   DO I = 1 TO 4;
+      PUT SKIP EDIT(EXPRS(I), '= ') (A(20), A);
+      PUT EDIT(EVALUATE(EXPRS(I))) (F(10,2));
+NEXT:
+      DO WHILE (ALLOCATION(STACK) > 0);  /* clean up after an error */
+         FREE STACK;
+      END;
+   END;
+
+   /* a CONTROLLED array whose size is chosen at run time */
+   BEGIN;
+      DECLARE SQUARES(*) FIXED BIN(31) CONTROLLED;
+      DECLARE (N, K) FIXED BIN;
+      N = 6;
+      ALLOCATE SQUARES(N);
+      DO K = 1 TO N; SQUARES(K) = K * K; END;
+      PUT SKIP(2) LIST('Squares:', SQUARES);
+      FREE SQUARES;
+   END;
+
+EVALUATE: PROCEDURE(E) RETURNS(FLOAT DECIMAL(12));
+   DECLARE E CHAR(*) VARYING;
+   DECLARE (POS, SP) FIXED BIN;
+   DECLARE TOKEN CHAR(10) VARYING;
+   DECLARE (A, B) FLOAT DECIMAL(12);
+   POS = 1;
+   DO WHILE (POS <= LENGTH(E));
+      SP = INDEX(SUBSTR(E, POS) || ' ', ' ');
+      TOKEN = SUBSTR(E, POS, SP - 1);
+      POS = POS + SP;
+      IF TOKEN = '' THEN ITERATE;
+      IF INDEX('+-*/', TOKEN) > 0 & LENGTH(TOKEN) = 1 THEN DO;
+         B = POP();
+         A = POP();
+         SELECT (TOKEN);
+            WHEN ('+') CALL PUSH(A + B);
+            WHEN ('-') CALL PUSH(A - B);
+            WHEN ('*') CALL PUSH(A * B);
+            WHEN ('/') CALL PUSH(A / B);
+         END;
+      END;
+      ELSE CALL PUSH(TOKEN);
+   END;
+   RETURN(POP());
+END EVALUATE;
+
+PUSH: PROCEDURE(V);
+   DECLARE V FLOAT DECIMAL(12);
+   ALLOCATE STACK;
+   STACK = V;
+END PUSH;
+
+POP: PROCEDURE RETURNS(FLOAT DECIMAL(12));
+   DECLARE V FLOAT DECIMAL(12);
+   IF ALLOCATION(STACK) = 0 THEN SIGNAL ERROR;
+   V = STACK;
+   FREE STACK;
+   RETURN(V);
+END POP;
+END RPN;

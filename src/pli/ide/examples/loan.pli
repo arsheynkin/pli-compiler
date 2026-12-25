@@ -1,0 +1,28 @@
+/* Loan amortization with exact decimal arithmetic */
+LOAN: PROCEDURE OPTIONS(MAIN);
+   DECLARE PRINCIPAL  FIXED DECIMAL(11,2) INIT(10000.00);
+   DECLARE RATE       FIXED DECIMAL(5,4)  INIT(0.0600);    /* 6% a year */
+   DECLARE MONTHS     FIXED BINARY        INIT(12);
+   DECLARE (PAYMENT, INTEREST, BALANCE, TOTAL_INT) FIXED DECIMAL(11,2) INIT(0);
+   DECLARE MRATE      FLOAT DECIMAL(16);
+   DECLARE M          FIXED BINARY;
+
+   MRATE = RATE / 12;
+   PAYMENT = ROUND(PRINCIPAL * MRATE / (1 - (1 + MRATE) ** (-MONTHS)), 2);
+   BALANCE = PRINCIPAL;
+
+   PUT EDIT('Loan: ', PRINCIPAL, '   Annual rate: ', RATE * 100, '%   Monthly payment: ', PAYMENT)
+           (A, F(9,2), A, F(4,2), A, A, F(8,2));
+   PUT SKIP(2) EDIT('Month', RIGHT('Payment', 10), RIGHT('Interest', 10),
+                    RIGHT('Principal', 10), RIGHT('Balance', 10))
+           (A(5), X(3), A(10), X(2), A(10), X(2), A(10), X(2), A(10));
+   DO M = 1 TO MONTHS;
+      INTEREST = ROUND(BALANCE * MRATE, 2);
+      IF M = MONTHS THEN PAYMENT = BALANCE + INTEREST;   /* last payment clears the rest */
+      BALANCE = BALANCE - (PAYMENT - INTEREST);
+      TOTAL_INT = TOTAL_INT + INTEREST;
+      PUT SKIP EDIT(M, PAYMENT, INTEREST, PAYMENT - INTEREST, BALANCE)
+              (F(5), X(3), F(10,2), X(2), F(10,2), X(2), F(10,2), X(2), F(10,2));
+   END;
+   PUT SKIP(2) EDIT('Total interest paid: ', TOTAL_INT) (A, F(9,2));
+END LOAN;

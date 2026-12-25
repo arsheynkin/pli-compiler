@@ -1,0 +1,2 @@
+err_undeclared.pli:2: error: NOPE is not declared, and it is not an external procedure of any compilation unit either (there is no nope.pli in the current directory)
+[exit 1]

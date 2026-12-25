@@ -1,0 +1,304 @@
+PL/I QUICK REFERENCE                                   (keys: F5 run, F9 compile)
+===============================================================================
+
+THE IDE
+   F5 run · F9 compile · Shift+F5 stop · Ctrl+F5 debug
+   Tabs: Ctrl+Tab / Ctrl+PgDn next, Ctrl+W close, Ctrl+Alt+S save all
+   Ctrl+F find, Ctrl+H replace, F3 / Shift+F3 next / previous match
+   Ctrl++ / Ctrl+- / Ctrl+0 zoom; View > Theme: light or dark
+   Ctrl+Space complete a name (Enter/Tab accept, Esc close); typing "do",
+     "if", "put", "dcl" ... offers statement templates; "PT." lists members
+   Debugger: click a line number for a breakpoint (Ctrl+F8); F8 continue,
+     F10 step over, F11 step into, Shift+F11 step out, Ctrl+F10 run to cursor;
+     hover a name to see its value; it also stops on unhandled conditions
+   Conditions: Run > Stop on Conditions: stop when ZERODIVIDE, ENDFILE, ...
+     is raised, before its ON-unit runs (Step goes into the ON-unit)
+   Logpoint: right-click a line number (or Ctrl+Alt+F8): prints e.g.
+     "I = {I}, S = {S}" in the output each time the line is reached
+   Conditional breakpoint: right-click a line number (or Ctrl+Shift+F8):
+     stop only when e.g. I = 10, and/or from the Nth such hit
+   Set Value: double-click or F2 on a variable, or edit a watch's value;
+     the value may be an expression (N + 1) and is converted as assignment does
+   Watch: expressions shown at each stop: N * 2, A(I+1), PT.X, SUM(A),
+     SUBSTR(S, 2, 3) = 'AB' ...; Ctrl+Shift+W adds the name at the caret
+   Project view (Alt+1): the folder's files and each file's procedures;
+     right-click a file to run it, rename it or add it as a dependency
+
+PROGRAM
+   NAME: PROCEDURE OPTIONS(MAIN);
+      ...statements...
+   END NAME;
+
+   Statements end with ';'.  Comments are /* ... */.  Case does not matter.
+   Procedures can be nested inside the main procedure and called before
+   they appear.
+
+DECLARATIONS
+   DECLARE I FIXED BINARY(31);           whole numbers (64-bit at run time)
+   DCL N FIXED BIN INIT(0);              DCL is short for DECLARE
+   DCL PRICE FIXED DECIMAL(7,2);         exact decimals with 2 fraction digits
+   DCL X FLOAT DECIMAL(16);              floating point (16 digits shown)
+   DCL NAME CHAR(20);                    fixed length, padded with blanks
+   DCL LINE CHAR(80) VARYING;            variable length, up to 80
+   DCL FLAG BIT(1) INIT('1'B);           bit string; '1'B is true
+   DCL A(10) FIXED BIN;                  array A(1)..A(10)
+   DCL M(0:4, 3) FLOAT;                  2-D array with bounds 0:4 and 1:3
+   DCL V(5) FIXED BIN INIT((5)0);        repetition factor in INITIAL
+   DCL (P, Q, R) FIXED BIN;              factored declaration
+   DCL K FIXED BIN STATIC INIT(0);       keeps its value between calls
+   DCL 1 PERSON,                         structure
+         2 NAME CHAR(20),
+         2 AGE  FIXED BIN;               use PERSON.AGE or just AGE
+
+   Undeclared names are declared implicitly (I-N: FIXED BIN, others FLOAT).
+
+STATEMENTS
+   X = expression;      A, B = 0;      X += 1;      A = 0; (whole array)
+   IF cond THEN stmt; ELSE stmt;
+   DO; ... END;                          group
+   DO I = 1 TO 10 BY 2; ... END;         counted loop (BY may be negative)
+   DO WHILE(cond); ... END;              DO UNTIL(cond); ... END;
+   DO I = 1, 3, 5 TO 9, 20; ... END;     a list of specifications
+   DO K = 1 REPEAT K * 2 WHILE(K < 100); next value from REPEAT
+   DO FOREVER; ... END;                  leave it with LEAVE
+   LOOP: DO ...; LEAVE LOOP; ITERATE LOOP; END LOOP;
+   SELECT(expr); WHEN(1, 2) stmt; WHEN(3) stmt; OTHERWISE stmt; END;
+   SELECT; WHEN(cond) stmt; ... END;
+   BEGIN; DCL local ...; ... END;
+   CALL PROC(args);     RETURN;     RETURN(value);
+   GO TO label;         STOP;
+
+PROCEDURES
+   SQUARE: PROCEDURE(X) RETURNS(FIXED BIN(31));
+      DCL X FIXED BIN(31);
+      RETURN(X * X);
+   END SQUARE;
+   Arguments are passed by reference; write CALL P((X)) to pass a copy.
+   Mark self-calling procedures RECURSIVE.
+   Array parameters:  DCL A(*) FIXED BIN;   string parameters:  DCL S CHAR(*);
+
+OPERATORS (highest first)
+   **   prefix + - ^(not)
+   *  /
+   +  -
+   ||                                    concatenation
+   =  ^=  <  >  <=  >=  ^<  ^>
+   &                                     and
+   |                                     or
+
+OUTPUT
+   PUT LIST(a, b, c);                    items at tab stops every 24 columns
+   PUT SKIP LIST(...);                   start a new line first
+   PUT SKIP(2);                          two newlines
+   PUT EDIT(a, b)(A(10), F(8,2));        formatted output
+       A  A(w)   character          F(w)  F(w,d)  fixed-point number
+       E(w,d)    floating point     X(n)  n blanks     SKIP   COL(n)   LINE(n)   PAGE
+       5 F(4)    repeat an item     (I DO I = 1 TO 10)  repeat a data item
+   PUT DATA(X, A, S);                    prints X=1 A(1)=5 A(2)=6 S.M='x';
+   PUT DATA;                             ... every variable known here
+       P'$$$,$$9V.99'  picture (also for GET EDIT)
+
+ARRAYS OF STRUCTURES, DEFINED, REFER
+   DCL 1 T(10), 2 NAME CHAR(8), 2 P(3), 3 X FLOAT;
+   T(2).P(3).X   T.P.X(2,3)   X(2,3)   T.X(2,3)    all the same element
+   T(I) = T(J);   T(1).P = 0;   PUT LIST((T(I) DO I = 1 TO 10));
+   DCL 1 COPY LIKE EMP;                        the same members as EMP
+   COPY = EMP, BY NAME;                        members with the same names only
+   DCL ALIAS FIXED BIN DEFINED N;              another name for N
+   DCL MM CHAR(2) DEFINED DATE POSITION(5);    characters 5-6 of DATE
+   DCL DIGITS(8) CHAR(1) DEFINED DATE;         DATE as an array of characters
+   DCL DIAG(3) FIXED BIN DEFINED M(1SUB,1SUB); the diagonal of M
+   DCL 1 S BASED(P), 2 N FIXED BIN, 2 V(K REFER(N)) FLOAT;
+       ALLOCATE S;  sets N = K; the bound stays fixed for this allocation
+
+PICTURE
+   DCL AMT PIC '$$$,$$9V.99';   AMT = 1234.5;  AMT || ''  gives ' $1,234.50'
+   9 digit   Z blank if leading zero   * '*' if leading zero   V decimal point
+   , . / B   insertion     $ + - S   static (once) or drifting (repeated)
+   CR DB     after a negative value  (5)9  repeat    9V.99ES99  floating point
+   X A 9     character pictures: PIC 'AA9999' (A letter, 9 digit, X anything)
+   SIZE is raised when a value has too many digits for its picture.
+
+COMPLEX
+   DCL Z COMPLEX FLOAT DEC(16);   Z = 3 + 4I;   PUT LIST(Z);  prints 3...+4...I
+   DCL G COMPLEX FIXED BIN;        G = (2+3I) * (4-1I);       11+10I
+   REAL(Z) IMAG(Z) CPLX(re, im) CONJG(Z) ABS(Z) SQRT(Z) EXP(Z) LOG(Z) ...
+   Only = and ^= compare complex values.  PUT EDIT uses 2 items: (F(6,2), F(6,2))
+
+STORAGE MANAGEMENT
+   DCL S FIXED BIN CONTROLLED;           a stack of generations (CTL)
+   ALLOCATE S;  S = 1;  FREE S;          push / pop a generation
+   DCL A(*) FLOAT CTL;  ALLOCATE A(N);   bounds (and CHAR(n)) given at ALLOCATE
+   ALLOCATION(S)                         number of generations
+   DCL P POINTER;                        PTR for short
+   DCL 1 NODE BASED(P),                  BASED: storage located by a pointer
+         2 VAL FIXED BIN, 2 NEXT PTR;
+   ALLOCATE NODE;                        new NODE, its address goes into P
+   ALLOCATE NODE SET(Q);                 ... or into Q
+   Q->VAL = 5;   P = Q->NEXT;            P->X uses pointer P to locate X
+   FREE P->NODE;                         release it (later use is an error)
+   NULL()   ADDR(X)   P = Q   P ^= NULL()
+   DCL POOL AREA(1000);                  bounded pool for BASED allocations
+   ALLOCATE NODE IN(POOL) SET(P);        AREA condition when it is full
+   POOL = EMPTY();                       frees everything in the area
+   ADDR(A(3))  ADDR(S)  ADDR(T(2))       elements and structures too
+   P = P + 4;  N = Q - P;                pointer arithmetic in bytes (POINTERADD)
+   STORAGE(X)  BINARYVALUE(P)            size in bytes / a pointer as a number
+   Overlaying storage of a different type raises ERROR (use a UNION).
+
+TYPES
+   DEFINE ALIAS NAME CHAR(20) VARYING;   DCL N TYPE NAME;
+   DEFINE ORDINAL COLOR (RED, GREEN, BLUE);  DCL C ORDINAL COLOR;
+   ORDINALNAME(C) ORDINALSUCC(C) ORDINALPRED(C) BINARYVALUE(C) FIRST(:COLOR:)
+   DO C = RED UPTHRU BLUE; ... END;      also DOWNTHRU
+   DEFINE STRUCTURE 1 NODE, 2 KEY FIXED BIN, 2 NEXT HANDLE NODE;
+   DCL H HANDLE NODE;  H = NEW(:NODE:);  H=>KEY = 1;  CALL PLIFREE(H);
+   DCL 1 S TYPE NODE;                    a structure of that type
+   DCL 1 W UNION, 2 I FIXED BIN(31), 2 C CHAR(4);  members share storage
+   DCL W WIDECHAR(10);  'Abc'W  '0041'WX DCL G GRAPHIC(5);  CHAR(9) VARYINGZ
+   DEFAULT RANGE(I:N) FIXED BIN(31), RANGE(*) FLOAT BIN(53);
+   DCL SHOW GENERIC (SHOWN WHEN (FIXED BIN), SHOWC WHEN (CHAR), SHOWX OTHERWISE);
+
+TASKING
+   DCL E EVENT;  DCL T TASK;
+   CALL P(args) EVENT(E);                run P at the same time as the caller
+   CALL P TASK(T) EVENT(E) PRIORITY(1);  TASK name and relative priority
+   WAIT(E);   WAIT(E1, E2) (1);          wait for all / for 1 of the events
+   WAIT(EVS);                            an array of events: wait for all
+   COMPLETION(E)  STATUS(E)              '1'B when done; 0 normal, 1 failed
+   COMPLETION(E) = '1'B;                 set an event yourself (a signal)
+   ATTACH P(args) THREAD(T);  WAIT THREAD(T);
+   DELAY(ms);                            sleep for ms milliseconds
+   Tasks share the variables they can see.  When the main procedure ends
+   its tasks end too; STOP in any task ends the program.
+
+INPUT  (type input in the box under the output; End input = end of file)
+   GET LIST(A, B);                       reads values separated by blanks/commas
+   GET EDIT(NAME, AMT)(A(10), F(8,2));   fixed columns (A alone = rest of line)
+   GET SKIP;                             go to the start of the next line
+   GET DATA(X, A, S);                    reads X=1 A(2)=6 M='x'; (any order, to ';')
+   ON NAME(SYSIN) ...;  DATAFIELD()      an unknown name in GET DATA input
+   ON ENDFILE(SYSIN) EOF = '1'B;         what to do at end of input
+   DISPLAY('Name?') REPLY(NAME);         ask on the terminal
+
+FILES  (paths are relative to the program's folder; ~/pli-work if unsaved)
+   DCL OUT FILE STREAM OUTPUT;           a file constant (EXTERNAL by default)
+   OPEN FILE(OUT) TITLE('data.txt');     without TITLE: $DD_OUT, else 'out'
+   PUT FILE(OUT) SKIP LIST(A, 'text');   strings are quoted: GET LIST reads them back
+   GET FILE(IN) LIST(A);  GET FILE(IN) EDIT(L)(A);
+   CLOSE FILE(OUT), FILE(IN);            (files left open are closed at the end)
+   DCL RPT FILE PRINT;                   a printed report: tab stops, pages
+   OPEN FILE(RPT) PAGESIZE(60) LINESIZE(80);
+   PUT FILE(RPT) PAGE;  PUT LINE(5);     LINENO(RPT)  PAGENO(RPT)
+   ON ENDPAGE(RPT) BEGIN; PUT FILE(RPT) PAGE LIST('heading'); END;
+   PUT STRING(S) EDIT(...)(...);         format into a string variable
+   GET STRING(S) LIST(A, B);             read from a string
+   COUNT(F)                              items read/written by the last GET/PUT
+
+RECORD FILES
+   DCL F FILE RECORD SEQUENTIAL;         whole records, no conversion
+   WRITE FILE(F) FROM(REC);  READ FILE(F) INTO(REC);
+   REWRITE FILE(F) FROM(REC);            (UPDATE) replace the record just read
+   ENV(F RECSIZE(40))                    fixed-length binary records
+   (no ENV: CHAR/VARYING records are text lines)
+   DCL D FILE RECORD DIRECT KEYED ENV(REGIONAL(1) RECSIZE(20));
+   WRITE FILE(D) FROM(R) KEYFROM(7);     region number 0, 1, 2, ...
+   READ FILE(D) INTO(R) KEY(7);  DELETE FILE(D) KEY(7);
+   DCL X FILE RECORD KEYED ENV(INDEXED); records by CHAR key (also VSAM)
+   READ FILE(X) INTO(R) KEYTO(K);        SEQUENTIAL: in key order, key into K
+   ENV(REGIONAL(2))  ENV(REGIONAL(3))    key 'SMITH   00000005': key + region
+   READ FILE(F) SET(P);                  locate mode: allocates the BASED(P) item
+   LOCATE REC FILE(F);  REC.X = 1;       the allocation is written at the next
+                                         WRITE / LOCATE / CLOSE
+   WRITE FILE(F) FROM(TAB);              a whole array of structures
+   Conditions: ENDFILE(F) KEY(F) RECORD(F) ENDPAGE(F) UNDEFINEDFILE(F) TRANSMIT(F) NAME(F)
+   ONFILE()  ONKEY()                     the file / key of the current condition
+
+EXTERNAL PROCEDURES
+   A procedure not nested in another is external: it can be in its own file.
+   DCL SUB ENTRY(FIXED BIN, CHAR(*)) RETURNS(FLOAT);  describes its parameters
+   CALL OTHER(X);                        undeclared: external, arguments as they are
+   Saved files: the IDE looks for NAME.pli next to the program (autocall).
+   Dependencies... (Ctrl+Shift+D): more source files, .jar libraries and
+     folders to look in; saved as NAME.deps beside NAME.pli (plic reads it too)
+   plic -r main.pli sub.pli              several compilation units
+   plic -c sub.pli -o mylib.jar          a library; then: plic main.pli mylib.jar
+   DCL TOTAL FIXED BIN EXTERNAL;         one variable shared by every unit
+   DCL F ENTRY(FLOAT) RETURNS(FLOAT) VARIABLE;  F = SQUARE;  Y = F(2);
+   DCL G ENTRY(FLOAT) RETURNS(FLOAT);    as a parameter: pass any procedure
+   SQ: ENTRY(X) RETURNS(FLOAT);          a second entry point inside a procedure
+   P: PROC(S); DCL 1 S, 2 X FIXED, 2 Y CHAR(4);   a structure parameter
+   DCL P ENTRY(1, 2 FIXED, 2 CHAR(4));   its descriptor (level numbers)
+   FETCH PLUGIN;  RELEASE PLUGIN;        load PLUGIN.jar (plic -c) while running
+
+CONDITIONS
+   ON ZERODIVIDE ...;  ON SUBSCRIPTRANGE ...;  ON CONVERSION ...;  ON ERROR ...;
+   ON CONDITION(NAME) ...;   SIGNAL CONDITION(NAME);   REVERT cond;
+   ON AREA ...;   An attached task starts with its parent's ON-units.
+   ON ENDFILE(F) ...;  ON KEY(F) ...;  ON UNDEFINEDFILE(F) ...;  (see FILES)
+   ONCODE()  ONLOC()  ONSOURCE()  ONCHAR()   in an ON-unit: what happened
+   ON CONVERSION ONCHAR() = '0';         fix the bad character: tried again
+   (CHECK(X)): P: PROC;  ...             show X after each assignment to it
+   ON CHECK(X) ...;   (NOCHECK): X = 1;
+   CALL PLIRETC(4);   PLIRETV()          the program's exit code
+   L: FORMAT (A(10), F(8,2));  PUT EDIT(N, V)(R(L));   a reusable format
+   (NOZERODIVIDE): X = A / B;            conditions off for that line
+   (SIZE): N = BIG;  (STRINGSIZE): C = LONG;   off unless enabled
+   NOCONVERSION NOFIXEDOVERFLOW NOOVERFLOW NOSUBSCRIPTRANGE NOSTRINGRANGE
+
+ARRAYS, LABELS, OVERLAYS
+   C = A + B * 2;   B = B > 5;   M(*, 1) = 0;   R = M(2, *);   element by element
+   SUM(A * B)   ALL(A > 0)   CALL P(M(*, 3));  cross section copied back
+   DCL L LABEL;  L = DONE;  GO TO L;     DCL OPS(3) ENTRY VARIABLE;
+   CASE(1): ...  GO TO CASE(I);          subscripted label constants
+   DCL C4 CHAR(4) BASED(P);  P = ADDR(N);   the bytes of N as characters
+   DCL W(3) FIXED BIN(31) BASED(Q);  Q = ADDR(A(4));   W is A(4:6)
+   BIT(8) VARYING   FIXED BIN(15,3)   F(10,2,3)   E(12,3,4)
+   GET LIST(X) COPY;   READ FILE(F) IGNORE(2);   READ ... EVENT(E); WAIT(E);
+
+PREPROCESSOR  (runs first; % statements change the program text)
+   %INCLUDE RECDEF;                      copies in recdef.inc (.cpy, .mac, .pli)
+   %INCLUDE 'lib/defs.inc';  %XINCLUDE X;   a file path / include only once
+   %DCL N FIXED;  %N = 10;               N in the program text now reads 10
+   %DCL T CHAR;   %T = 'FIXED BIN(31)';  DCL X T;  becomes  DCL X FIXED BIN(31);
+   %IF N > 5 %THEN %DO; ...text... %END; %ELSE %DO; ... %END;
+   %DO I = 1 TO N; A(I) = I; %END;       generates N statements
+   %DEACTIVATE I;   %ACTIVATE I;         stop / restart replacing I
+   %SQ: PROC(X) RETURNS(CHAR);           a macro: SQ(A+1) becomes ((A+1)**2)
+     DCL X CHAR; RETURN('((' || X || ')**2)');
+   %END;
+   %NOTE('message', 4);                  4 = warning, 8 = error
+   %L: ;  ...  %IF I < 3 %THEN %GO TO L; a label and a jump
+   Built-ins: LENGTH SUBSTR INDEX TRIM UPPERCASE LOWERCASE COPY QUOTE
+              MAX MIN ABS MOD COUNTER COMPILETIME PARMSET
+   Saved programs: include files are looked for next to the program.
+   Command line: plic -I dir (include files)  -D NAME=VALUE (a variable)
+
+BUILT-IN FUNCTIONS
+   Arithmetic: ABS MOD REM MAX MIN SIGN FLOOR CEIL TRUNC ROUND DIVIDE
+   Complex:    REAL IMAG CPLX COMPLEX CONJG
+   Math:       SQRT EXP LOG LOG2 LOG10 SIN COS TAN ASIN ACOS ATAN SINH COSH TANH
+   Conversion: FIXED FLOAT BINARY DECIMAL CHAR BIT
+   Strings:    LENGTH SUBSTR INDEX VERIFY TRIM UPPERCASE LOWERCASE TRANSLATE
+               REVERSE REPEAT COPY LEFT RIGHT CENTER
+               SUBSTR(S, 2, 3) = 'abc';   (assigning into part of a string)
+   Arrays:     SUM PROD HBOUND LBOUND DIM
+   Storage:    ADDR NULL EMPTY ALLOCATION POINTER OFFSET STORAGE CURRENTSTORAGE
+               POINTERADD POINTERDIFF POINTERVALUE BINARYVALUE UNSPEC HEX
+   More:       STRING SEARCH SEARCHR TALLY HIGH LOW COLLATE RANK BYTE BOOL
+               ALL ANY POLY ADD MULTIPLY PRECISION WIDECHAR GRAPHIC
+               ONCODE ONCHAR ONSOURCE ONLOC PLIRETC PLIRETV
+   Tasking:    COMPLETION STATUS PRIORITY
+   Files:      ONFILE ONKEY LINENO PAGENO COUNT DATAFIELD
+   Dates:      DAYS SECS DAYSTODATE SECSTODATE WEEKDAY DATETIME('YYYYMMDD')
+   Bits:       IAND IOR IEOR INOT ISLL ISRL ISRA      infix ^ is exclusive or
+   Other:      DATE TIME RANDOM ASCII HUGE TINY EPSILON PROCEDURENAME
+   Maths:      GAMMA LOGGAMMA ERF ERFC   in degrees: SIND COSD TAND ATAND
+   Formats:    B3 (octal) B4 (hexadecimal) bit strings, for output
+   Network:    OPEN FILE(F) TITLE('tcp://host:port')   'tcp://:port' (wait for a client)
+               two files with one tcp:// title share it (INPUT + OUTPUT)
+               TITLE('https://host/path') INPUT: the body of a GET
+   Extensions: PUT (x); GET (x); (list-directed)   GET EDIT(LINE)(L); (a line)
+               %REPLACE MAX BY 100;   formats like F(LENGTH(S)) and (N) A
+               DCL W CHAR(LENGTH(S));  DCL U CONDITION;  REAL(Z) = 1;
+               ALLOCATE A(3) INITIAL(1,2,3);  P: PACKAGE; ... END P;

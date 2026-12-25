@@ -1,0 +1,4 @@
+BAD2: PROC OPTIONS(MAIN);
+   DCL N FIXED BIN(31);
+   N = 'abc';
+END BAD2;

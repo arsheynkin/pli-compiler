@@ -1,0 +1,2 @@
+broken.inc:2: error: expected an expression but found '='
+[exit 1]

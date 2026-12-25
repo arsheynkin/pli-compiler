@@ -1,0 +1,6 @@
+/* the ENTRY declaration does not match the procedure in lib/extlib.pli */
+ERRLINK: PROC OPTIONS(MAIN);
+  DCL MEAN ENTRY((*) FLOAT, FLOAT) RETURNS(FLOAT);
+  DCL V(3) FLOAT INIT(1, 2, 3);
+  PUT LIST(MEAN(V, 3));
+END ERRLINK;

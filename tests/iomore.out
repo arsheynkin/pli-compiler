@@ -1,0 +1,17 @@
+  12345.60
+     12.35
+    12.346E+03
+     12.30E-05
+     -.1E+03
+     1.235E+04
+F(7,1,2) input:         12.34
+1  2 
+ 3
+read                    1                       2                       3
+after IGNORE(2):        REC3 
+COMPLETION before WAIT: '0'B
+after WAIT:             REC4                    '1'B                    0
+READ at end of file has returned
+ENDFILE ON-unit, raised by WAIT
+STATUS:                 1
+[exit 0]

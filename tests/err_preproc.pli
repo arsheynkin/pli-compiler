@@ -1,0 +1,5 @@
+/* %IF needs %THEN */
+%DCL X FIXED;
+%IF X = 1 PUT;
+ERRPP: PROC OPTIONS(MAIN);
+END ERRPP;

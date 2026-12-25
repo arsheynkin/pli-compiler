@@ -1,0 +1,74 @@
+/* Counts words with a binary search tree. The nodes are BASED
+   structures allocated IN an AREA; when the area is full the AREA
+   condition is raised. */
+WORDTREE: PROCEDURE OPTIONS(MAIN);
+   DECLARE POOL AREA(2000);
+   DECLARE ROOT POINTER INIT(NULL());
+   DECLARE 1 NODE BASED,
+             2 WORD  CHARACTER(12) VARYING,
+             2 COUNT FIXED BIN(31),
+             2 (LEFT, RIGHT) POINTER;
+   DECLARE TEXT CHARACTER(200) VARYING INIT(
+      'the quick brown fox jumps over the lazy dog the dog sleeps ' ||
+      'and the fox runs over the hill and far away from the dog');
+   DECLARE (POS, SP, NODES) FIXED BIN INIT(0);
+   DECLARE W CHARACTER(12) VARYING;
+
+   ON AREA BEGIN;
+      PUT SKIP LIST('The AREA is full after', NODES, 'nodes');
+      STOP;
+   END;
+
+   POS = 1;
+   DO WHILE (POS <= LENGTH(TEXT));
+      SP = INDEX(SUBSTR(TEXT, POS) || ' ', ' ');
+      W = SUBSTR(TEXT, POS, SP - 1);
+      POS = POS + SP;
+      IF W ^= '' THEN CALL ADD(ROOT, W);
+   END;
+
+   PUT LIST('Distinct words:', NODES);
+   PUT SKIP(2) LIST('Word', 'Count');
+   CALL WALK(ROOT);
+
+   /* the same tree code again, in a much smaller area */
+   PUT SKIP(2);
+   ROOT = NULL();
+   POOL = EMPTY();
+   BEGIN;
+      DECLARE SMALL AREA(200);
+      DECLARE K FIXED BIN;
+      NODES = 0;
+      DO K = 1 TO 100;
+         CALL ADD_IN(SMALL, ROOT, 'word' || TRIM(CHAR(K)));
+      END;
+   END;
+
+ADD: PROCEDURE(T, W) RECURSIVE;
+   DECLARE T POINTER, W CHAR(*) VARYING;
+   CALL ADD_IN(POOL, T, W);
+END ADD;
+
+ADD_IN: PROCEDURE(A, T, W) RECURSIVE;
+   DECLARE A AREA(*), T POINTER, W CHAR(*) VARYING;
+   IF T = NULL() THEN DO;
+      ALLOCATE NODE IN(A) SET(T);
+      T->WORD = W;
+      T->COUNT = 1;
+      T->LEFT, T->RIGHT = NULL();
+      NODES = NODES + 1;
+   END;
+   ELSE IF W = T->WORD THEN T->COUNT = T->COUNT + 1;
+   ELSE IF W < T->WORD THEN CALL ADD_IN(A, T->LEFT, W);
+   ELSE CALL ADD_IN(A, T->RIGHT, W);
+END ADD_IN;
+
+/* in-order traversal prints the words alphabetically */
+WALK: PROCEDURE(T) RECURSIVE;
+   DECLARE T POINTER;
+   IF T = NULL() THEN RETURN;
+   CALL WALK(T->LEFT);
+   PUT SKIP LIST(T->WORD, T->COUNT);
+   CALL WALK(T->RIGHT);
+END WALK;
+END WORDTREE;

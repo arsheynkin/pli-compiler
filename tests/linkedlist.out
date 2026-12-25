@@ -1,0 +1,22 @@
+
+Sorted list:
+     3  three
+     7  seven
+    19  nineteen
+    23  twenty-three
+    42  answer
+    56  fifty-six
+    71  seventy-one
+    88  eighty-eight
+(key                    100                     is not in the list)
+
+After removing 19, 3 and 100:
+     7  seven
+    23  twenty-three
+    42  answer
+    56  fifty-six
+    71  seventy-one
+    88  eighty-eight
+
+Length:                 6
+[exit 0]

@@ -1,0 +1,5 @@
+/* external procedures for deps.pli: found through deps.deps (the file name differs from theirs) */
+SHOUT: PROC(S) RETURNS(CHAR(40) VARYING);
+   DCL S CHAR(*);
+   RETURN(UPPERCASE(S) || '!');
+END SHOUT;

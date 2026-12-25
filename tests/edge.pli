@@ -1,0 +1,61 @@
+EDGE: PROC OPTIONS(MAIN);
+   DCL (A, B, C) FIXED BIN(31);
+   DCL V(-2:2) FIXED BIN INIT((5)7);
+   DCL W(-2:2) FIXED BIN;
+   DCL F FLOAT DEC(6);
+   DCL STEP FIXED BIN INIT(-3);
+   DCL D FIXED DEC(7,3);
+   DCL S CHAR(8) VAR;
+
+   A, B, C = 5;
+   PUT LIST('Multi-assign:', A + B + C);
+   W = V;  W(0) = 99;  V = 1;
+   PUT SKIP LIST('Arrays:', SUM(W), SUM(V), LBOUND(W,1), HBOUND(W,1));
+   PUT SKIP LIST('Dynamic BY:');
+   DO A = 10 TO 0 BY STEP;  PUT LIST(A);  END;
+   PUT SKIP LIST('Float loop:');
+   DO F = 0 TO 1 BY 0.25;  PUT EDIT(F) (F(6,2));  END;
+   CALL OUTERP(3);
+   CALL OUTERP(4);
+   PUT SKIP LIST('Counter (STATIC):', COUNTER(), COUNTER(), COUNTER());
+   PUT SKIP LIST('External:', TRIPLE(14));
+   D = 22 / 7;
+   PUT SKIP LIST('22/7 as DEC(7,3):', D, 'ROUND:', ROUND(D, 1), 'DIVIDE:', DIVIDE(22, 7, 5, 2));
+   PUT SKIP LIST('Boolean arithmetic:', (3 > 2) + (5 > 9) + 1);
+   S = 'abc';
+   PUT SKIP DATA(A, S, D);
+   PUT SKIP LIST('Nested function capture:', SUMSQ(4));
+
+   OUTERP: PROC(N);
+      DCL N FIXED BIN;
+      DCL LOCAL FIXED BIN INIT(100);
+      CALL MID;
+      PUT SKIP LIST('OUTERP N =', N, 'LOCAL =', LOCAL);
+      MID: PROC;
+         CALL INNER;
+         INNER: PROC;
+            LOCAL = LOCAL + N;            /* two levels up */
+         END INNER;
+      END MID;
+   END OUTERP;
+
+   COUNTER: PROC RETURNS(FIXED BIN);
+      DCL K FIXED BIN STATIC INIT(0);
+      K = K + 1;
+      RETURN(K);
+   END COUNTER;
+
+   SUMSQ: PROC(N) RETURNS(FIXED BIN(31)) RECURSIVE;
+      DCL N FIXED BIN;
+      IF N = 0 THEN RETURN(0);
+      RETURN(SQ() + SUMSQ(N - 1));
+      SQ: PROC RETURNS(FIXED BIN(31));
+         RETURN(N * N);                   /* captures the current N */
+      END SQ;
+   END SUMSQ;
+END EDGE;
+
+TRIPLE: PROC(X) RETURNS(FIXED BIN(31));
+   DCL X FIXED BIN(31);
+   RETURN(3 * X);
+END TRIPLE;

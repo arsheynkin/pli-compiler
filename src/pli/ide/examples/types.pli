@@ -1,0 +1,65 @@
+/* Types: DEFINE ORDINAL, ALIAS and STRUCTURE, HANDLEs, UNION and GENERIC */
+TYPES: PROC OPTIONS(MAIN);
+  DEFINE ORDINAL SUIT (CLUBS, DIAMONDS, HEARTS, SPADES);
+  DEFINE ALIAS LABEL CHAR(20) VARYING;
+  DEFINE STRUCTURE
+    1 CARD,
+      2 RANK FIXED BIN(15),
+      2 SUIT ORDINAL SUIT,
+      2 NEXT HANDLE CARD;
+
+  DCL S ORDINAL SUIT;
+  DCL (HAND, C) HANDLE CARD;
+  DCL NAME TYPE LABEL;
+  DCL I FIXED BIN;
+
+  /* a UNION: the same four bytes seen three ways */
+  DCL 1 WORD UNION,
+        2 VALUE FIXED BIN(31) UNSIGNED,
+        2 BYTES(4) CHAR(1),
+        2 HALVES, 3 HIGH FIXED BIN(15) UNSIGNED, 3 LOW FIXED BIN(15) UNSIGNED;
+
+  /* GENERIC: the procedure is chosen by the type of the argument */
+  DCL DESCRIBE GENERIC (DESCNUM WHEN (FIXED BIN), DESCSTR WHEN (CHAR), DESCANY OTHERWISE);
+
+  PUT SKIP LIST('The suits, in order:');
+  DO S = FIRST(:SUIT:) UPTHRU LAST(:SUIT:);
+    PUT SKIP EDIT(BINARYVALUE(S), ' ', ORDINALNAME(S))(F(2), A, A);
+  END;
+
+  /* a linked list of cards, allocated with NEW and reached through a HANDLE */
+  HAND = SYSNULL();
+  S = CLUBS;
+  DO I = 1 TO 4;
+    C = NEW(:CARD:);
+    C=>RANK = I * 3;
+    C=>SUIT = S;
+    C=>NEXT = HAND;
+    HAND = C;
+    IF S ^= SPADES THEN S = ORDINALSUCC(S);
+  END;
+  PUT SKIP(2) LIST('The hand:');
+  DO C = HAND REPEAT C=>NEXT WHILE (C ^= SYSNULL());
+    NAME = TRIM(CHAR(C=>RANK)) || ' of ' || ORDINALNAME(C=>SUIT);
+    PUT SKIP LIST(NAME);
+  END;
+  DO WHILE (HAND ^= SYSNULL());
+    C = HAND;
+    HAND = C=>NEXT;
+    CALL PLIFREE(C);
+  END;
+
+  VALUE = 1347170121;          /* the bytes '504C2F49'X */
+  PUT SKIP(2) LIST('VALUE', VALUE, 'HEX', HEX(VALUE));
+  PUT SKIP EDIT('as characters: ', (BYTES(I) DO I = 1 TO 4))(A, 4 A);
+  PUT SKIP LIST('high half', HIGH, 'low half', LOW);
+
+  PUT SKIP;
+  CALL DESCRIBE(I);
+  CALL DESCRIBE(NAME);
+  CALL DESCRIBE(2.5);
+
+DESCNUM: PROC(N); DCL N FIXED BIN; PUT SKIP LIST('a binary number:', N); END;
+DESCSTR: PROC(T); DCL T CHAR(*) VARYING; PUT SKIP LIST('a string:', T); END;
+DESCANY: PROC(X); DCL X FLOAT; PUT SKIP LIST('something else:', X); END;
+END TYPES;

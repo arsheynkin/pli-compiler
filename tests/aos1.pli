@@ -1,0 +1,26 @@
+A1: PROC OPTIONS(MAIN);
+  DCL 1 TABLE(3),
+        2 NAME CHAR(8),
+        2 SCORE(2) FIXED BIN,
+        2 POS,
+          3 X FLOAT, 3 Y FLOAT;
+  DCL 1 ONE, 2 N CHAR(8), 2 S(2) FIXED BIN, 2 P, 3 PX FLOAT, 3 PY FLOAT;
+  DCL (I, J) FIXED BIN;
+  DO I = 1 TO 3;
+    TABLE(I).NAME = 'item' || TRIM(I);
+    DO J = 1 TO 2; TABLE(I).SCORE(J) = I * 10 + J; END;
+    TABLE.POS.X(I) = I; TABLE(I).Y = -I;    /* subscripts can go at any level */
+  END;
+  PUT SKIP LIST(TABLE(2).NAME, SCORE(2, 1), TABLE(2).SCORE(2), POS(3).X, Y(3));
+  ONE = TABLE(3);                     /* element of an array of structures to a structure */
+  PUT SKIP LIST(ONE);
+  TABLE(1) = ONE;
+  PUT SKIP LIST(TABLE(1));
+  TABLE(2).POS = 0;                   /* a scalar to every member */
+  PUT SKIP LIST(TABLE(2));
+  PUT SKIP LIST((TABLE(I).NAME, TABLE(I).X DO I = 1 TO 3));
+  PUT SKIP LIST((TABLE(I) DO I = 2 TO 3));
+  PUT SKIP LIST(HBOUND(NAME, 1), HBOUND(SCORE, 2));
+  PUT SKIP DATA(TABLE(3).NAME, TABLE(3).POS);
+  PUT SKIP DATA(TABLE);
+END A1;

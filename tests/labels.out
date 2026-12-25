@@ -1,0 +1,15 @@
+at START
+ONE
+TWO
+THREE
+CASE(2)
+CASE(1)
+CASE(3)
+L = CASE(2)
+L ^= START
+in JUMPER
+back in LBL through a LABEL parameter
+at DONE (STATIC LABEL)
+ERROR:                  520
+end
+[exit 0]

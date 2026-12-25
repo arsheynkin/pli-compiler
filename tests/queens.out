@@ -1,0 +1,12 @@
+Solutions for           8                       queens:                 92
+
+The first solution:
+ Q . . . . . . .
+ . . . . Q . . .
+ . . . . . . . Q
+ . . . . . Q . .
+ . . Q . . . . .
+ . . . . . . Q .
+ . Q . . . . . .
+ . . . Q . . . .
+[exit 0]

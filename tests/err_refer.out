@@ -1,0 +1,2 @@
+err_refer.pli:3: error: REFER(M): it must name an earlier member of structure S
+[exit 1]

@@ -1,0 +1,8 @@
+list:                   item5=50                item4=40                item3=30                item2=20
+item1=10
+list:                   item5=50                item4=40                item2=20                item1=10
+X via pointer:          6
+VEC:                    1.50000E+00             9.00000E+00             1.50000E+00             1.50000E+00
+pointer to a member:    40
+PL/I: ERROR condition raised at line 50 in procedure BASEDT: reference to NODE.VALUE after its storage was freed
+[exit 3]

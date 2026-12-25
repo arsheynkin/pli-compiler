@@ -1,0 +1,53 @@
+/* The preprocessor: %INCLUDE, variables, %IF, %DO, procedures (run with -I inc -D DEBUG=1) */
+%DCL NAMELEN FIXED;
+%NAMELEN = 12;
+%DCL (SIZE, I) FIXED, (VERSION, TYPE) CHAR;
+%SIZE = 3;
+%VERSION = '''1.' || SIZE + 1 || '''';  /* the replacement is a string constant */
+%TYPE = 'FIXED BIN(31)';
+%MAXOF: PROC(A, B) RETURNS(FIXED);
+  DCL (A, B) FIXED;
+  IF A > B THEN RETURN(A);
+  RETURN(B);
+%END MAXOF;
+%SQUARE: PROC(X) RETURNS(CHAR);
+  DCL X CHAR;
+  RETURN('((' || X || ') * (' || X || '))');
+%END;
+%OPT: PROC(A, B) RETURNS(CHAR);
+  DCL (A, B) CHAR;
+  IF PARMSET(B) THEN RETURN(A || '+' || B);
+  RETURN(A);
+%END;
+PREPROC: PROC OPTIONS(MAIN);
+  %INCLUDE emprec;
+  DCL T(SIZE) TYPE INIT(10, 20, 30);
+  DCL K FIXED BIN;
+  ID = 7; NAME = 'Ada'; PAY = 1234.5;
+  PUT SKIP LIST('version', VERSION, 'LENGTH(NAME) =', LENGTH(NAME));
+  %IF DEBUG = 1 %THEN %DO;
+    PUT SKIP LIST('DEBUG is', DEBUG);
+  %END;
+  %ELSE
+    %NOTE('no debugging code', 0);
+  %IF SIZE > 5 %THEN %DO; PUT SKIP LIST('big'); %END;
+  %ELSE %DO; PUT SKIP LIST('small'); %END;
+  %DO I = 1 TO SIZE;
+    PUT SKIP LIST('T(I) =', T(I));   /* I is replaced, but not in the string */
+  %END;
+  %DEACTIVATE I;
+  DO I = 1 TO 2; PUT SKIP LIST('run-time I', I); END;
+  K = 5;
+  PUT SKIP LIST('MAXOF(3, 9) =', MAXOF(3, 9), 'SQUARE(K + 1) =', SQUARE(K + 1));
+  PUT SKIP LIST(OPT(1), OPT(1, 2));
+  %DCL J FIXED;
+  %J = 0;
+  %DO WHILE (J < 3);
+    %J = J + 1;
+    PUT SKIP LIST('while', J);
+  %END;
+  CALL SHOW;
+  CALL DIVIDE_BY(0);
+  %INCLUDE show;
+  DCL I FIXED BIN;
+END PREPROC;

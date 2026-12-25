@@ -1,0 +1,2 @@
+PL/I: CONVERSION condition raised at line 3 in procedure BAD2: cannot convert 'abc' to FIXED
+[exit 3]

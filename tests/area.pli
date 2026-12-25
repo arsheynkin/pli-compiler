@@ -1,0 +1,26 @@
+AREAT: PROC OPTIONS(MAIN);
+   DCL POOL AREA(100);
+   DCL P POINTER;
+   DCL O OFFSET(POOL);
+   DCL 1 REC BASED(P),
+         2 ID FIXED BIN(31),
+         2 TXT CHAR(20);
+   DCL (N, FIRST_ID) FIXED BIN(31) INIT(0);
+   DCL SAVED POINTER;
+
+   ON AREA BEGIN;
+      PUT SKIP LIST('no room for record', N, '- emptying the area');
+      POOL = EMPTY();
+   END;
+
+   DO N = 1 TO 6;
+      ALLOCATE REC IN(POOL) SET(P);
+      ID = N;
+      TXT = 'record';
+      IF N = 1 THEN SAVED = P;
+   END;
+   PUT SKIP LIST('last record', P->ID, P->TXT);
+   O = OFFSET(P, POOL);
+   PUT SKIP LIST('through an offset:', POINTER(O, POOL)->ID);
+   PUT SKIP LIST(SAVED->ID);
+END AREAT;

@@ -1,0 +1,3 @@
+# a source file, and a folder searched for NAME.pli and %INCLUDE files
+deplib/textutil.pli
+deplib/more

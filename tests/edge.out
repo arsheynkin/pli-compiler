@@ -1,0 +1,14 @@
+Multi-assign:           15
+Arrays:                 127                     5                       -2                      2
+Dynamic BY:             10                      7                       4                       1
+Float loop:  0.00  0.25  0.50  0.75  1.00
+OUTERP N =              3                       LOCAL =                 103
+OUTERP N =              4                       LOCAL =                 104
+Counter (STATIC):       1                       2                       3
+External:               42
+22/7 as DEC(7,3):       3.142                   ROUND:                  3.1                     DIVIDE:
+3.14
+Boolean arithmetic:     2
+A=-2                    S='abc'                 D=3.142;
+Nested function capture:                        30
+[exit 0]

@@ -1,0 +1,45 @@
+/* A producer and a consumer task hand items over through a one-slot
+   buffer. Two EVENTs are used as signals: the producer waits until the
+   slot is EMPTY, the consumer waits until it is FULL. Setting
+   COMPLETION(e) = '1'B wakes up a task waiting for e. */
+PIPELINE: PROCEDURE OPTIONS(MAIN);
+   DECLARE (FULL, EMPTY, PDONE, CDONE) EVENT;
+   DECLARE SLOT CHARACTER(20) VARYING;
+   DECLARE ITEMS(6) CHARACTER(20) VARYING
+           INIT('apples', 'bread', 'cheese', 'dates', 'eggs', '*end*');
+   DECLARE TOTAL FIXED BIN(31) INIT(0);
+
+   COMPLETION(EMPTY) = '1'B;    /* the slot starts out empty */
+   COMPLETION(FULL)  = '0'B;
+
+   CALL PRODUCER EVENT(PDONE);
+   CALL CONSUMER EVENT(CDONE) PRIORITY(1);
+   WAIT(PDONE, CDONE);
+   PUT SKIP(2) LIST('Both tasks finished; letters moved:', TOTAL);
+
+PRODUCER: PROCEDURE;
+   DECLARE I FIXED BIN;
+   DO I = 1 TO HBOUND(ITEMS);
+      WAIT(EMPTY);
+      COMPLETION(EMPTY) = '0'B;
+      SLOT = ITEMS(I);
+      PUT SKIP LIST('producer: put', SLOT);
+      COMPLETION(FULL) = '1'B;
+      DELAY(20);
+   END;
+END PRODUCER;
+
+CONSUMER: PROCEDURE;
+   DECLARE ITEM CHARACTER(20) VARYING;
+   DO FOREVER;
+      WAIT(FULL);
+      COMPLETION(FULL) = '0'B;
+      ITEM = SLOT;
+      IF ITEM = '*end*' THEN LEAVE;
+      TOTAL = TOTAL + LENGTH(ITEM);
+      PUT SKIP LIST('consumer: got', UPPERCASE(ITEM));
+      COMPLETION(EMPTY) = '1'B;
+   END;
+   PUT SKIP LIST('consumer: end of input');
+END CONSUMER;
+END PIPELINE;

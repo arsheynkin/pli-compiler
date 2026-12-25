@@ -1,0 +1,2 @@
+DCL X FIXED BIN;
+X = = 2;

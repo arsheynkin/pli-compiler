@@ -1,0 +1,15 @@
+NAME condition for      Q=5
+NAME condition for      A=3
+NAME condition for      X(1)=4
+read                    10                      items
+X=1                     Y=2                     NAME='O''Brien'         A(1)=0                  A(2)=20
+A(3)=30                 M(1,1)=0.0              M(1,2)=0.0              M(2,1)=2.5              M(2,2)=0.0
+EMP.ID=7                EMP.PAY=1234.50         R=1.50000E+02           B='1010'B;
+X=1                     Y=-4                    A(2)=20;
+end of input
+EMP.ID=7 EMP.PAY=1234.50 A(1)=0 A(2)=20 A(3)=30;
+EMP.ID=7                A(3)=30;
+99
+PL/I: NAME condition raised on file STRING: NOSUCH is not in the data list (in 'NOSUCH=1'); the item is ignored
+X is                    8
+[exit 0]

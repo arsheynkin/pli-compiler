@@ -1,0 +1,32 @@
+/* Assigning to a CHAR(*) VARYING parameter sets its length; CHAR(*) keeps the argument's */
+T: PROC OPTIONS(MAIN);
+   DCL K CHAR(300) VARYING INIT('abcdef');
+   DCL F CHAR(6) INIT('abcdef');
+   CALL V(K);
+   PUT SKIP LIST(LENGTH(K), '<' || K || '>');
+   CALL C(F);
+   PUT SKIP LIST(LENGTH(F), '<' || F || '>');
+   /* shortening in a loop (Rosetta Code "Josephus problem") ends */
+   K = 'one two three four five six seven eight nine ten';
+   CALL WRAP(K);
+V: PROC(S);
+   DCL S CHAR(*) VARYING;
+   S = 'xy' || SUBSTR(S, 4);
+END V;
+C: PROC(S);
+   DCL S CHAR(*);
+   S = 'xy';
+END C;
+WRAP: PROC(S);
+   DCL S CHAR(*) VARYING;
+   DCL P FIXED BIN(15);
+   DO WHILE (LENGTH(S) > 15);
+      DO P = 16 TO 2 BY -1;
+         IF SUBSTR(S, P, 1) = ' ' THEN LEAVE;
+      END;
+      PUT SKIP EDIT(LEFT(S, P))(A);
+      S = '  ' || SUBSTR(S, P + 1);
+   END;
+   PUT SKIP EDIT(S)(A);
+END WRAP;
+END T;

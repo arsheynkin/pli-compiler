@@ -1,0 +1,43 @@
+/* COMPLEX arithmetic: quadratic roots, an AC circuit, and the roots of unity */
+CPLXDEMO: PROC OPTIONS(MAIN);
+  DCL (A, B, C) FLOAT DEC(16);
+  DCL (D, R1, R2) COMPLEX FLOAT DEC(16);
+  DCL (ZR, ZL, ZC, Z, V, CUR) COMPLEX FLOAT DEC(16);
+  DCL (W, PI) FLOAT DEC(16);
+  DCL K FIXED BIN, U COMPLEX FLOAT DEC(16);
+  DCL G COMPLEX FIXED BIN INIT(3 + 2I);
+  DCL P PIC '---9V.9999';
+
+  /* x**2 + 2x + 5 = 0 has complex roots */
+  A = 1; B = 2; C = 5;
+  D = SQRT(CPLX(B * B - 4 * A * C, 0));
+  R1 = (-B + D) / (2 * A);  R2 = (-B - D) / (2 * A);
+  PUT SKIP LIST('Roots of x**2 + 2x + 5:');
+  PUT SKIP EDIT('x1 =', R1, 'i    x2 =', R2, 'i') (A, F(6,2), F(6,2), A, F(6,2), F(6,2), A);
+  PUT SKIP LIST('Check, root squared + 2 root + 5 =', ABS(R1 ** 2 + 2 * R1 + 5) < 1E-12);
+
+  /* series RLC circuit at 50 Hz: R = 100 ohm, L = 0.5 H, C = 20 uF, 230 V */
+  PI = 3.14159265358979;
+  W  = 2 * PI * 50;
+  ZR = 100;
+  ZL = CPLX(0, W * 0.5);
+  ZC = 1 / CPLX(0, W * 20E-6);
+  Z  = ZR + ZL + ZC;
+  V  = 230;
+  CUR = V / Z;
+  PUT SKIP(2) LIST('Series RLC at 50 Hz');
+  P = ABS(Z);   PUT SKIP LIST('  impedance |Z| (ohm)', P);
+  P = ATAN(IMAG(Z), REAL(Z)) * 180 / PI;
+                PUT SKIP LIST('  phase (degrees)   ', P);
+  P = ABS(CUR); PUT SKIP LIST('  current (A)       ', P);
+
+  /* the 6th roots of unity, EXP(2 pi k i / 6) */
+  PUT SKIP(2) LIST('Sixth roots of unity');
+  DO K = 0 TO 5;
+     U = EXP(CPLX(0, 2 * PI * K / 6));
+     PUT SKIP EDIT(K, U, ABS(U ** 6 - 1) < 1E-9) (F(3), X(2), F(8,4), F(8,4), X(2), A);
+  END;
+
+  /* COMPLEX FIXED: Gaussian integers */
+  PUT SKIP(2) LIST('Gaussian integers:', G, G * CONJG(G), G * G * G);
+END CPLXDEMO;

@@ -1,0 +1,2 @@
+err_link.pli:5: error: MEAN is called as ENTRY((*) FLOAT DEC(6), FLOAT DEC(6)) RETURNS(FLOAT DEC(6)), but its PROCEDURE statement in extlib.pli line 2 has parameters ((*) FLOAT DEC(6), FIXED BIN(31)) RETURNS(FLOAT DEC(6))
+[exit 1]

@@ -1,0 +1,54 @@
+/* The preprocessor runs before the compiler and rewrites the source text.
+   Statements that start with % are carried out by the preprocessor;
+   an active preprocessor variable or procedure is replaced wherever its
+   name appears in the program (but not in strings or comments).
+
+   %INCLUDE copies in another file: save a declaration such as
+       DCL 1 POINT, 2 X FLOAT, 2 Y FLOAT;
+   as point.inc next to your program and write  %INCLUDE point;  */
+
+%DCL (N, I) FIXED;
+%N = 5;                                /* the table size, used below */
+
+%DCL TRACE CHAR;
+%TRACE = 'YES';                        /* change to 'NO' and run again */
+
+%DCL WHEN CHAR;                        /* a string constant: 'dd MMM yy hh.mm.ss' */
+%WHEN = QUOTE(COMPILETIME());
+
+/* a preprocessor procedure: generates the text of an expression */
+%CUBE: PROC(X) RETURNS(CHAR);
+  DCL X CHAR;
+  RETURN('((' || X || ')**3)');
+%END CUBE;
+
+/* another: builds a declaration from its arguments */
+%COUNTER: PROC(NAME, START) RETURNS(CHAR);
+  DCL (NAME, START) CHAR;
+  IF ^PARMSET(START) THEN START = '0';
+  RETURN('DCL ' || NAME || ' FIXED BIN(31) INIT(' || START || ');');
+%END COUNTER;
+
+MACROS: PROC OPTIONS(MAIN);
+  DCL SQUARES(N) FIXED BIN;            /* becomes SQUARES(5) */
+  COUNTER(HITS)                        /* becomes DCL HITS FIXED BIN(31) INIT(0); */
+  COUNTER(TOTAL, 100)
+  DCL K FIXED BIN;
+
+  /* %DO generates one statement per value of I */
+  %DO I = 1 TO N;
+    SQUARES(I) = I * I;
+  %END;
+  %DEACTIVATE I;                       /* from here on, I is a normal name */
+
+  DO K = 1 TO N;
+    %IF TRACE = 'YES' %THEN %DO;
+      PUT SKIP EDIT('SQUARES(', K, ') = ', SQUARES(K))(A, F(1), A, F(3));
+    %END;
+    HITS = HITS + 1;
+    TOTAL = TOTAL + SQUARES(K);
+  END;
+  PUT SKIP LIST('HITS =', HITS, 'TOTAL =', TOTAL);
+  PUT SKIP LIST('CUBE(K + 1) =', CUBE(K + 1));   /* ((K + 1)**3), K is 6 here */
+  PUT SKIP LIST('compiled', WHEN);
+END MACROS;

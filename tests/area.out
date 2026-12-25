@@ -1,0 +1,5 @@
+no room for record      5                       - emptying the area
+last record             6                       record              
+through an offset:      6
+PL/I: ERROR condition raised at line 25 in procedure AREAT: reference to REC.ID after its storage was freed
+[exit 3]

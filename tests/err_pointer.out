@@ -1,0 +1,2 @@
+err_pointer.pli:4: error: cannot assign a POINTER value to a FIXED BIN(15) variable
+[exit 1]

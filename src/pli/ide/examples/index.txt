@@ -1,0 +1,39 @@
+# file | category | title
+hello.pli       | Getting started | Hello, World
+fizzbuzz.pli    | Getting started | FizzBuzz (DO loops, SELECT, MOD)
+temperature.pli | Getting started | Temperature table (FLOAT, PUT EDIT)
+factorial.pli   | Getting started | Factorial and Fibonacci (recursion)
+guess.pli       | Input           | Guess the number (interactive GET LIST)
+average.pli     | Input           | Average of numbers until end of file
+wordstats.pli   | Input           | Word statistics of typed text
+strings.pli     | Strings         | String built-ins tour
+palindrome.pli  | Strings         | Palindromes and string reversal
+caesar.pli      | Strings         | Caesar cipher (TRANSLATE)
+primes.pli      | Algorithms      | Sieve of Eratosthenes (BIT array)
+sort.pli        | Algorithms      | Bubble sort (array parameters, by reference)
+quicksort.pli   | Algorithms      | Quicksort (recursion on arrays)
+hanoi.pli       | Algorithms      | Towers of Hanoi
+queens.pli      | Algorithms      | Eight queens
+collatz.pli     | Algorithms      | Collatz sequences
+matrix.pli      | Numeric         | Matrix multiplication (2-D arrays)
+mandelbrot.pli  | Numeric         | Mandelbrot set in ASCII art
+payroll.pli     | Business        | Payroll (FIXED DECIMAL, structures)
+loan.pli        | Business        | Loan amortization schedule
+control.pli     | Language        | Control flow and ON-units
+conditions.pli  | Language        | Handling run-time conditions
+linkedlist.pli  | Storage         | Sorted linked list (BASED, POINTER, ALLOCATE, FREE)
+wordtree.pli    | Storage         | Word count with a binary tree in an AREA
+rpn.pli         | Storage         | RPN calculator with a CONTROLLED stack
+parallel.pli    | Tasking         | Counting primes with four parallel tasks
+pipeline.pli    | Tasking         | Producer and consumer tasks signalling with EVENTs
+inventory.pli   | Files           | Inventory: keyed (INDEXED) file and a paged report
+external.pli    | External procedures | Several external procedures, ENTRY and EXTERNAL
+macros.pli      | Language        | The preprocessor: %DCL, %IF, %DO, macro procedures
+datadir.pli     | Files           | Data-directed I/O: GET DATA and PUT DATA
+invoice.pli     | Business        | Invoice: arrays of structures, PICTURE editing, DEFINED
+complex.pli     | Numeric         | COMPLEX numbers: quadratic roots, AC circuit, roots of unity
+selfdef.pli     | Storage         | Self-defining structures with REFER
+types.pli       | Language        | Types: ORDINAL, DEFINE STRUCTURE, HANDLE, UNION, GENERIC
+entries.pli     | Language        | ENTRY statements, structure parameters, FORMAT, CHECK, ONSOURCE
+vectors.pli     | Language        | Array expressions, cross sections, LABEL variables, NO... prefixes, overlays
+network.pli     | Files           | Network files: a tcp:// key-value server and an http:// page

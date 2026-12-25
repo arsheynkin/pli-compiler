@@ -1,0 +1,13 @@
+/* FizzBuzz: counting with DO, choosing with SELECT */
+FIZZBUZZ: PROCEDURE OPTIONS(MAIN);
+   DECLARE I FIXED BINARY(31);
+
+   DO I = 1 TO 30;
+      SELECT;
+         WHEN (MOD(I, 15) = 0) PUT SKIP LIST('FizzBuzz');
+         WHEN (MOD(I, 3) = 0)  PUT SKIP LIST('Fizz');
+         WHEN (MOD(I, 5) = 0)  PUT SKIP LIST('Buzz');
+         OTHERWISE             PUT SKIP LIST(I);
+      END;
+   END;
+END FIZZBUZZ;

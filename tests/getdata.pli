@@ -1,0 +1,31 @@
+/* GET DATA and PUT DATA: names, elements, structures, NAME condition, DATAFIELD */
+G1: PROC OPTIONS(MAIN);
+  DCL (X, Y) FIXED BIN, NAME CHAR(10) VAR, R FLOAT, B BIT(4);
+  DCL A(3) FIXED BIN INIT(0, 0, 0), M(2,2) FIXED DEC(5,1) INIT((4) 0);
+  DCL 1 EMP, 2 ID FIXED BIN, 2 PAY FIXED DEC(7,2);
+  DCL S CHAR(200) VAR;
+  ON NAME(SYSIN) PUT SKIP LIST('NAME condition for', DATAFIELD());
+  ON ENDFILE(SYSIN) GO TO DONE;
+  GET DATA(X, Y, NAME, A, M, EMP, R, B);
+  PUT SKIP LIST('read', COUNT(SYSIN), 'items');
+  PUT SKIP DATA(X, Y, NAME, A, M, EMP, R, B);
+  GET DATA(X, Y);
+  PUT SKIP DATA(X, Y, A(2));
+  GET DATA(X, Y);
+  PUT SKIP LIST('not reached');
+DONE:
+  PUT SKIP LIST('end of input');
+  /* PUT DATA and GET DATA round trip through a string */
+  PUT STRING(S) DATA(EMP, A);
+  PUT SKIP LIST(S);
+  EMP.ID = 0; A = 0;
+  GET STRING(S) DATA(EMP, A);
+  PUT SKIP DATA(ID, A(3));
+  /* no data list: every variable */
+  GET STRING('Y=99;') DATA;
+  PUT SKIP LIST(Y);
+  /* without an ON-unit, NAME prints a message and the GET goes on */
+  REVERT NAME(SYSIN);
+  GET STRING('NOSUCH=1, X=8;') DATA(X);
+  PUT SKIP LIST('X is', X);
+END GETDATA;

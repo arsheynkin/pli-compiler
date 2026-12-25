@@ -1,0 +1,4 @@
+/* The classic first program */
+HELLO: PROCEDURE OPTIONS(MAIN);
+   PUT LIST('Hello, World!');
+END HELLO;

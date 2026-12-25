@@ -1,0 +1,24 @@
+MISC: PROC OPTIONS(MAIN);
+   DCL T(3) FIXED BIN;
+   DCL NAME CHAR(10) INIT('x');
+   DCL B BIT(1);
+   DCL K FIXED BIN(15) INIT(1);
+   GET LIST(T);
+   GET SKIP LIST(NAME);
+   PUT LIST('Read:', T(1), T(2), T(3), NAME);
+   CALL PAD(NAME);
+   PUT SKIP LIST('[' || NAME || ']', GREET('Ada'));
+   PUT SKIP LIST('Compare:', 'ABC' < 'ABD', 'B' > 'AZZ', 'ab' = 'ab   ');
+   B = K;                     /* the famous PL/I gotcha: FIXED BIN(15) 1 -> '0'B */
+   PUT SKIP LIST('BIT(1) from FIXED BIN(15) 1:', B);
+   PUT SKIP EDIT(6.02214E23, -1.5) (E(14,4), X(1), E(12,3));
+   PUT SKIP EDIT(123.456, 7) (F(8,1), F(4));
+   PAD: PROC(S);
+      DCL S CHAR(*);
+      S = '*' || S;
+   END PAD;
+   GREET: PROC(WHO) RETURNS(CHAR(20) VARYING);
+      DCL WHO CHAR(*);
+      RETURN('Hello, ' || WHO || '!');
+   END GREET;
+END MISC;

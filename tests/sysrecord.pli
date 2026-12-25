@@ -1,0 +1,13 @@
+/* SYSIN declared RECORD INPUT: standard input read a line (record) at a time */
+T: PROC OPTIONS(MAIN);
+   DCL SYSIN FILE RECORD INPUT;
+   DCL 1 DAT, 2 T PIC 'SSS9V.99', 2 * CHAR(1), 2 SCALE CHAR(10);
+   DCL LINE CHAR(80) VARYING;
+   ON ENDFILE(SYSIN) GOTO DONE;
+   DO FOREVER;
+      READ FILE(SYSIN) INTO(DAT);
+      PUT SKIP EDIT(T, SCALE) (F(8,2), X(1), A);
+   END;
+DONE:
+   PUT SKIP LIST('end of input');
+END T;

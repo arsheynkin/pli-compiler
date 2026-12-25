@@ -1,0 +1,8 @@
+ZERODIVIDE: dividing by zero was caught
+SUBSCRIPTRANGE: subscript 6 is outside 1:5
+CONVERSION: '12X4' is not a number
+CONDITION(MY_EVENT) was signalled
+Now an error with no ON-unit; the program stops
+and the IDE jumps to the failing line:
+PL/I: SUBSCRIPTRANGE condition raised at line 39 in procedure CONDS: subscript 6 out of range 1:5 in dimension 1
+[exit 3]

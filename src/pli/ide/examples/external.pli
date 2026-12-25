@@ -1,0 +1,62 @@
+/* External procedures.  Every procedure that is not nested inside another
+   is an EXTERNAL procedure: it can be called from any compilation unit that
+   declares it with an ENTRY declaration.  They are all in this one file here,
+   but STATS and TABULATE could just as well be in a file of their own: save
+   them as stats.pli and tabulate.pli next to this program, and the compiler
+   finds them (or name them on the command line: plic -r main.pli stats.pli).
+
+   An EXTERNAL variable (CALLS) is one variable shared by every procedure
+   that declares it EXTERNAL with the same attributes. */
+DEMO: PROC OPTIONS(MAIN);
+  DCL STATS    ENTRY((*) FLOAT, FLOAT, FLOAT, FLOAT);   /* parameter descriptors: */
+  DCL TABULATE ENTRY(ENTRY(FLOAT) RETURNS(FLOAT), CHAR(*), FLOAT, FLOAT, FIXED BIN);
+  DCL CALLS FIXED BIN(31) EXTERNAL INIT(0);             /* arguments are converted */
+  DCL DATA(8) FLOAT INIT(4, 8, 15, 16, 23, 42, 7, 1);
+  DCL (LO, HI, AVG) FLOAT;
+  DCL F ENTRY(FLOAT) RETURNS(FLOAT) VARIABLE;           /* an ENTRY variable */
+
+  CALL STATS(DATA, LO, HI, AVG);
+  PUT SKIP EDIT('min ', LO, '   max ', HI, '   mean ', AVG)(3 (A, F(6,2)));
+
+  CALL TABULATE(HALF_SQUARE, 'x*x/2', 0, 2, 4);  /* an ENTRY constant as an argument */
+  F = SQRT_PLUS;
+  CALL TABULATE(F, 'sqrt(x)+1', 1, 9, 4);        /* or through an ENTRY variable */
+  PUT SKIP(2) LIST('functions called:', CALLS);
+
+HALF_SQUARE: PROC(X) RETURNS(FLOAT);
+  DCL X FLOAT;
+  RETURN(X * X / 2);
+END HALF_SQUARE;
+
+SQRT_PLUS: PROC(X) RETURNS(FLOAT);
+  DCL X FLOAT;
+  RETURN(SQRT(X) + 1);
+END SQRT_PLUS;
+END DEMO;
+
+
+/* ----- an external procedure: minimum, maximum and mean of an array ----- */
+STATS: PROC(A, LO, HI, AVG);
+  DCL A(*) FLOAT, (LO, HI, AVG) FLOAT, I FIXED BIN;
+  LO = A(LBOUND(A, 1)); HI = LO; AVG = 0;
+  DO I = LBOUND(A, 1) TO HBOUND(A, 1);
+    LO = MIN(LO, A(I));
+    HI = MAX(HI, A(I));
+    AVG = AVG + A(I);
+  END;
+  AVG = AVG / DIM(A, 1);
+END STATS;
+
+
+/* ----- another: prints a table of any function passed to it ----- */
+TABULATE: PROC(FN, NAME, FROM, UPTO, STEPS);
+  DCL FN ENTRY(FLOAT) RETURNS(FLOAT);
+  DCL NAME CHAR(*), (FROM, UPTO, X) FLOAT, (STEPS, I) FIXED BIN;
+  DCL CALLS FIXED BIN(31) EXTERNAL;   /* the same variable as in DEMO */
+  PUT SKIP(2) EDIT('x', NAME)(A, COL(12), A);
+  DO I = 0 TO STEPS;
+    X = FROM + (UPTO - FROM) * I / STEPS;
+    PUT SKIP EDIT(X, FN(X))(F(5,2), COL(10), F(9,4));
+    CALLS = CALLS + 1;
+  END;
+END TABULATE;

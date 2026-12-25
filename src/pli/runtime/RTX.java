@@ -1,0 +1,624 @@
+package pli.runtime;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
+import java.util.Map;
+
+/**
+ * Run-time support for the built-in functions that deal with the internal representation of
+ * data (UNSPEC, HEX, STRING, HIGH, LOW, COLLATE, BOOL), with condition information (ONCODE,
+ * ONCHAR, ONSOURCE, ONLOC), and with return codes, ordinals and string searching.
+ *
+ * <p>The internal representation is that of the IBM compilers except where the JVM differs:
+ * FIXED BINARY is two's complement in 8, 16, 32 or 64 bits; FIXED DECIMAL is packed decimal;
+ * FLOAT is IEEE binary floating point (32 bits up to 6 digits, else 64); CHARACTER is one byte
+ * per character (ISO 8859-1), WIDECHAR and GRAPHIC two (UTF-16); VARYING has a 2-byte length
+ * prefix and VARYINGZ a trailing '00'X; a POINTER is 64 bits.
+ */
+public final class RTX {
+    private RTX() {}
+
+    // ================================================================ return codes
+
+    static volatile int retcode;
+
+    public static void pliretc(long n) { retcode = (int) n; }
+
+    public static long pliretv() { return retcode; }
+
+    // ======================================================= condition information
+
+    public static long oncode() {
+        RT.CondInfo ci = RT.currentInfo();
+        return ci == null ? 0 : ci.code;
+    }
+
+    public static String onloc() {
+        RT.CondInfo ci = RT.currentInfo();
+        return ci == null ? "" : ci.onloc;
+    }
+
+    public static String onsource() {
+        RT.CondInfo ci = RT.currentInfo();
+        if (ci == null || !ci.cond.equals("CONVERSION"))
+            throw RT.signal("ERROR", "ONSOURCE can be used only in a CONVERSION ON-unit");
+        return ci.onsource;
+    }
+
+    public static String onchar() {
+        RT.CondInfo ci = RT.currentInfo();
+        if (ci == null || !ci.cond.equals("CONVERSION"))
+            throw RT.signal("ERROR", "ONCHAR can be used only in a CONVERSION ON-unit");
+        return ci.onchar;
+    }
+
+    /** ONSOURCE = s: the field is converted again with the new value when the ON-unit returns */
+    public static void setOnsource(String s) {
+        RT.CondInfo ci = RT.currentInfo();
+        if (ci == null || !ci.cond.equals("CONVERSION"))
+            throw RT.signal("ERROR", "the ONSOURCE pseudovariable can be used only in a CONVERSION ON-unit");
+        ci.onsource = RT.fitChar(s, ci.onsource.length());
+        ci.onchar = ci.onsource.isEmpty() ? " " : String.valueOf(ci.onsource.charAt(Math.min(ci.charPos, ci.onsource.length() - 1)));
+        ci.changed = true;
+    }
+
+    /** ONCHAR = c: replaces the character that could not be converted */
+    public static void setOnchar(String c) {
+        RT.CondInfo ci = RT.currentInfo();
+        if (ci == null || !ci.cond.equals("CONVERSION"))
+            throw RT.signal("ERROR", "the ONCHAR pseudovariable can be used only in a CONVERSION ON-unit");
+        char x = c.isEmpty() ? ' ' : c.charAt(0);
+        if (ci.onsource.isEmpty()) return;
+        StringBuilder sb = new StringBuilder(ci.onsource);
+        sb.setCharAt(ci.charPos, x);
+        ci.onsource = sb.toString();
+        ci.onchar = String.valueOf(x);
+        ci.changed = true;
+    }
+
+    /** CHECK: run the ON-unit for CHECK(name) (or for CHECK); 1 if there was one, 0 to print the value */
+    public static int check(String name) {
+        RT.CondInfo ci = new RT.CondInfo("CHECK", 510);
+        if (RT.invokeUnitPublic("CHECK:" + name, ci)) return 1;
+        return RT.invokeUnitPublic("CHECK", ci) ? 1 : 0;
+    }
+
+    // ==================================================================== UNSPEC
+
+    static String bits(long v, int n) {
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = n - 1; i >= 0; i--) sb.append(i < 64 && ((v >>> i) & 1) != 0 ? '1' : '0');
+        return sb.toString();
+    }
+
+    static long longOf(String b) {
+        long v = 0;
+        for (int i = 0; i < b.length(); i++) v = (v << 1) | (b.charAt(i) == '1' ? 1 : 0);
+        return v;
+    }
+
+    /** the number of bits of a FIXED BINARY(p) value */
+    public static int binBits(int p) { return p <= 7 ? 8 : p <= 15 ? 16 : p <= 31 ? 32 : 64; }
+
+    public static String unspecL(long v, int bits) { return bits(v, bits); }
+
+    public static long bitsToL(String b, int bits) {
+        b = RT.fitBit(b, bits);
+        long v = longOf(b);
+        if (bits < 64) v = (v << (64 - bits)) >> (64 - bits);
+        return v;
+    }
+
+    /** UNSIGNED FIXED BINARY from its bits: no sign */
+    public static long bitsToU(String b, int bits) {
+        return longOf(RT.fitBit(b, bits));
+    }
+
+    public static String unspecD(double v, int bits) {
+        return bits == 32 ? bits(Float.floatToIntBits((float) v) & 0xFFFFFFFFL, 32) : bits(Double.doubleToLongBits(v), 64);
+    }
+
+    public static double bitsToD(String b, int bits) {
+        b = RT.fitBit(b, bits);
+        return bits == 32 ? Float.intBitsToFloat((int) longOf(b)) : Double.longBitsToDouble(longOf(b));
+    }
+
+    /** packed decimal: two digits a byte, the sign (C or D) in the last half-byte */
+    public static String unspecB(BigDecimal v, int prec, int scale) {
+        BigInteger u = v.setScale(Math.max(scale, 0), RoundingMode.DOWN).unscaledValue();
+        String digits = u.abs().toString();
+        int nd = prec % 2 == 0 ? prec + 1 : prec;
+        if (digits.length() > nd) digits = digits.substring(digits.length() - nd);
+        digits = "0".repeat(nd - digits.length()) + digits;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < nd; i++) sb.append(bits(digits.charAt(i) - '0', 4));
+        sb.append(u.signum() < 0 ? "1101" : "1100");
+        return sb.toString();
+    }
+
+    public static BigDecimal bitsToB(String b, int prec, int scale) {
+        int nd = prec % 2 == 0 ? prec + 1 : prec;
+        b = RT.fitBit(b, 4 * (nd + 1));
+        StringBuilder digits = new StringBuilder();
+        for (int i = 0; i < nd; i++) {
+            int d = (int) longOf(b.substring(4 * i, 4 * i + 4));
+            if (d > 9) throw RT.signal("CONVERSION", "UNSPEC: '" + b + "'B is not valid packed decimal data");
+            digits.append((char) ('0' + d));
+        }
+        int sign = (int) longOf(b.substring(4 * nd));
+        if (sign < 10) throw RT.signal("CONVERSION", "UNSPEC: '" + b + "'B has no packed decimal sign");
+        BigDecimal r = new BigDecimal(new BigInteger(digits.toString()), Math.max(scale, 0));
+        return sign == 0xD || sign == 0xB ? r.negate() : r;
+    }
+
+    /** a character string: 8 (or, wide, 16) bits a character; VARYING: a 16-bit length first; VARYINGZ: a 0 byte after */
+    public static String unspecS(String s, int wide, int varying, int varz) {
+        int w = wide != 0 ? 16 : 8;
+        StringBuilder sb = new StringBuilder();
+        if (varying != 0 && varz == 0) sb.append(bits(s.length(), 16)); // the length prefix counts characters
+        for (int i = 0; i < s.length(); i++) {
+            int c = s.charAt(i);
+            if (w == 8 && c > 255) c = '?';
+            sb.append(bits(c, w));
+        }
+        if (varz != 0) sb.append(bits(0, w));
+        return sb.toString();
+    }
+
+    public static String bitsToS(String b, int wide, int varying, int varz, int len) {
+        int w = wide != 0 ? 16 : 8;
+        StringBuilder sb = new StringBuilder();
+        int at = 0, n = len;
+        if (varying != 0 && varz == 0) {
+            b = RT.fitBit(b, Math.max(b.length(), 16));
+            n = (int) longOf(b.substring(0, 16));
+            if (n > len) n = len;
+            at = 16;
+        } else if (varying == 0) {
+            b = RT.fitBit(b, w * len);
+        }
+        for (int i = 0; i < n && at + w <= b.length(); i++, at += w) {
+            char c = (char) longOf(b.substring(at, at + w));
+            if (varz != 0 && c == 0) break;
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    public static String unspecP(Object p) { return bits(Ptrs.value(p), 64); }
+
+    public static Object bitsToP(String b) { return Ptrs.pointerValue(longOf(RT.fitBit(b, 64))); }
+
+    public static String unspecC(Object z) {
+        Cplx c = Cplx.of(z);
+        return unspecD(c.re, 64) + unspecD(c.im, 64);
+    }
+
+    public static Object bitsToC(String b) {
+        b = RT.fitBit(b, 128);
+        return new Cplx(bitsToD(b.substring(0, 64), 64), bitsToD(b.substring(64), 64));
+    }
+
+    // ========================================================== HEX, HIGH, LOW ...
+
+    /** the bits of a value as hexadecimal digits, a byte at a time */
+    public static String hex(String b) {
+        int n = (b.length() + 7) / 8 * 8;
+        b = RT.fitBit(b, n);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i += 4) sb.append("0123456789ABCDEF".charAt((int) longOf(b.substring(i, i + 4))));
+        return sb.toString();
+    }
+
+    /** HEX with a separator between groups of 8 digits */
+    public static String hexSep(String b, String sep) {
+        String h = hex(b);
+        if (sep.isEmpty()) return h;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < h.length(); i += 8) {
+            if (i > 0) sb.append(sep.charAt(0));
+            sb.append(h, i, Math.min(h.length(), i + 8));
+        }
+        return sb.toString();
+    }
+
+    public static String high(long n) { return String.valueOf((char) 0xFF).repeat((int) Math.max(n, 0)); }
+
+    public static String low(long n) { return String.valueOf((char) 0).repeat((int) Math.max(n, 0)); }
+
+    public static String collate() {
+        StringBuilder sb = new StringBuilder(256);
+        for (int i = 0; i < 256; i++) sb.append((char) i);
+        return sb.toString();
+    }
+
+    public static long rank(String c) {
+        if (c.length() != 1) throw RT.signal("ERROR", "RANK needs a single character; it was given '" + c + "'");
+        return c.charAt(0);
+    }
+
+    public static String byteOf(long n) {
+        if (n < 0 || n > 65535) throw RT.signal("ERROR", "BYTE(" + n + "): not a character code");
+        return String.valueOf((char) n);
+    }
+
+    /** BOOL(x, y, z): bit by bit, the bit of z chosen by the bits of x and y (00, 01, 10, 11) */
+    public static String bool(String x, String y, String z) {
+        if (z.length() != 4) z = RT.fitBit(z, 4);
+        int n = Math.max(x.length(), y.length());
+        x = RT.fitBit(x, n);
+        y = RT.fitBit(y, n);
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = 0; i < n; i++) sb.append(z.charAt((x.charAt(i) == '1' ? 2 : 0) + (y.charAt(i) == '1' ? 1 : 0)));
+        return sb.toString();
+    }
+
+    // ===================================================================== search
+
+    /** SEARCH(s, c [, start]): the position of the first character of s that is in c, from start; 0 if none */
+    public static long search(String s, String c, long start) {
+        if (start < 1 || start > s.length() + 1) throw RT.strRange("SEARCH start " + start + " outside the string");
+        for (int i = (int) start - 1; i < s.length(); i++) if (c.indexOf(s.charAt(i)) >= 0) return i + 1;
+        return 0;
+    }
+
+    /** SEARCHR: the same, searching from the right */
+    public static long searchr(String s, String c, long start) {
+        if (start < 0 || start > s.length()) throw RT.strRange("SEARCHR start " + start + " outside the string");
+        for (int i = (int) (start == 0 ? s.length() : start) - 1; i >= 0; i--) if (c.indexOf(s.charAt(i)) >= 0) return i + 1;
+        return 0;
+    }
+
+    /** TALLY(s, t): how many times t occurs in s */
+    public static long tally(String s, String t) {
+        if (t.isEmpty()) return 0;
+        long n = 0;
+        for (int i = s.indexOf(t); i >= 0; i = s.indexOf(t, i + 1)) n++;
+        return n;
+    }
+
+    // ===================================================================== arrays
+
+    /** ALL / ANY of an array of bit strings: the bitwise AND / OR of its elements */
+    public static String allAny(PArr a, int any) {
+        int n = 0;
+        for (String x : a.s) n = Math.max(n, x.length());
+        char[] r = new char[n];
+        java.util.Arrays.fill(r, any != 0 ? '0' : '1');
+        for (String x : a.s) {
+            String b = RT.fitBit(x, n);
+            for (int i = 0; i < n; i++) {
+                boolean one = b.charAt(i) == '1';
+                if (any != 0 && one) r[i] = '1';
+                if (any == 0 && !one) r[i] = '0';
+            }
+        }
+        return new String(r);
+    }
+
+    static double elemD(PArr a, int i) {
+        if (a.l != null) return a.l[i];
+        if (a.d != null) return a.d[i];
+        if (a.b != null) return a.b[i].doubleValue();
+        return RT.strToDbl(a.s[i]);
+    }
+
+    /** POLY(a, x): a(m) + a(m+1)*x + ... + a(n)*x**(n-m) */
+    public static double poly(PArr a, double x) {
+        if (a.lo.length != 1) throw RT.signal("ERROR", "POLY needs a one-dimensional array");
+        double r = 0;
+        for (int i = a.size - 1; i >= 0; i--) r = r * x + elemD(a, i);
+        return r;
+    }
+
+    /** POLY(a, b) with an array b: a(m) + a(m+1)*b(1) + a(m+2)*b(1)*b(2) + ... (the last b repeats) */
+    public static double polyArr(PArr a, PArr b) {
+        if (a.lo.length != 1 || b.lo.length != 1) throw RT.signal("ERROR", "POLY needs one-dimensional arrays");
+        double r = 0, prod = 1;
+        for (int i = 0; i < a.size; i++) {
+            r += elemD(a, i) * prod;
+            if (b.size > 0) prod *= elemD(b, Math.min(i, b.size - 1));
+        }
+        return r;
+    }
+
+    /** STRING of an array of character or bit strings: its elements one after another */
+    public static String join(PArr a) {
+        StringBuilder sb = new StringBuilder();
+        for (String x : a.s) sb.append(x);
+        return sb.toString();
+    }
+
+    public static BigDecimal picValueB(String chars, String pic) { return new BigDecimal(Pic.of(pic).deedit(chars)); }
+
+    public static double picValueD(String chars, String pic) { return Double.parseDouble(Pic.of(pic).deedit(chars)); }
+
+    // ==================================================================== ordinals
+
+    /** the member name of an ordinal value; table is "value=NAME;" for each member */
+    public static String ordName(long v, String table) {
+        for (String e : table.split(";")) {
+            int k = e.indexOf('=');
+            if (k > 0 && Long.parseLong(e.substring(0, k)) == v) return e.substring(k + 1);
+        }
+        throw RT.signal("ERROR", "ORDINALNAME: " + v + " is not the value of a member of the ordinal");
+    }
+
+    /** the value after (step 1) or before (step -1) v among the members */
+    public static long ordStep(long v, String table, int step, String what) {
+        String[] es = table.split(";");
+        for (int i = 0; i < es.length; i++) {
+            int k = es[i].indexOf('=');
+            if (Long.parseLong(es[i].substring(0, k)) != v) continue;
+            int j = i + step;
+            if (j < 0 || j >= es.length)
+                throw RT.signal("ERROR", what + ": " + es[i].substring(k + 1) + " is the " + (step > 0 ? "last" : "first") + " member");
+            return Long.parseLong(es[j].substring(0, es[j].indexOf('=')));
+        }
+        throw RT.signal("ERROR", what + ": " + v + " is not the value of a member of the ordinal");
+    }
+
+    // ==================================================================== FETCH / RELEASE
+
+    private static final Map<String, Class<?>> fetched = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, java.net.URLClassLoader> loaders = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** where FETCH looks for NAME.jar: TITLE, the PLI_FETCH path, the program's directory, the current directory */
+    static java.util.List<java.io.File> fetchPath(String title) {
+        java.util.List<java.io.File> l = new java.util.ArrayList<>();
+        if (title != null && !title.trim().isEmpty()) l.add(new java.io.File(title.trim()));
+        String env = System.getenv("PLI_FETCH");
+        if (env != null) for (String d : env.split(java.io.File.pathSeparator)) if (!d.isEmpty()) l.add(new java.io.File(d));
+        try {
+            if (RT.prog != null && RT.prog.getProtectionDomain().getCodeSource() != null) {
+                java.io.File f = new java.io.File(RT.prog.getProtectionDomain().getCodeSource().getLocation().toURI());
+                l.add(f.isDirectory() ? f : f.getAbsoluteFile().getParentFile());
+            }
+        } catch (Exception e) {
+            // no program location
+        }
+        l.add(new java.io.File("."));
+        return l;
+    }
+
+    /** FETCH name: load the external procedure name from NAME.jar (made with plic -c) */
+    public static synchronized void fetch(String name, String cls, String title) {
+        if (fetched.containsKey(name)) return;
+        java.io.File jar = null;
+        java.util.List<java.io.File> path = fetchPath(title);
+        for (java.io.File d : path) {
+            java.io.File[] cands = d.isFile() ? new java.io.File[] {d}
+                    : new java.io.File[] {new java.io.File(d, name + ".jar"), new java.io.File(d, name.toLowerCase() + ".jar")};
+            for (java.io.File c : cands) if (c.isFile()) {
+                jar = c;
+                break;
+            }
+            if (jar != null) break;
+        }
+        if (jar == null) {
+            StringBuilder sb = new StringBuilder();
+            for (java.io.File d : path) sb.append(sb.length() == 0 ? "" : ", ").append(d.getPath());
+            throw RT.signal("ERROR", "FETCH " + name + ": " + name + ".jar was not found (looked in " + sb + ")");
+        }
+        try {
+            java.net.URLClassLoader cl = new java.net.URLClassLoader(new java.net.URL[] {jar.toURI().toURL()}, RTX.class.getClassLoader());
+            Class<?> k = Class.forName(cls, true, cl);
+            fetched.put(name, k);
+            loaders.put(name, cl);
+        } catch (ClassNotFoundException e) {
+            throw RT.signal("ERROR", "FETCH " + name + ": " + jar + " does not contain procedure " + name);
+        } catch (java.net.MalformedURLException e) {
+            throw RT.signal("ERROR", "FETCH " + name + ": " + e.getMessage());
+        }
+    }
+
+    /** a call of a FETCHed procedure: its entry (fetched now if it has not been, or was released) */
+    public static Object fetchEntry(String name, String cls, String method) {
+        Class<?> k = fetched.get(name);
+        if (k == null) {
+            fetch(name, cls, null);
+            k = fetched.get(name);
+        }
+        return new Entry(k, method, new Object[0], name);
+    }
+
+    /** RELEASE name: the next call fetches it again */
+    public static synchronized void release(String name) {
+        fetched.remove(name);
+        java.net.URLClassLoader cl = loaders.remove(name);
+        if (cl != null) {
+            try {
+                cl.close();
+            } catch (java.io.IOException e) {
+                // ignore
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ dates (DAYS, SECS, ...)
+
+    /** Lilian day 1 is 15 October 1582 */
+    private static final long LILIAN0 = java.time.LocalDate.of(1582, 10, 14).toEpochDay();
+    private static final String FULL = "YYYYMMDDHHMISS999";
+    private static final String[] MONTHS = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+    /** the pattern parts, longest first */
+    private static final String[] PARTS = {"YYYY", "MMM", "Mmm", "DDD", "999", "YY", "MM", "DD", "HH", "MI", "SS", "99", "9"};
+
+    private static String part(String pat, int i) {
+        for (String p : PARTS) if (pat.startsWith(p, i)) return p;
+        return null;
+    }
+
+    /** DATETIME(pattern): now, in the pattern */
+    public static String datetimePattern(String pat) {
+        return format(java.time.LocalDateTime.now(), pat);
+    }
+
+    static String format(java.time.LocalDateTime t, String pat) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < pat.length();) {
+            String p = part(pat, i);
+            if (p == null) {
+                sb.append(pat.charAt(i++));
+                continue;
+            }
+            i += p.length();
+            String m = MONTHS[t.getMonthValue() - 1];
+            switch (p) {
+                case "YYYY": sb.append(String.format("%04d", t.getYear())); break;
+                case "YY": sb.append(String.format("%02d", t.getYear() % 100)); break;
+                case "MMM": sb.append(m); break;
+                case "Mmm": sb.append(m.charAt(0)).append(m.substring(1).toLowerCase(java.util.Locale.ROOT)); break;
+                case "MM": sb.append(String.format("%02d", t.getMonthValue())); break;
+                case "DDD": sb.append(String.format("%03d", t.getDayOfYear())); break;
+                case "DD": sb.append(String.format("%02d", t.getDayOfMonth())); break;
+                case "HH": sb.append(String.format("%02d", t.getHour())); break;
+                case "MI": sb.append(String.format("%02d", t.getMinute())); break;
+                case "SS": sb.append(String.format("%02d", t.getSecond())); break;
+                case "999": sb.append(String.format("%03d", t.getNano() / 1_000_000)); break;
+                case "99": sb.append(String.format("%02d", t.getNano() / 10_000_000)); break;
+                default: sb.append(t.getNano() / 100_000_000); break;
+            }
+        }
+        return sb.toString();
+    }
+
+    /** the date and time in s, read by the pattern (CONVERSION if it does not fit) */
+    static java.time.LocalDateTime parse(String s, String pat) {
+        int y = 1, mo = 1, d = 1, doy = -1, h = 0, mi = 0, se = 0, ms = 0, k = 0;
+        try {
+            for (int i = 0; i < pat.length();) {
+                String p = part(pat, i);
+                if (p == null) {
+                    i++;
+                    k++;
+                    continue;
+                }
+                i += p.length();
+                String f = s.substring(k, Math.min(s.length(), k + p.length()));
+                k += p.length();
+                if (f.isEmpty()) {
+                    // a shorter value: the time of day may be left out, the date may not
+                    if (p.startsWith("Y") || p.startsWith("M") && !p.equals("MI") || p.startsWith("D")) throw new NumberFormatException(p);
+                    break;
+                }
+                switch (p) {
+                    case "MMM": case "Mmm": {
+                        mo = java.util.Arrays.asList(MONTHS).indexOf(f.toUpperCase(java.util.Locale.ROOT)) + 1;
+                        if (mo == 0) throw new NumberFormatException(f);
+                        break;
+                    }
+                    default: {
+                        int v = Integer.parseInt(f.trim());
+                        switch (p) {
+                            case "YYYY": y = v; break;
+                            case "YY": y = v < 50 ? 2000 + v : 1900 + v; break; // the century window starts at 1950
+                            case "MM": mo = v; break;
+                            case "DDD": doy = v; break;
+                            case "DD": d = v; break;
+                            case "HH": h = v; break;
+                            case "MI": mi = v; break;
+                            case "SS": se = v; break;
+                            case "999": ms = v; break;
+                            case "99": ms = v * 10; break;
+                            default: ms = v * 100; break;
+                        }
+                    }
+                }
+            }
+            java.time.LocalDate date = doy > 0 ? java.time.LocalDate.ofYearDay(y, doy) : java.time.LocalDate.of(y, mo, d);
+            return date.atTime(h, mi, se, ms * 1_000_000);
+        } catch (RuntimeException e) {
+            throw RT.signal("CONVERSION", "'" + s + "' is not a valid date and time for the pattern '" + pat + "'");
+        }
+    }
+
+    /** DAYS(): today; DAYS(s [, pattern]): the Lilian day number of a date */
+    public static long days(String s, String pat) {
+        java.time.LocalDateTime t = s == null ? java.time.LocalDateTime.now() : parse(s, pat == null ? FULL : pat);
+        return t.toLocalDate().toEpochDay() - LILIAN0;
+    }
+
+    /** SECS(): now; SECS(s [, pattern]): seconds since 14 October 1582, 00:00 */
+    public static double secs(String s, String pat) {
+        java.time.LocalDateTime t = s == null ? java.time.LocalDateTime.now() : parse(s, pat == null ? FULL : pat);
+        return (t.toLocalDate().toEpochDay() - LILIAN0) * 86400.0 + t.toLocalTime().toNanoOfDay() / 1e9;
+    }
+
+    public static String daysToDate(long days, String pat) {
+        if (days < 1) throw RT.signal("ERROR", "DAYSTODATE(" + days + "): a Lilian day number starts at 1 (15 October 1582)");
+        return format(java.time.LocalDate.ofEpochDay(days + LILIAN0).atStartOfDay(), pat == null ? "YYYYMMDD" : pat);
+    }
+
+    public static String secsToDate(double secs, String pat) {
+        if (secs < 86400) throw RT.signal("ERROR", "SECSTODATE(" + secs + "): seconds start at 15 October 1582 (86400)");
+        long whole = (long) Math.floor(secs);
+        java.time.LocalDateTime t = java.time.LocalDate.ofEpochDay(Math.floorDiv(whole, 86400) + LILIAN0).atStartOfDay()
+                .plusNanos(Math.floorMod(whole, 86400) * 1_000_000_000L + Math.round((secs - whole) * 1000) * 1_000_000L);
+        return format(t, pat == null ? FULL : pat);
+    }
+
+    /** WEEKDAY(days): 1 for Sunday ... 7 for Saturday */
+    public static long weekday(long days) {
+        return Math.floorMod(days + 4, 7) + 1;
+    }
+
+    // ------------------------------------------------------------ GAMMA, LOGGAMMA, ERF, ERFC
+
+    private static final double[] LANCZOS = {0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+        771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012,
+        9.9843695780195716e-6, 1.5056327351493116e-7};
+
+    public static double gamma(double x) {
+        if (x == Math.rint(x) && x <= 0) throw RT.signal("ERROR", "GAMMA(" + x + "): not defined for 0 and negative integers");
+        if (x < 0.5) return Math.PI / (Math.sin(Math.PI * x) * gamma(1 - x));
+        if (x == Math.rint(x) && x <= 171) {
+            double f = 1;
+            for (int i = 2; i < x; i++) f *= i;
+            return f;
+        }
+        return Math.exp(loggamma(x));
+    }
+
+    public static double loggamma(double x) {
+        if (x <= 0) throw RT.signal("ERROR", "LOGGAMMA(" + x + "): the argument must be positive");
+        if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - loggamma(1 - x);
+        x -= 1;
+        double a = LANCZOS[0], t = x + 7.5;
+        for (int i = 1; i < 9; i++) a += LANCZOS[i] / (x + i);
+        return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+    }
+
+    public static double erf(double x) {
+        if (x < 0) return -erf(-x);
+        if (x > 3) return 1 - erfc(x);
+        // the Taylor series: 2/sqrt(pi) * sum (-1)^n x^(2n+1) / (n! (2n+1))
+        double sum = 0, term = x;
+        for (int n = 0; n < 200; n++) {
+            double add = term / (2 * n + 1);
+            sum += add;
+            if (Math.abs(add) < 1e-17 * Math.abs(sum)) break;
+            term *= -x * x / (n + 1);
+        }
+        return 2 / Math.sqrt(Math.PI) * sum;
+    }
+
+    public static double erfc(double x) {
+        if (x < 3) return 1 - erf(x);
+        // erfc(x) = exp(-x*x)/sqrt(pi) / (x + (1/2)/(x + 1/(x + (3/2)/(x + 2/(x + ...))))), by Lentz's method
+        double tiny = 1e-300, f = x, c = x, d = 0;
+        for (int n = 1; n < 500; n++) {
+            double an = n / 2.0;
+            d = x + an * d;
+            if (Math.abs(d) < tiny) d = tiny;
+            c = x + an / c;
+            if (Math.abs(c) < tiny) c = tiny;
+            d = 1 / d;
+            double delta = c * d;
+            f *= delta;
+            if (Math.abs(delta - 1) < 1e-16) break;
+        }
+        return Math.exp(-x * x) / Math.sqrt(Math.PI) / f;
+    }
+}

@@ -1,0 +1,97 @@
+/* Inventory: an INDEXED (keyed) file of stock records, updated by key, and a
+   printed report with page headings.  Run it twice: the second run finds the
+   stock file left by the first.  The files are made in the program's folder. */
+INVENTORY: PROC OPTIONS(MAIN);
+  DCL STOCK FILE RECORD KEYED ENV(INDEXED);
+  DCL REPORT FILE PRINT;
+  DCL 1 ITEM,
+        2 CODE   CHAR(6),
+        2 NAME   CHAR(20),
+        2 QTY    FIXED BIN(31),
+        2 PRICE  FIXED DEC(7,2);
+  DCL CODES(5) CHAR(6)  INIT('A100', 'B220', 'C310', 'D040', 'E555');
+  DCL NAMES(5) CHAR(20) INIT('Widget', 'Gadget', 'Sprocket', 'Flange', 'Doohickey');
+  DCL PRICES(5) FIXED DEC(7,2) INIT(2.50, 13.95, 0.75, 4.10, 99.00);
+  DCL (I, PAGE_NO, LINES) FIXED BIN, TOTAL FIXED DEC(11,2), K CHAR(6);
+
+  /* 1. open the stock file (UPDATE creates it if it is missing); load it if it is empty */
+  OPEN FILE(STOCK) DIRECT UPDATE TITLE('stock.dat');
+  ON KEY(STOCK) GO TO EMPTY;      /* no record A100: a new file */
+  READ FILE(STOCK) INTO(ITEM) KEY('A100');
+  PUT SKIP LIST('stock.dat already exists: updating it');
+  GO TO LOADED;
+EMPTY:
+  DO I = 1 TO 5;
+    CODE = CODES(I); NAME = NAMES(I); QTY = 10 * I; PRICE = PRICES(I);
+    WRITE FILE(STOCK) FROM(ITEM) KEYFROM(CODE);
+  END;
+  PUT SKIP LIST('Created stock.dat with 5 items');
+LOADED:
+  REVERT KEY(STOCK);
+
+  /* 2. transactions: (code, change in quantity) */
+  CALL CHANGE('C310', -7);
+  CALL CHANGE('A100', +25);
+  CALL CHANGE('Z999', +1);          /* no such item: the KEY condition */
+  CLOSE FILE(STOCK);
+
+  /* 3. report, in key order, 4 lines to a page */
+  OPEN FILE(REPORT) TITLE('stock-report.txt') PAGESIZE(8);
+  OPEN FILE(STOCK) SEQUENTIAL INPUT TITLE('stock.dat');
+  PAGE_NO = 0;
+  ON ENDPAGE(REPORT) BEGIN;
+    PAGE_NO = PAGE_NO + 1;
+    PUT FILE(REPORT) PAGE EDIT('STOCK REPORT', 'page', PAGE_NO)(A, COL(40), A, F(3));
+    PUT FILE(REPORT) SKIP(2) EDIT('Code', 'Item', 'Qty', 'Price', 'Value')
+                                  (A, COL(9), A, COL(29), A, COL(38), A, COL(48), A);
+    PUT FILE(REPORT) SKIP(2);
+  END;
+  SIGNAL ENDPAGE(REPORT);
+  TOTAL = 0;
+  ON ENDFILE(STOCK) GO TO REPORT_DONE;
+  DO FOREVER;
+    READ FILE(STOCK) INTO(ITEM) KEYTO(K);
+    PUT FILE(REPORT) EDIT(K, NAME, QTY, PRICE, QTY * PRICE)
+                         (A(6), X(2), A(20), F(5), F(10,2), F(11,2));
+    PUT FILE(REPORT) SKIP;   /* ending the line at the foot of a page raises ENDPAGE */
+    TOTAL = TOTAL + QTY * PRICE;
+  END;
+REPORT_DONE:
+  PUT FILE(REPORT) SKIP EDIT('Total value', TOTAL)(A, COL(46), F(13,2));
+  CLOSE FILE(STOCK), FILE(REPORT);
+
+  /* 4. show the report */
+  CALL TYPE_FILE('stock-report.txt');
+  RETURN;
+
+CHANGE: PROC(C, N);
+  DCL C CHAR(*), N FIXED BIN;
+  ON KEY(STOCK) BEGIN;
+    PUT SKIP LIST('  no item ' || ONKEY() || ' in the file');
+    GO TO SKIPPED;
+  END;
+  READ FILE(STOCK) INTO(ITEM) KEY(C);
+  QTY = QTY + N;
+  REWRITE FILE(STOCK) FROM(ITEM) KEY(C);
+  PUT SKIP EDIT('  ', C, ' ', NAME, ' quantity now ', QTY)(A, A, A, A, A, F(4));
+SKIPPED: ;
+END CHANGE;
+
+TYPE_FILE: PROC(T);
+  DCL T CHAR(*), TEXT FILE INPUT, L CHAR(120) VAR;
+  OPEN FILE(TEXT) TITLE(T);
+  PUT SKIP(2) LIST('--- ' || T || ' ---');
+  ON ENDFILE(TEXT) GO TO EOF;
+  DO FOREVER;
+    GET FILE(TEXT) EDIT(L)(A);
+    IF INDEX(L, '0C'X) = 1 THEN DO;          /* a form feed starts each new page */
+      PUT SKIP LIST('- - - - - - - - - - - - - - - - - - - - - - - - - - -');
+      L = SUBSTR(L, 2);
+    END;
+    PUT SKIP LIST(L);
+    GET FILE(TEXT) SKIP;
+  END;
+EOF:
+  CLOSE FILE(TEXT);
+END TYPE_FILE;
+END INVENTORY;

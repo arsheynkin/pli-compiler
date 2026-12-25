@@ -1,0 +1,6 @@
+/* complex values have no order */
+T: PROC OPTIONS(MAIN);
+  DCL Z COMPLEX FLOAT;
+  Z = 1 + 2I;
+  IF Z < 3 THEN PUT LIST('less');
+END T;

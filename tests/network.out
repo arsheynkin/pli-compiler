@@ -1,0 +1,9 @@
+reply: HELLO
+reply: NETWORK FILES
+reply: GOODBYE
+request: GET /greeting HTTP/1.1
+body: hello from a PL/I server
+body: second line
+UNDEFINEDFILE raised for                        BAD
+done
+[exit 0]

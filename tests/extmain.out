@@ -1,0 +1,17 @@
+extmain.pli: warning: line 13: BUMP is not declared; it is taken to be an external procedure (declare it with DCL BUMP ENTRY(...) to have its arguments checked and converted)
+extmain.pli: warning: line 25: NOTE is not declared; it is taken to be an external procedure (declare it with DCL NOTE ENTRY(...) to have its arguments checked and converted)
+mean                    4.00000E+00
+HELLO!
+tally                   7
+integral of x*x from 0 to 3 =   9.0001
+F(1.5) =                2.25000E+00
+integral of x**3 from 0 to 2 =   4.0001
+log: main writes line        1
+log: main writes line        2
+log: note:                   from main
+sum of file             15
+2                       8                       18
+workers                 55                      210
+main caught ZERODIVIDE from                     NUMS
+PL/I: ZERODIVIDE condition raised at line 59 of extlib.pli in procedure BOOM: division by zero
+[exit 3]

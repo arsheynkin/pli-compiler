@@ -1,0 +1,76 @@
+/* SELECT, LEAVE/ITERATE, GOTO, nested scopes, ON-units */
+CONTROL: PROC OPTIONS(MAIN);
+   DCL (I, COUNT) FIXED BIN(31) INIT(0);
+   DCL SCORES(5) FIXED BIN INIT(95, 83, 71, 64, 12);
+   DCL X FLOAT DEC(10);
+   DCL ERRS FIXED BIN STATIC INIT(0);
+
+   OUTER: DO I = 1 TO 100;
+      IF MOD(I, 2) = 0 THEN ITERATE OUTER;
+      IF I > 9 THEN LEAVE OUTER;
+      COUNT += 1;
+   END OUTER;
+   PUT LIST('Odd numbers below 10:', COUNT, 'I after loop:', I);
+
+   DO I = 1 TO 5;
+      PUT SKIP EDIT(SCORES(I), ' -> ', LETTER(SCORES(I))) (F(3), A, A);
+   END;
+
+   /* DO WHILE / UNTIL */
+   I = 1;
+   DO WHILE(I < 1000);  I = I * 3;  END;
+   PUT SKIP LIST('First power of 3 >= 1000:', I);
+   I = 0;
+   DO UNTIL(I >= 5);  I = I + 2;  END;
+   PUT SKIP LIST('DO UNTIL ended with', I);
+
+   /* ON-units for computational conditions */
+   ON ZERODIVIDE BEGIN;
+      ERRS = ERRS + 1;
+      PUT SKIP LIST('** ZERODIVIDE trapped, recovering');
+      GO TO RECOVER;
+   END;
+   X = 1;
+   X = X / (I - I);
+   PUT SKIP LIST('not reached');
+RECOVER:
+   PUT SKIP LIST('Recovered; errors so far =', ERRS);
+
+   /* GOTO out of a nested procedure */
+   CALL SEARCH(64);
+   PUT SKIP LIST('not reached either');
+FOUND:
+   PUT SKIP LIST('Back in main after non-local GO TO');
+
+   /* BEGIN block with its own declarations */
+   BEGIN;
+      DCL I CHAR(5) INIT('inner');
+      PUT SKIP LIST('Inner I =', I);
+   END;
+   PUT SKIP LIST('Outer I =', I);
+
+   LETTER: PROC(S) RETURNS(CHAR(1));
+      DCL S FIXED BIN;
+      SELECT;
+         WHEN (S >= 90) RETURN('A');
+         WHEN (S >= 80) RETURN('B');
+         WHEN (S >= 70) RETURN('C');
+         WHEN (S >= 60) RETURN('D');
+         OTHERWISE RETURN('F');
+      END;
+   END LETTER;
+
+   SEARCH: PROC(TARGET);
+      DCL TARGET FIXED BIN;
+      DCL K FIXED BIN;
+      DO K = 1 TO 5;
+         SELECT (SCORES(K));
+            WHEN (TARGET) DO;
+               PUT SKIP LIST('Found', TARGET, 'at position', K);
+               GO TO FOUND;
+            END;
+            OTHERWISE;
+         END;
+      END;
+   END SEARCH;
+END CONTROL;

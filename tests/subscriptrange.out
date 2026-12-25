@@ -1,0 +1,2 @@
+PL/I: SUBSCRIPTRANGE condition raised at line 5 in procedure BAD: subscript 6 out of range 1:5 in dimension 1
+[exit 3]

@@ -1,0 +1,4 @@
+LENGTH(RAW) =           10                       RAW(5:10) =            HELLO!
+ALT:                    0                       65                      HELLO!
+REC:                    66                      WORLD.
+[exit 0]

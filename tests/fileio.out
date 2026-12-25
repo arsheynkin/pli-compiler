@@ -1,0 +1,37 @@
+--- fileio1.tmp
+  1 'it''s 1' 1.5E+00
+  2 'it''s 2' 3.0E+00
+  3 'it''s 3' 4.5E+00
+1                       it's 1                  1.50000E+00
+2                       it's 2                  3.00000E+00
+3                       it's 3                  4.50000E+00
+records read:           3                       COUNT of the last GET:  0
+--- fileio2.tmp
+  Smith       123450 42
+  Jones        99999  7
+  short
+Smith     |   1234.50|  42
+Jones     |    999.99|   7
+[short]
+ENDFILE for a field after the last line
+--- fileio3.tmp
+  --- page 1 ---
+  
+  row 1 at line 3
+  row 2 at line 4
+  row 3 at line 5
+  ^--- page 2 ---
+  row 4 at line 2
+  row 5 at line 3
+  row 6 at line 4
+  row 7 at line 5
+  ^--- page 3 ---
+  LINE(4) went to line    2
+  
+  the next LINE(4) went to line                   4
+X= 42 Y= 3.25
+46                      hello
+ERROR: GET STRING ran out of data
+UNDEFINEDFILE raised for                        IN
+GET of an unopenable file raised UNDEFINEDFILE again
+[exit 0]

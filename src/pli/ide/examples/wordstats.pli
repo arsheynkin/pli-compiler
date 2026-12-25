@@ -1,0 +1,26 @@
+/* Word statistics. Type some words ('quoted strings' keep spaces),
+   then press "End input" (Ctrl+D). */
+WORDS: PROCEDURE OPTIONS(MAIN);
+   DECLARE WORD CHAR(40) VARYING;
+   DECLARE (LONGEST, SHORTEST) CHAR(40) VARYING INIT('');
+   DECLARE (COUNT, LETTERS) FIXED BINARY(31) INIT(0);
+   DECLARE EOF BIT(1) INIT('0'B);
+
+   ON ENDFILE(SYSIN) EOF = '1'B;
+
+   PUT LIST('Type some words, then press End input:');
+   GET LIST(WORD);
+   DO WHILE(^EOF);
+      COUNT = COUNT + 1;
+      LETTERS = LETTERS + LENGTH(WORD);
+      IF COUNT = 1 | LENGTH(WORD) > LENGTH(LONGEST)  THEN LONGEST = WORD;
+      IF COUNT = 1 | LENGTH(WORD) < LENGTH(SHORTEST) THEN SHORTEST = WORD;
+      GET LIST(WORD);
+   END;
+   PUT SKIP LIST('Words:', COUNT);
+   IF COUNT > 0 THEN DO;
+      PUT SKIP LIST('Longest:', LONGEST);
+      PUT SKIP LIST('Shortest:', SHORTEST);
+      PUT SKIP EDIT('Average length: ', LETTERS / COUNT) (A, F(6,2));
+   END;
+END WORDS;

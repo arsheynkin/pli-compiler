@@ -1,0 +1,30 @@
+/* Self-defining structures (REFER): each message knows its own length */
+SELFDEF: PROC OPTIONS(MAIN);
+  DCL 1 MSG BASED(P),
+        2 LEN   FIXED BIN(31),
+        2 NTAGS FIXED BIN,
+        2 TEXT  CHAR(TLEN REFER(LEN)),
+        2 TAGS(TCOUNT REFER(NTAGS)) CHAR(8);
+  DCL (P, HEAD(3)) PTR;
+  DCL (TLEN, TCOUNT, I, J) FIXED BIN(31);
+  DCL WORDS(3) CHAR(40) VAR INIT('Hello', 'Self-defining structures', 'REFER');
+
+  DO I = 1 TO 3;
+     TLEN = LENGTH(WORDS(I));
+     TCOUNT = I;
+     ALLOCATE MSG SET(HEAD(I));
+     HEAD(I)->TEXT = WORDS(I);
+     DO J = 1 TO TCOUNT;
+        HEAD(I)->TAGS(J) = 'tag' || TRIM(CHAR(J));
+     END;
+  END;
+  DO I = 1 TO 3;
+     P = HEAD(I);
+     PUT SKIP EDIT('message ', I, ': length ', LEN, ' "', TEXT, '" tags:')
+                  (A, F(1), A, F(2), A, A, A);
+     DO J = 1 TO NTAGS;
+        PUT EDIT(' ', TRIM(TAGS(J))) (A, A);
+     END;
+     FREE MSG;
+  END;
+END SELFDEF;

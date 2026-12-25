@@ -1,0 +1,2 @@
+err_defined.pli:3: error: B (FLOAT DEC(6)) is DEFINED on A (FIXED BIN(15)): simple defining needs the same attributes (only CHARACTER and BIT strings can overlay others)
+[exit 1]

@@ -1,0 +1,3 @@
+#!/bin/sh
+# PL/I compiler launcher
+exec java -jar "$(dirname "$(readlink -f "$0")")/plic.jar" "$@"

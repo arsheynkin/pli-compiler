@@ -1,0 +1,136 @@
+# Built-in functions for code completion: NAME|SIGNATURE|description ([...] is optional)
+ABS|ABS(x)|the absolute value of x
+SIGN|SIGN(x)|-1, 0 or 1: the sign of x
+SQRT|SQRT(x)|the square root of x
+SIN|SIN(x)|the sine of x (radians)
+COS|COS(x)|the cosine of x (radians)
+TAN|TAN(x)|the tangent of x (radians)
+ASIN|ASIN(x)|the arc sine of x
+ACOS|ACOS(x)|the arc cosine of x
+ATAN|ATAN(y [, x])|the arc tangent of y, or of y/x in the right quadrant
+SINH|SINH(x)|the hyperbolic sine of x
+COSH|COSH(x)|the hyperbolic cosine of x
+TANH|TANH(x)|the hyperbolic tangent of x
+EXP|EXP(x)|e to the power x
+LOG|LOG(x)|the natural logarithm of x
+LOG2|LOG2(x)|the base-2 logarithm of x
+LOG10|LOG10(x)|the base-10 logarithm of x
+FLOOR|FLOOR(x)|the largest integer not greater than x
+CEIL|CEIL(x)|the smallest integer not less than x
+TRUNC|TRUNC(x)|x with its fraction dropped
+ROUND|ROUND(x [, digits])|x rounded to digits places after the point
+MOD|MOD(x, y)|the remainder of x / y, with the sign of y
+REM|REM(x, y)|the remainder of x / y, with the sign of x
+MAX|MAX(x, y, ...)|the largest of its arguments
+MIN|MIN(x, y, ...)|the smallest of its arguments
+DIVIDE|DIVIDE(x, y, p [, q])|x / y with precision (p, q)
+FLOAT|FLOAT(x [, p])|x converted to floating point
+FIXED|FIXED(x [, p [, q]])|x converted to fixed point
+BINARY|BINARY(x [, p [, q]])|x converted to binary
+DECIMAL|DECIMAL(x [, p [, q]])|x converted to decimal
+PRECISION|PRECISION(x, p [, q])|x with precision (p, q)
+RANDOM|RANDOM([seed])|a pseudo-random number in [0, 1)
+LENGTH|LENGTH(s)|the length of a string
+SUBSTR|SUBSTR(s, position [, length])|part of a string, from position (1 is the first character)
+INDEX|INDEX(s, find [, start])|where find first occurs in s (from position start), or 0
+VERIFY|VERIFY(s, chars [, start])|the first character of s (from start) not in chars, or 0
+SEARCH|SEARCH(s, chars [, start])|the first character of s that is in chars, or 0
+SEARCHR|SEARCHR(s, chars [, start])|the last character of s that is in chars, or 0
+TALLY|TALLY(s, find)|how many times find occurs in s
+TRIM|TRIM(s)|s without leading and trailing blanks
+LTRIM|LTRIM(s)|s without leading blanks
+RTRIM|RTRIM(s)|s without trailing blanks
+UPPERCASE|UPPERCASE(s)|s in capitals
+LOWERCASE|LOWERCASE(s)|s in small letters
+TRANSLATE|TRANSLATE(s, to, from)|s with each character of from replaced by the one of to
+REVERSE|REVERSE(s)|s backwards
+REPEAT|REPEAT(s, n)|s followed by n more copies of itself
+COPY|COPY(s, n)|n copies of s
+LEFT|LEFT(s, n)|s left-justified in n characters
+RIGHT|RIGHT(s, n)|s right-justified in n characters
+CENTER|CENTER(s, n)|s centred in n characters
+CHARACTER|CHARACTER(x [, length])|x converted to a character string
+BIT|BIT(x [, length])|x converted to a bit string
+BOOL|BOOL(x, y, op)|a bit-by-bit operation on x and y given as a 4-bit truth table
+HIGH|HIGH(n)|n copies of the highest character
+LOW|LOW(n)|n copies of the lowest character
+COLLATE|COLLATE()|all characters in collating order
+UNSPEC|UNSPEC(x)|the bits that represent x
+HEX|HEX(x [, separator])|the hexadecimal representation of x
+STRING|STRING(x)|a structure or array as one string
+RANK|RANK(c)|the code of character c
+BYTE|BYTE(n)|the character with code n
+SUM|SUM(array)|the sum of the elements of an array
+PROD|PROD(array)|the product of the elements of an array
+ALL|ALL(array)|whether every bit string element is all 1s
+ANY|ANY(array)|whether any bit string element has a 1
+POLY|POLY(a, x)|the polynomial with coefficients a, at x
+HBOUND|HBOUND(array [, dimension])|the upper bound of a dimension
+LBOUND|LBOUND(array [, dimension])|the lower bound of a dimension
+DIM|DIM(array [, dimension])|the number of elements in a dimension
+DATE|DATE()|today: YYMMDD
+TIME|TIME()|the time: HHMMSSmmm
+DATETIME|DATETIME([pattern])|the date and time: YYYYMMDDHHMISS999, or as in pattern ('DD Mmm YYYY')
+ADDR|ADDR(x)|a pointer to x
+NULL|NULL()|the pointer to nothing
+SYSNULL|SYSNULL()|the pointer to nothing
+EMPTY|EMPTY()|an empty area
+ALLOCATION|ALLOCATION(x)|how many generations of a CONTROLLED variable are allocated
+POINTER|POINTER(offset [, area])|the pointer for an offset
+OFFSET|OFFSET(pointer [, area])|the offset of a pointer in an area
+POINTERADD|POINTERADD(p, n)|p moved by n bytes
+POINTERDIFF|POINTERDIFF(p, q)|the distance between two pointers
+STORAGE|STORAGE(x)|the size of x in bytes
+SIZE|SIZE(x)|the size of x in bytes
+CURRENTSTORAGE|CURRENTSTORAGE(x)|the current size of x in bytes
+REAL|REAL(z)|the real part of a complex number
+IMAG|IMAG(z)|the imaginary part of a complex number
+CONJG|CONJG(z)|the complex conjugate of z
+COMPLEX|COMPLEX(re, im)|a complex number
+COMPLETION|COMPLETION(event)|whether an event has completed ('1'B) or not
+STATUS|STATUS(event)|the status of an event
+PRIORITY|PRIORITY([task])|the priority of a task
+ONFILE|ONFILE()|the file of the I/O condition being handled
+ONKEY|ONKEY()|the key of the I/O condition being handled
+DATAFIELD|DATAFIELD()|the item GET DATA could not use
+LINENO|LINENO(file)|the current line of a PRINT file
+PAGENO|PAGENO(file)|the current page of a PRINT file
+COUNT|COUNT(file)|the number of items the last GET or PUT transmitted
+ONCODE|ONCODE()|the code of the condition being handled
+ONCHAR|ONCHAR()|the character that raised CONVERSION
+ONSOURCE|ONSOURCE()|the string that raised CONVERSION
+ONLOC|ONLOC()|the procedure where the condition was raised
+PLIRETV|PLIRETV()|the return code set by PLIRETC
+PLIRETC|PLIRETC(code)|set the program's return code (CALL PLIRETC(n))
+BINARYVALUE|BINARYVALUE(p)|a pointer or ordinal as an integer
+POINTERVALUE|POINTERVALUE(n)|an integer as a pointer
+ORDINALNAME|ORDINALNAME(x)|the name of an ordinal value
+ORDINALPRED|ORDINALPRED(x)|the ordinal value before x
+ORDINALSUCC|ORDINALSUCC(x)|the ordinal value after x
+ADD|ADD(x, y, p [, q])|x + y with precision (p, q)
+MULTIPLY|MULTIPLY(x, y, p [, q])|x * y with precision (p, q)
+DAYS|DAYS([date [, pattern]])|the Lilian day number of a date (today if none); pattern default 'YYYYMMDDHHMISS999'
+SECS|SECS([date [, pattern]])|seconds since 14 October 1582 of a date and time (now if none)
+DAYSTODATE|DAYSTODATE(days [, pattern])|a Lilian day number as a date (default pattern 'YYYYMMDD')
+SECSTODATE|SECSTODATE(secs [, pattern])|seconds (from SECS) as a date and time
+WEEKDAY|WEEKDAY([days])|the day of the week: 1 is Sunday, 7 is Saturday (today if none)
+IAND|IAND(x, y, ...)|the bits of the integers ANDed together
+IOR|IOR(x, y, ...)|the bits of the integers ORed together
+IEOR|IEOR(x, y, ...)|the bits of the integers exclusive-ORed together
+INOT|INOT(x)|the integer with every bit inverted
+ISLL|ISLL(x, n)|x shifted left n bits
+ISRL|ISRL(x, n)|x shifted right n bits (zeros come in)
+ISRA|ISRA(x, n)|x shifted right n bits, keeping the sign
+ASCII|ASCII(n)|the character with code n (as BYTE)
+HUGE|HUGE(x)|the largest floating-point value
+TINY|TINY(x)|the smallest positive normal floating-point value
+EPSILON|EPSILON(x)|the gap between 1 and the next larger floating-point value
+PROCEDURENAME|PROCEDURENAME()|the name of the procedure it is in
+GAMMA|GAMMA(x)|the gamma function: GAMMA(n+1) is n factorial
+LOGGAMMA|LOGGAMMA(x)|the natural logarithm of GAMMA(x), for x > 0
+ERF|ERF(x)|the error function
+ERFC|ERFC(x)|the complementary error function, 1 - ERF(x)
+SIND|SIND(x)|the sine of x degrees
+COSD|COSD(x)|the cosine of x degrees
+TAND|TAND(x)|the tangent of x degrees
+ATAND|ATAND(x [, y])|the arc tangent in degrees (of x/y, in the right quadrant, with y)

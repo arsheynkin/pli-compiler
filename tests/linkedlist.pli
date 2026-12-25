@@ -1,0 +1,81 @@
+/* A sorted linked list built from BASED structures and POINTERs.
+   Shows ALLOCATE ... SET, FREE, NULL(), P->X and passing pointers. */
+LINKED: PROCEDURE OPTIONS(MAIN);
+   DECLARE HEAD POINTER INIT(NULL());
+   DECLARE 1 NODE BASED,
+             2 KEY  FIXED BIN(31),
+             2 NAME CHARACTER(12) VARYING,
+             2 NEXT POINTER;
+   DECLARE KEYS(8)  FIXED BIN(31) INIT(42, 7, 19, 88, 3, 56, 23, 71);
+   DECLARE NAMES(8) CHAR(12) VARYING
+           INIT('answer', 'seven', 'nineteen', 'eighty-eight', 'three',
+                'fifty-six', 'twenty-three', 'seventy-one');
+   DECLARE I FIXED BIN;
+
+   DO I = 1 TO 8;
+      CALL INSERT(KEYS(I), NAMES(I));
+   END;
+   CALL SHOW('Sorted list:');
+
+   CALL REMOVE(19);
+   CALL REMOVE(3);
+   CALL REMOVE(100);
+   CALL SHOW('After removing 19, 3 and 100:');
+
+   PUT SKIP(2) LIST('Length:', LENGTH_OF(HEAD));
+
+/* insert in key order */
+INSERT: PROCEDURE(K, N);
+   DECLARE K FIXED BIN(31), N CHAR(*) VARYING;
+   DECLARE (NEW, PREV, CUR) POINTER;
+   ALLOCATE NODE SET(NEW);
+   NEW->KEY = K;
+   NEW->NAME = N;
+   PREV = NULL();
+   CUR = HEAD;
+   DO WHILE (CUR ^= NULL());
+      IF CUR->KEY > K THEN LEAVE;
+      PREV = CUR;
+      CUR = CUR->NEXT;
+   END;
+   NEW->NEXT = CUR;
+   IF PREV = NULL() THEN HEAD = NEW;
+   ELSE PREV->NEXT = NEW;
+END INSERT;
+
+REMOVE: PROCEDURE(K);
+   DECLARE K FIXED BIN(31);
+   DECLARE (PREV, CUR) POINTER;
+   PREV = NULL();
+   CUR = HEAD;
+   DO WHILE (CUR ^= NULL());
+      IF CUR->KEY = K THEN DO;
+         IF PREV = NULL() THEN HEAD = CUR->NEXT;
+         ELSE PREV->NEXT = CUR->NEXT;
+         FREE CUR->NODE;
+         RETURN;
+      END;
+      PREV = CUR;
+      CUR = CUR->NEXT;
+   END;
+   PUT SKIP LIST('(key', K, 'is not in the list)');
+END REMOVE;
+
+SHOW: PROCEDURE(TITLE);
+   DECLARE TITLE CHAR(*);
+   DECLARE P POINTER;
+   PUT SKIP(2) LIST(TITLE);
+   P = HEAD;
+   DO WHILE (P ^= NULL());
+      PUT SKIP EDIT(P->KEY, P->NAME) (F(6), X(2), A);
+      P = P->NEXT;
+   END;
+END SHOW;
+
+/* a function that walks the list recursively */
+LENGTH_OF: PROCEDURE(P) RETURNS(FIXED BIN(31)) RECURSIVE;
+   DECLARE P POINTER;
+   IF P = NULL() THEN RETURN(0);
+   RETURN(1 + LENGTH_OF(P->NEXT));
+END LENGTH_OF;
+END LINKED;

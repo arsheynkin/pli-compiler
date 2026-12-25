@@ -1,0 +1,5 @@
+/* the parameter of the MAIN procedure receives the command line */
+M: PROC (PARM) OPTIONS(MAIN);
+   DCL PARM CHAR(100) VARYING;
+   PUT SKIP LIST (LENGTH(PARM), '[' || PARM || ']');
+END M;

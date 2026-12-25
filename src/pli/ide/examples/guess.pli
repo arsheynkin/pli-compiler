@@ -1,0 +1,23 @@
+/* Guess the number.
+   Type your guesses in the "Program input" box below and press Enter. */
+GUESS: PROCEDURE OPTIONS(MAIN);
+   DECLARE (SECRET, G, TRIES) FIXED BINARY(31) INIT(0);
+   DECLARE GAVE_UP BIT(1) INIT('0'B);
+
+   ON ENDFILE(SYSIN) GAVE_UP = '1'B;
+
+   SECRET = FLOOR(RANDOM() * 100) + 1;
+   PUT LIST('I am thinking of a number between 1 and 100.');
+   DO UNTIL(G = SECRET | GAVE_UP);
+      PUT SKIP LIST('Your guess?');
+      GET LIST(G);
+      IF GAVE_UP THEN LEAVE;
+      TRIES = TRIES + 1;
+      IF G < SECRET THEN PUT SKIP LIST('  Too low.');
+      ELSE IF G > SECRET THEN PUT SKIP LIST('  Too high.');
+   END;
+   IF GAVE_UP THEN
+      PUT SKIP LIST('Giving up? The number was', SECRET);
+   ELSE
+      PUT SKIP EDIT('Correct! You found it in ', TRIES, ' tries.') (A, F(2), A);
+END GUESS;

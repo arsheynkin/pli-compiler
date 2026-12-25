@@ -1,0 +1,80 @@
+TASKT: PROC OPTIONS(MAIN);
+   DCL (E1, E2, E3) EVENT;
+   DCL EV(4) EVENT;
+   DCL T1 TASK;
+   DCL RESULT(4) FIXED BIN(31) INIT((4) 0);
+   DCL I FIXED BIN;
+   DCL SHARED FIXED BIN(31) INIT(0);
+
+   PUT LIST('E1 complete before start?', COMPLETION(E1));
+   CALL SUMTO(1000, RESULT(1)) TASK(T1) EVENT(E1) PRIORITY(2);
+   WAIT(E1);
+   PUT SKIP LIST('priority of T1:', PRIORITY(T1));
+   PUT SKIP LIST('E1 complete:', COMPLETION(E1), 'status', STATUS(E1));
+
+   /* four workers in parallel, each fills its own slot */
+   DO I = 1 TO 4;
+      CALL WORKER((I)) EVENT(EV(I));
+   END;
+   WAIT(EV);
+   PUT SKIP LIST('workers:', RESULT);
+
+   /* wait for any one of two */
+   CALL SLOW(300) EVENT(E2);
+   CALL SLOW(10) EVENT(E3);
+   WAIT(E2, E3) (1);
+   PUT SKIP LIST('first done: E2', COMPLETION(E2), 'E3', COMPLETION(E3));
+   WAIT(E2, E3);
+
+   /* an event used as a signal between tasks */
+   COMPLETION(E1) = '0'B;
+   CALL WAITER EVENT(E2);
+   DELAY(50);
+   SHARED = 42;
+   COMPLETION(E1) = '1'B;
+   WAIT(E2);
+
+   /* a task that fails does not stop the program */
+   CALL BAD EVENT(E3);
+   WAIT(E3);
+   PUT SKIP LIST('status after failure:', STATUS(E3));
+
+   /* ATTACH ... THREAD and WAIT THREAD */
+   ATTACH WORKER(2) THREAD(T1);
+   WAIT THREAD(T1);
+   PUT SKIP LIST('thread done');
+
+   /* a WAIT that can never end is reported instead of hanging */
+   COMPLETION(E1) = '0'B;
+   WAIT(E1);
+   PUT SKIP LIST('not reached');
+
+SUMTO: PROC(N, R);
+   DCL (N, R, K) FIXED BIN(31);
+   R = 0;
+   DO K = 1 TO N; R = R + K; END;
+   PUT SKIP LIST('sum done:', R);
+END SUMTO;
+
+WORKER: PROC(K);
+   DCL K FIXED BIN;
+   DCL J FIXED BIN;
+   RESULT(K) = 0;
+   DO J = 1 TO K * 100; RESULT(K) = RESULT(K) + J; END;
+END WORKER;
+
+SLOW: PROC(MS);
+   DCL MS FIXED BIN(31);
+   DELAY(MS);
+END SLOW;
+
+WAITER: PROC;
+   WAIT(E1);
+   PUT SKIP LIST('waiter saw', SHARED);
+END WAITER;
+
+BAD: PROC;
+   DCL Z FIXED BIN INIT(0);
+   PUT SKIP LIST(1 / Z);
+END BAD;
+END TASKT;

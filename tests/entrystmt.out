@@ -1,0 +1,7 @@
+1.20000E+01             2.50000E+01             3.14159E+00
+COUNT                   1
+COUNT                   2
+RESET
+COUNT                   1
+20
+[exit 0]

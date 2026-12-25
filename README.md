@@ -1,0 +1,827 @@
+# plic: a PL/I compiler for the JVM
+
+`plic` compiles a large, practical subset of PL/I straight to JVM bytecode. There is
+no intermediate Java source. The output is a self-contained, runnable `.jar`.
+
+```sh
+./build.sh                      # builds plic.jar (needs only a JDK 17+)
+./plic examples/hello.pli       # -> examples/hello.jar
+java -jar examples/hello.jar
+./plic -r examples/sort.pli     # compile and run at once
+tests/run.sh                    # regression tests
+ROSETTA=0 tests/run.sh          # the same, without the Rosetta Code programs
+```
+
+A local copy may also have `tests/rosetta/`: Rosetta Code programs with the output this
+compiler gave for them, checked by `tests/rosetta/run.sh` (`--update` records new output).
+It is listed in `.gitignore` and is not committed, because the programs are Rosetta
+Code's (GNU FDL 1.3).
+
+## The IDE
+
+```sh
+./pli-ide                       # or: java -cp plic.jar pli.ide.Ide [file.pli]
+```
+
+The IDE has these features:
+* A syntax-highlighted editor with line numbers, auto-indent, undo/redo, go to line
+  (Ctrl+L) and comment toggling (Ctrl+/).
+  * The line with the caret is highlighted, and so is the bracket matching the one at
+    the caret (brackets in strings and comments are skipped).
+  * **Zoom** with Ctrl++ / Ctrl+− / Ctrl+0 or Ctrl+mouse wheel. The size is remembered.
+* **Code completion** suggests names as you type (after two letters, or after `.`), or
+  with **Ctrl+Space**. Enter or Tab inserts the selected name and Esc closes the list.
+  * It offers the program's variables and procedures, labels after `GO TO` and
+    procedures after `CALL`. It also offers built-in functions, keywords and statement
+    templates (`do` → a `DO I = 1 TO N; … END;` loop, `put` → `PUT SKIP LIST(…);`,
+    and so on).
+  * Names are ranked by where the caret is. Variables of other procedures are left
+    out, because they are not visible there.
+  * After a structure name and `.` (`PT.`, `PT.INNER.`), it lists the members.
+  * External procedures in the dependencies and in the file's own folder are offered
+    too, with their parameters.
+  * A panel under the list shows the selected name's declaration or the built-in's
+    description.
+  * Inside a call, a hint shows the function's parameters and underlines the current
+    argument.
+  * Templates follow the case you type in. **Edit ▸ Suggest While Typing** turns the
+    as-you-type list off (Ctrl+Space still works).
+* **Tabs:** each open file has its own tab, with its own undo history, breakpoints and
+  dependencies.
+  * New, Open (several files at once), the examples and the project view open files
+    in tabs. Opening a file that is already open switches to its tab. An unchanged
+    example or new program is replaced instead of piling up.
+  * A dot marks unsaved changes. Close a tab with its ×, a middle-click or Ctrl+W.
+    Switch tabs with Ctrl+Tab or Ctrl+PgUp / Ctrl+PgDn. Right-click a tab for Close
+    Others, Close All, Reveal in Project and Copy Path.
+  * The open files are reopened the next time. **File ▸ Open Recent** lists recent
+    files, and **Save All** is Ctrl+Alt+S.
+  * Breakpoints in every open tab reach the debugger. When the program stops in
+    another file, such as a dependency, that file is shown.
+* **Find and replace** is a bar above the editor (Ctrl+F, or Ctrl+H with replace).
+  * Every match is highlighted, with a count such as "3 of 12".
+  * Options: match case (Aa) and whole words (W).
+  * Enter / F3 moves to the next match and Shift+Enter / Shift+F3 to the previous one.
+    Replace and Replace All are on the second row, and Esc closes the bar.
+* **Light and dark themes** (**View ▸ Theme**, or the sun/moon button at the right of
+  the toolbar).
+  * The look is flat, with drawn toolbar icons and slim scrollbars.
+  * The editor's syntax colours, the output, the debugger and the project view follow
+    the theme.
+  * Switching takes effect at once, even while a program is stopped in the debugger.
+* The status bar shows the program's state with a coloured dot: Running, Debugging,
+  Paused, Finished, Failed or Error. The output has Copy and Clear buttons. A compile
+  error in another file, such as a dependency, opens that file at the error.
+* **F5** compiles and runs, **F9** only compiles, and **Shift+F5** stops a running program.
+  Each program runs in its own JVM, so an endless loop cannot hang the IDE.
+* Programs that use `GET LIST` read from the *Program input* box. **End input**
+  (Ctrl+D) closes the input, which raises `ENDFILE(SYSIN)`.
+* A compile error or an unhandled run-time condition highlights the offending line.
+  You can also click an error message in the output to jump to its line.
+* Files a program opens are relative to the folder of its source file. An unsaved
+  program runs in `~/pli-work`. When a saved program calls an external procedure it
+  does not define, the IDE looks for `NAME.pli` in the same folder.
+* **The project view** (**View ▸ Project View**, Alt+1) shows the project folder as a
+  tree on the left:
+  * The project folder is the folder of the file you open; **View ▸ Choose Project
+    Folder…** (Ctrl+Shift+O) picks another.
+  * Each `.pli` file expands into an outline of its procedures, nested as in the
+    source, including `ENTRY` points. Main programs are marked with a green ▶, and
+    double-clicking a procedure jumps to it.
+  * The file being edited is shown in bold. Its outline follows your edits as you type.
+  * A **Dependencies of NAME.pli** group lists the program's dependencies, with what
+    each provides.
+  * The right-click menu offers New PL/I File (a main program or an external
+    procedure), New Folder, Rename (F2), Delete (Del), Run, Add as Dependency / Remove
+    from Dependencies, Set as Project Folder and Copy Path.
+  * Text files such as `.dat`, `.txt` and `.deps` open in the editor.
+  * The tree refreshes when files change on disk.
+* **The debugger** (**Debug** button, **Run ▸ Debug**, Ctrl+F5) runs the program and
+  stops at breakpoints:
+  * Click a line number (or press Ctrl+F8) to set or clear a breakpoint, shown as a red
+    dot. Breakpoints are remembered for each saved file.
+  * **Condition breakpoints** (exception breakpoints) are set with **Conditions…** in
+    the Call Stack heading, or **Run ▸ Stop on Conditions…**.
+    * They stop the program when chosen PL/I conditions are raised, at the statement
+      that raised them and before any ON-unit runs.
+    * You can choose:
+      * **Unhandled conditions**, which is on by default;
+      * **All conditions**;
+      * or particular ones: CONVERSION, ZERODIVIDE, SUBSCRIPTRANGE, ENDFILE, KEY, ERROR,
+        STORAGE and so on, plus CONDITION for every programmer-defined `CONDITION(name)`.
+    * The stop says whether an ON-unit will handle the condition. When one will, Step
+      goes into the ON-unit.
+    * A condition with no ON-unit (which becomes ERROR, then ends the program) stops
+      once, not three times.
+    * The choice is remembered.
+  * **Logpoints** print a message in the output each time a line is reached, without
+    stopping. To add one, right-click a line number and choose **Add Logpoint…**, or
+    use **Run ▸ Add Logpoint…** (Ctrl+Alt+F8).
+    * Each `{expression}` in the message is replaced by its value, for example
+      `I = {I}, S = {S}, total {S * 2}`. Character values are shown without quotes.
+      `{{` and `}}` give literal braces.
+    * Messages appear in teal, each on its own line. They are written into the
+      program's own output, so they are in the right order with what it printed.
+    * A logpoint can also have a condition and a hit count.
+    * A logpoint is a red diamond in the gutter. An expression that can't be
+      evaluated shows `<expression: why>` in the message.
+    * When the program stops, the output it has printed so far is shown, even though
+      it is normally buffered.
+  * **Conditional breakpoints:** right-click a line number, or use **Run ▸ Edit
+    Breakpoint Condition…** (Ctrl+Shift+F8), to give a breakpoint a condition.
+    * The condition is a watch expression, such as `I = 10`, `MOD(I, 3) = 0` or
+      `NAME = 'X' & A(I) > 0`.
+    * The program stops only when the condition is true: a bit string with a 1 in it,
+      or a number other than 0.
+    * **Stop from hit** N skips the first N−1 times the condition was true.
+    * A condition that can't be evaluated (an unknown name, a subscript out of range)
+      stops the program and says why.
+    * Conditional breakpoints show an `=` in their dot. Hover the dot to see the
+      condition. Conditions are remembered with the breakpoints.
+  * When the program stops, the line is highlighted with an arrow in the gutter. The
+    debugger panel shows the **call stack** of PL/I procedures and ON-units, and the
+    **variables** of the selected frame, including the enclosing procedures' variables.
+    Variables are shown with their attributes: structures as trees, and arrays expand
+    into their elements. Values that changed since the last stop are red. Hovering
+    over a name in the editor shows its value.
+  * **Set Value…** changes a variable while the program is stopped.
+    * In the Variables view, double-click a variable or array element, press F2, or
+      right-click it. In the Watch window, edit a watch's Value cell, or right-click it.
+    * The new value can be a constant or any watch expression (`N + 1`, `A(I) * 2`,
+      `'text'`, `'101'B`, `NULL` for a pointer).
+    * It is converted the way PL/I assignment converts it:
+      * strings are cut or padded to the declared length;
+      * FIXED DECIMAL keeps its scale;
+      * a number too large for the variable is refused with SIZE;
+      * text that is not a number is refused with CONVERSION;
+      * a subscript out of range is refused with SUBSCRIPTRANGE.
+    * You can set numbers, CHARACTER and BIT strings (fixed or VARYING), and pointers
+      (only to NULL). You can't set structures, whole arrays, BASED variables, WIDECHAR,
+      COMPLEX, PICTURE, AREA or LABEL variables.
+    * A parameter passed by reference shares storage with its argument, so setting one
+      changes both.
+  * **Watch** expressions are evaluated each time the program stops, in the selected
+    frame. Values that changed are red.
+    * You can add one in the panel's **Add:** box, with **Run ▸ Add Watch…**
+      (Ctrl+Shift+W, which starts from the selected text or the name at the caret), or
+      by right-clicking a variable and choosing **Add to Watch**.
+    * An expression can use names, including partly qualified ones (`X` for `PT.X`);
+      subscripts computed from variables (`A(I+1)`, `M(I,J)`); `+ - * / **`; prefix
+      `-` and `^`; `||`; comparisons; `&` and `|`; and constants (`'text'`, `'101'B`,
+      `2.5`).
+    * It can call LENGTH, SUBSTR, INDEX, TRIM, UPPERCASE, LOWERCASE, REVERSE, ABS,
+      SIGN, MOD, MAX, MIN, SQRT, FLOOR, CEIL, TRUNC, ROUND, and on whole arrays SUM,
+      PROD, ALL, ANY, HBOUND, LBOUND and DIM.
+    * An error such as a subscript out of range is shown in place of the value.
+    * Watches are remembered between sessions.
+  * **Continue** (F8 or F5), **Step Over** (F10), **Step Into** (F11), **Step Out**
+    (Shift+F11), **Run to Cursor** (Ctrl+F10), **Pause** and **Stop** (Shift+F5).
+  * Stepping goes statement by statement, and into procedures in other files such as
+    dependencies.
+  * The program also stops where a condition is raised that nothing handles, before it
+    ends, so you can see the variables at the point of the error.
+  * The editor is read-only while debugging, so that line numbers keep matching the
+    program. Breakpoints in `%INCLUDE`d text are not supported; you can still step
+    through it.
+  * It works through the JVM's debugging interface. Compiled classes carry a
+    `LocalVariableTable`, and the run-time's `pli.runtime.Dbg` formats values in
+    PL/I style.
+* **Dependencies** (toolbar button, **Run ▸ Dependencies…**, Ctrl+Shift+D) lists
+  where else to look for external procedures:
+  * other **source files**, which are compiled with the program;
+  * **object libraries** (`.jar` files made with `plic -c`);
+  * **folders**, which are searched for `NAME.pli`, `NAME.jar` and `%INCLUDE` files.
+
+  You can add entries with the buttons or by dropping files on the list, and reorder
+  them. Select an entry to see the external procedures it provides. **Check** compiles
+  the program and shows where each external procedure was found. The list is saved
+  next to the program as `NAME.deps`, so `plic` uses it too (see below). An error in a
+  dependency can be clicked to open that file at the line.
+* **Examples** opens 38 bundled programs (see `examples/`), and **Help ▸ Quick
+  Reference** (F1) summarises the language.
+* **File ▸ Export Runnable Jar** writes a stand-alone `.jar`.
+
+## Command-line compiler
+
+```
+plic [options] main.pli [other.pli ... lib.jar ...] [-- program arguments]
+```
+
+* `-o FILE` names the output jar.
+* `-r` runs the program without writing a jar.
+* `-d DIR` also writes the `.class` files.
+* `-w` hides warnings.
+* `-L DIR` adds a directory to search for external procedures.
+* `-I DIR` adds a directory to search for `%INCLUDE` files.
+* `-D NAME=VALUE` sets a preprocessor variable, and `-D NAME` sets it to 1. See
+  below.
+* `-c` compiles the sources into an object library (a jar). A library has no MAIN
+  procedure and can be linked into a program later.
+* `--no-deps` ignores `NAME.deps` files.
+
+### External procedures and linking
+
+Each source file is a compilation unit, and it may hold several external procedures:
+the ones that are not nested in another procedure. Exactly one unit of a program has
+`OPTIONS(MAIN)`. Calls between units work like this:
+
+* `DCL SUB ENTRY(FIXED BIN(31), CHAR(*) VARYING) RETURNS(FLOAT);` declares the
+  parameters, so arguments are converted to them, as dummy arguments if needed.
+  `EXTERNAL('name')` calls a procedure by another name.
+* A `CALL` of an undeclared name takes it to be an external procedure. Its arguments
+  are passed as they are. A warning suggests an `ENTRY` declaration.
+* **Autocall:** an external procedure `SUB` that no given unit defines is looked for as
+  `SUB.pli`, `sub.pli` or `sub.pl1`, or as an object library `SUB.jar`. The search
+  covers the `-L` directories and the directories of the sources.
+* **Dependencies:** `NAME.deps`, next to `NAME.pli`, lists more places to look, one
+  per line, relative to that folder. Blank lines and `#` comments are ignored. Each
+  line is one of:
+  * a source file, which is compiled as another unit of the program;
+  * an object library (`.jar`);
+  * a folder, which is searched for autocall and for `%INCLUDE` files.
+
+  Folders are searched in the order listed, then the `-L` directories, then the
+  program's own folder. With `-c`, only the folders are used. The IDE's
+  **Dependencies** dialog writes this file. For example:
+
+  ```
+  # main.deps
+  ../shared/strutil.pli
+  ../lib/mathlib.jar
+  ../procs
+  ```
+* The linker compares each call's `ENTRY` declaration with the `PROCEDURE` statement
+  it calls, and reports a mismatch as a compile error that names both. An
+  undeclared call whose arguments do not match is reported in the same way.
+* `DCL TOTAL FIXED BIN(31) EXTERNAL;` is one variable shared by every unit that
+  declares it. The declarations must agree. Only one of them should have `INIT`.
+* `ENTRY` variables (`DCL F ENTRY(FLOAT) RETURNS(FLOAT) VARIABLE;`) and `ENTRY`
+  parameters take any procedure, internal or external. An internal procedure passed
+  this way keeps access to the variables of its enclosing block.
+* File constants are `EXTERNAL` by default: two units that declare `DCL LOG FILE` share
+  one file. `INTERNAL` makes a file private to its block.
+
+### The preprocessor
+
+Before compiling, the preprocessor (the PL/I macro facility) runs the `%`
+statements and rewrites the source text:
+
+* `%INCLUDE member;`, `%INCLUDE 'path/file.inc';`, `%INCLUDE SYSLIB(member);` and
+  several at once separated by commas. `%XINCLUDE` includes a file only once.
+* **Where included files are found:** a member `NAME` is looked for as
+  `NAME.inc`, `.cpy`, `.mac`, `.pli` or `.pl1`, in lower case or as written. The
+  search covers the including file's directory, then the `-I` directories. For
+  `SYSLIB(NAME)`, a directory named by the environment variable `DD_SYSLIB` is
+  searched first.
+* `%DECLARE` (`%DCL`) names `FIXED` or `CHARACTER` preprocessor variables. An
+  assignment such as `%N = 5;` sets a value.
+* **Replacement:** an active variable's name is replaced by its value everywhere
+  in the source text after it, except in strings and comments. The replacement is
+  scanned again, so it may contain other active names.
+  `%DEACTIVATE N;` stops the replacement, and `%ACTIVATE N;` restarts it.
+* `%REPLACE NAME BY value [, NAME BY value]...;` (an IBM and Iron Spring extension) is
+  short for `%DECLARE NAME CHARACTER; %NAME = 'value';`: from there on, `NAME` is replaced
+  by the value, such as `500`, `'1'B` or `'text'`.
+* `%IF cond %THEN unit; [%ELSE unit;]`. A unit is a `%` statement, or a
+  `%DO; ... %END;` group that can hold program text.
+* `%DO I = a TO b [BY c]; ... %END;` and `%DO WHILE (cond); ... %END;` repeat
+  the text inside them.
+* `%L: statement` labels a statement, and `%GO TO L;` (or `%GOTO L;`) goes there. The
+  label must be in the same statement list as the `%GO TO` or in a list that contains it.
+  So a jump can leave a `%DO` group but not go into one. Preprocessor procedures
+  can use labels and `GO TO` too.
+* Preprocessor procedures, written `%NAME: PROC(A, B) RETURNS(CHAR|FIXED); ...
+  %END;`, use `DCL`, assignments, `IF`, `DO` and `RETURN` without `%`. One is
+  invoked by its name in the program text, as in `NAME(x, y)`, which is replaced
+  by the value it returns. It can also be called in a preprocessor expression.
+  Arguments may be left out: `PARMSET(A)` says whether `A` was given.
+* `%NOTE('message', code)` prints a note. A code of 4 makes it a warning, and 8 or
+  more makes it an error.
+* **Built-ins:** `LENGTH SUBSTR INDEX TRIM UPPERCASE LOWERCASE COPY REPEAT QUOTE
+  MAX MIN ABS MOD COUNTER COMPILETIME COMPILEDATE PARMSET`.
+* `%PAGE %SKIP %PRINT %NOPRINT %PUSH %POP` are accepted. They have no effect,
+  since there is no listing.
+
+Compile errors and run-time conditions give the line in the file it came from, for
+example `at line 7 of emprec.inc`.
+
+```sh
+./plic -r main.pli util.pli           # two units, run at once
+./plic -c util.pli -o util.jar        # object library
+./plic main.pli util.jar -o prog.jar  # link it in
+```
+
+An external procedure becomes a class with the procedure's name. The linker records the
+units of a program in a generated class, `PLI$Units`, so their `STATIC` and `EXTERNAL`
+variables are set up before the main procedure starts.
+
+## How it works
+
+| Stage | File | |
+|---|---|---|
+| Lexer | `Lexer.java` | case-insensitive; `/* */` comments; `'..'B` bit and `'..'X` hex strings; `¬ ~ ^` all mean NOT; `*PROCESS` lines are skipped |
+| Parser | `Parser.java` | recursive descent; keywords are not reserved (`IF = 1;` is an assignment) |
+| Resolver | `Resolver.java`, `Builtins.java`, `TypeRules.java` | scopes, implicit declarations, PL/I conversion rules, closure analysis for nested procedures |
+| Code generator | `CodeGen.java`, `Code.java`, `ClassFile.java` | writes class files directly (version 49, so no stack-map frames are needed) |
+| Runtime | `src/pli/runtime` | stream I/O, conversions, strings, conditions, storage management, tasking; copied into every output jar |
+
+* Every scalar variable lives in a one-element array, a "cell", so arguments are passed by
+  reference as PL/I requires. Array elements passed as arguments use copy-in/copy-out.
+  Expressions and mismatched types are passed as dummy arguments.
+* Nested procedures are lambda-lifted. Each one receives the cells of the enclosing
+  variables it uses, directly or through the procedures it calls. Recursion therefore
+  sees the right activation.
+* A GO TO out of a nested procedure or an ON-unit throws a signal. The procedure that
+  owns the label catches it.
+* A `CONTROLLED` variable is a stack of generations (`pli.runtime.Ctl`) held in a static
+  field. `ALLOCATE` pushes a cell or array, `FREE` pops it, and every reference uses the
+  top one.
+* A `BASED` allocation is a record (`pli.runtime.Rec`) holding the storage of each
+  elementary item of the variable, and a `POINTER` is a reference to it. `P->X` fetches
+  item *k* of the record that `P` points to. `ADDR(X)` gives a pointer to `X`'s own
+  storage, so a based variable of the same type can overlay it. There is no raw memory,
+  so pointer arithmetic and overlaying storage of a *different* type are impossible; the
+  latter raises `ERROR`. Using freed storage, or a `NULL` pointer, also raises `ERROR`.
+* A task is a Java thread that runs the procedure with its arguments by reference, so
+  tasks share variables as PL/I tasks do. Each thread has its own ON-units, starting as
+  a copy of its parent's. Each `PUT` statement holds an output lock, so lines from
+  different tasks never mix. `WAIT` notices when every running task is waiting for
+  events that none of them will complete, and raises `ERROR` instead of hanging.
+
+## Supported language
+
+**Program structure:** `PROCEDURE OPTIONS(MAIN)`, nested and external (top-level)
+procedures. `M: PROC(PARM) OPTIONS(MAIN); DCL PARM CHAR(100) VARYING;` gets the
+command line (`plic -r m.pli -- a b` gives `'a b'`). Also `RECURSIVE`, `RETURNS(...)`, parameters including `(*)` array bounds and
+`CHAR(*)`, `BEGIN` blocks, and labels. A parenthesized argument, as in `CALL P((X))`, is
+passed as a dummy (a copy).
+
+**Data:** `FIXED BINARY(p)`, `FIXED DECIMAL(p,q)` (exact, using BigDecimal), `FLOAT
+DECIMAL/BINARY(p)`, `CHARACTER(n) [VARYING | VARYINGZ]`, `WIDECHAR(n)`, `GRAPHIC(n)`,
+`BIT(n)`, and arrays with any number of
+dimensions and bounds `(lo:hi)`. Bounds can be expressions for automatic arrays.
+Structures can be nested (`DCL 1 A, 2 B, 3 C ...`) and members can be named with full
+or partial qualification. Also supported: `INITIAL` with repetition factors (`(5)0`,
+`(*)'1'B`, `(N-1)0` with a constant expression), `STATIC`, `CONTROLLED`, `BASED`, factored declarations `DCL (A,B) FIXED`, the PL/I default
+attributes (`FIXED` alone means `FIXED DEC(5)`), and implicit declaration (names
+starting I–N are `FIXED BIN(15)`, others `FLOAT DEC(6)`, with a warning).
+
+**More declarations and statements:**
+* In `INITIAL`, `(3)'AB'` is a string repetition factor: one value, `'ABABAB'`. To repeat
+  a string item, give the item its own factor: `(3)(1)'AB'`, or `(*)((1)'1'B)`.
+* `DCL W CHAR(LENGTH(S))` gives an `AUTOMATIC` string a length computed when its
+  block is entered. A `CONTROLLED` or `BASED` one computes it at each `ALLOCATE`.
+  Assignments keep that length, padding or truncating.
+* `ALLOCATE A(3) INITIAL(10, 20, 30);` replaces the declared `INITIAL`.
+* A `CONTROLLED` parameter (`DCL Q(*) FIXED BIN CONTROLLED`) takes a `CONTROLLED`
+  argument of the same type. `ALLOCATE` and `FREE` in the procedure act on the
+  argument's own stack of allocations.
+* `(0:*)` bounds on a parameter are taken from the argument, as `(*)` bounds are.
+* `DCL (U0, U1) CONDITION;` declares programmer-named conditions. `SIGNAL CONDITION(U1)`
+  with no ON-unit writes a message and goes on, as in PL/I. `ATTENTION` is accepted but
+  never raised.
+* `REAL(Z) = x;` and `IMAG(Z) = y;` change one part of a complex variable.
+* `UNSIGNED FIXED BINARY(n)` takes `n` bits (`BIN(8)` is one byte) in a `UNION` and
+  in `UNSPEC`, and is read back without a sign.
+* `DCL 1 *, 2 *` fillers and `DCL SYSIN FILE RECORD INPUT;` (standard input read
+  record by record) are accepted.
+* Members of a `UNION` and arrays `DEFINED` with `iSUB` can be used as whole arrays
+  (`SUM(D)`, `ANY(DIAG = 5)`, `PUT EDIT (LETTERS)`). A scalar member of a `UNION`
+  can be the target of `READ INTO` / `WRITE FROM` and can be named by `PUT DATA`.
+* `HBOUND`, `LBOUND` and `DIM` of an array of structures give its bounds.
+  `GET LIST (P)` and `PUT LIST (P)` for an array of structures transmit each element in
+  turn, member by member.
+* `A = RANDOM() * 99;` (or any call of a procedure) assigned to a whole array is
+  computed for each element.
+* `name: PACKAGE [EXPORTS(...)];` holds declarations and procedures. Its declarations
+  are shared by all its procedures (as `STATIC EXTERNAL`). A procedure's own declaration
+  of a name hides the package's. `EXPORTS` is accepted, but every procedure stays
+  callable. A missing `END` at the end of the source is assumed, with a warning.
+
+**Arrays of structures:** `DCL 1 T(10), 2 NAME CHAR(8), 2 POS(3), 3 X FLOAT` gives
+members the dimensions of the structures that contain them. You can write the
+subscripts after any part of the name: `T(2).POS(3).X`, `T.POS.X(2,3)` and
+`X(2,3)` all name the same element. Partial qualification can leave out middle levels,
+as in `T.X`. `T(I) = T(J)` assigns a whole element, `T(1).POS = 0` assigns all of its
+members, and data lists expand an element into its members. A whole array of
+structures can be assigned, but it must be written element by element in a data
+list (`(T(I) DO I = 1 TO 10)`).
+
+**LIKE and BY NAME:** `DCL 1 COPY LIKE EMP;` gives `COPY` the members of structure `EMP`,
+with their attributes and dimensions. `EMP`'s own dimension and storage class are not
+copied, so `DCL 1 TEAM(3) LIKE EMP` and `DCL 1 P BASED(Q) LIKE EMP` work too. The
+structure may be declared later in the program. `T = S, BY NAME;` assigns only the
+members whose names, relative to the structure, are the same in `T` and `S`, whatever
+their order. An expression may hold several structures: `T = A + B, BY NAME;` uses the
+names that all three have. A structure without dimensions is copied into every element of
+an array of structures.
+
+**DEFINED:** a `DEFINED` item has no storage of its own; it names (part of) another
+variable.
+* Simple defining with the same attributes: `DCL ALIAS FIXED BIN DEFINED N;`, a
+  member `DEFINED S.M`, or an array on an array with the same number of dimensions.
+* iSUB defining: `DCL DIAG(3) DEFINED M(1SUB, 1SUB);` or the transpose
+  `DEFINED M(2SUB, 1SUB)`.
+* String overlay: a `CHAR` or `BIT` item, or an array of them, on a `CHAR` or `BIT`
+  string that is not `VARYING`, from `POSITION(n)`:
+  `DCL MONTH CHAR(2) DEFINED DATE POSITION(5);` or `DCL DIGITS(8) CHAR(1) DEFINED DATE;`.
+* A structure `DEFINED` on a structure, with matching members, which are paired by
+  position.
+
+**REFER (self-defining structures):** in a `BASED` structure, `2 TEXT CHAR(N REFER(LEN))`
+and `2 VALS(N REFER(COUNT)) FLOAT` take their length and bound from the expression at
+`ALLOCATE`. Then `ALLOCATE` stores the value in the member named by `REFER`, which must
+be an earlier `FIXED` scalar of the same structure.
+
+**PICTURE:** `PIC '$$$,$$9V.99'`, `PIC 'ZZ9'`, `PIC 'S999'`, `PIC '99/99/9999'`, `PIC
+'ZZZ9V.99CR'`, `PIC '9V.999ES99'` (float) and character pictures such as `PIC
+'AA9999'`. A numeric picture holds a number, and arithmetic uses it as one. Its
+character value (`PUT LIST`, `||`, assignment to `CHAR`) is the edited form.
+* Picture characters: `9 Z * Y`, `V`, the insertion characters `, . / B`, static and
+  drifting `$ + - S`, `CR` and `DB`, `E` and `K`, and repetition factors `(5)9`.
+* Assigning to a picture raises `SIZE` if the value has too many integer digits.
+  A character picture raises `CONVERSION` for a character that does not fit its `X`,
+  `A` or `9`.
+* `PUT EDIT` and `GET EDIT` accept the format item `P'picture'`. In record I/O a
+  pictured field is its edited characters.
+
+**COMPLEX:** `DCL Z COMPLEX FLOAT DEC(16)`, `COMPLEX FIXED DEC(7,2)` and `COMPLEX
+FIXED BIN`. Imaginary constants are written `2I`, `1.5E3I`, and `3+4I` is an
+expression.
+* The operators `+ - * / **` and prefix `-` work on complex values. Mixed real and
+  complex operands make a complex result, and `=` and `^=` compare.
+* Built-ins: `REAL IMAG CPLX(re, im) COMPLEX CONJG`, and `ABS` (the modulus).
+  `SQRT EXP LOG SIN COS TAN SINH COSH TANH` give the principal complex value.
+* Assigning a complex value to a real variable takes the real part.
+* `PUT LIST` writes `3+4I`, and `GET LIST` reads that form. In `PUT EDIT` a complex
+  value takes two format items, one for the real part and one for the imaginary part.
+
+**Types:**
+* `DEFINE ALIAS NAME CHAR(20) VARYING;` names a set of attributes, used as `DCL N TYPE NAME;`.
+* `DEFINE ORDINAL COLOR (RED, GREEN, BLUE VALUE(5));` defines an ordinal type, used
+  as `DCL C ORDINAL COLOR;` or `TYPE COLOR`.
+  * Ordinals can be assigned and compared only with the same ordinal.
+  * They cannot be used in arithmetic or `PUT`.
+  * Use the built-ins `ORDINALNAME ORDINALSUCC ORDINALPRED BINARYVALUE` and
+    `FIRST(:COLOR:) LAST(:COLOR:)`.
+  * `DO C = RED UPTHRU BLUE` steps through the members. `UPTHRU` and `DOWNTHRU` also
+    work on numbers, and stop at the end value without stepping past it.
+* `DEFINE STRUCTURE 1 NODE, 2 KEY FIXED BIN, 2 NEXT HANDLE NODE;` defines a structure
+  type.
+  * `DCL 1 S TYPE NODE;` declares a structure with its members.
+  * `DCL H HANDLE NODE;` declares a typed pointer. `H = NEW(:NODE:);` allocates,
+    `H=>KEY` refers to a member, and `CALL PLIFREE(H);` frees.
+* `UNION` (or `CELL`) members share storage:
+  `DCL 1 W UNION, 2 WORD FIXED BIN(31), 2 BYTES(4) CHAR(1);`.
+  * The layout follows `ALIGNED` and `UNALIGNED`: arithmetic data and pointers are
+    aligned by default, strings unaligned.
+  * Reading a member reinterprets the bytes (see `UNSPEC`). Values are big-endian.
+* `DEFAULT RANGE(A:F) FIXED BIN(31), RANGE(TMP) CHAR VALUE(CHAR(10)), RANGE(*) ...;`
+  gives the attributes of declared and implicitly declared names. A declaration's
+  own attributes come first. `DEFAULT DESCRIPTORS ...` applies to parameter
+  descriptors.
+* `GENERIC`: `DCL SHOW GENERIC (SHOWN WHEN (FIXED BIN), SHOWC WHEN (CHAR), SHOWX
+  OTHERWISE);`. The older `ENTRY(...)` form also works. The first alternative whose
+  descriptors match the arguments is called. `*` matches any argument.
+
+**Statements:** assignment, including multiple targets `A, B = 0`, compound forms
+`+= -= *= /= ||=`, whole-array assignment `A = 0` and `A = B`, and the `SUBSTR`
+pseudovariable. Also `IF/THEN/ELSE`, and `DO` in all these forms: plain, `WHILE`,
+`UNTIL`, `TO/BY` with any sign of `BY`, `REPEAT` (`DO K = 1 REPEAT K*2 WHILE(K < 100)`),
+lists of specifications (`DO I = 1, 3, 5 TO 9, 20`, also in data lists), `DO I = e;` (runs
+once), `FOREVER`, and labelled loops. Then
+`LEAVE`/`ITERATE` with or without a label, `SELECT/WHEN/OTHERWISE` with or without a
+subject, `CALL`, `RETURN`, `GO TO`, `STOP`, `EXIT`, `ON` / `REVERT` / `SIGNAL`,
+`PUT`, `GET`, `OPEN`, `CLOSE`, `READ`, `WRITE`, `REWRITE`, `DELETE`, `LOCATE`,
+`DISPLAY`, `ENTRY`, `FORMAT`, `DEFAULT`, `DEFINE`, `FETCH` and `RELEASE`.
+* `name: ENTRY(params) [RETURNS(...)];` is a secondary entry point. It is one of its
+  procedure's own statements, and execution passes through it.
+  * Each entry point has its own parameters. A parameter that an entry point does not
+    have must not be used when the procedure is entered there.
+  * Entry points are exported like procedures, so other compilation units can call them.
+* `L: FORMAT (A(10), F(8,2));` holds a format list, used in `GET`/`PUT EDIT` as
+  `R(L)`. A `FORMAT` statement may itself use `R(...)`.
+* **Condition prefixes:** `(SIZE, NOFOFL):` before a statement or `PROCEDURE` is
+  accepted. These conditions are always enabled.
+  * `(CHECK(X, Y)):` or `(CHECK):` raises `CHECK(X)` after each assignment or `GET`
+    to `X`.
+  * If no ON-unit handles it, the new value is printed with `PUT DATA`.
+  * `ON CHECK(X)` and `SIGNAL CHECK(X)` work too, and `(NOCHECK):` turns checking
+    off for a statement.
+
+**Storage management:**
+* `CONTROLLED` (`CTL`) scalars, arrays and structures, with `ALLOCATE` / `FREE` and
+  `ALLOCATION(x)`. `ALLOCATE A(n)` and `ALLOCATE S CHAR(n)` give bounds or a length
+  (needed when they are declared `(*)`). Bound expressions and `INITIAL` are evaluated
+  at each `ALLOCATE`.
+* `POINTER` (`PTR`) and `OFFSET` variables, arrays of pointers, and pointer parameters
+  and `RETURNS(POINTER)`. Pointers can be compared with `=` and `^=`.
+* `ADDR` of any variable: a scalar, an array, an array element, a structure or an
+  element of an array of structures.
+* Pointer arithmetic counts bytes:
+  * `P + 4`, `P - 4` and `POINTERADD(P, n)` move a pointer.
+  * `P - Q` and `POINTERDIFF(P, Q)` give the distance between two pointers.
+  * A pointer must stay inside the variable it was made from, and move by whole
+    elements (`STORAGE(x)` gives an element's size).
+  * `BINARYVALUE(P)` and `POINTERVALUE(n)` convert between pointers and numbers.
+* A `BASED` scalar can be read and written through any of these pointers. A `BASED`
+  structure can be laid over a structure, or over an element of an array of structures.
+* `BASED` and `BASED(p)` scalars, arrays and structures. You can write `P->X`,
+  `P->S.M`, chains such as `P->NEXT->VAL`, and an implicit default pointer.
+* `ALLOCATE x [SET(p)] [IN(area)]`, and `FREE [p->]x [IN(area)]`.
+* `AREA(n)` with the `AREA` condition (the allocation is retried if the ON-unit makes
+  room), `A = EMPTY()` (which frees everything in `A`), and `AREA(*)` parameters.
+* The built-ins `ADDR NULL SYSNULL EMPTY POINTER OFFSET`.
+
+**Tasking:**
+* `EVENT` and `TASK` variables, including arrays of them.
+* `CALL p(args) [TASK[(t)]] [EVENT(e)] [PRIORITY(n)]` and `ATTACH p(args) [THREAD(t)]`.
+* `WAIT(e1, e2, ...) [(n)]`, where an item can be an array of events, and
+  `WAIT THREAD(t)`. `DETACH` is accepted.
+* `DELAY(ms)`.
+* `COMPLETION(e)` and `STATUS(e)` as built-ins and as pseudovariables (to use an event as
+  a signal between tasks), and `PRIORITY([t])`.
+* A task that fails prints its condition, sets `STATUS` to 1 and completes its event;
+  the program goes on, but exits with code 3. `STOP` in any task ends the program.
+  When the main procedure ends, the tasks still running are ended too.
+
+**Operators:** `** prefix+ prefix- ^ * / + - || = ^= < > <= >= ^< ^> & | ^`, with PL/I
+precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Comparisons pad CHAR with blanks and BIT with zeros.
+
+**Stream I/O:**
+* `PUT [SKIP[(n)]] [PAGE] LIST(...)`, using PL/I tab stops every 24 columns.
+* `PUT EDIT(...)(...)` with format items `A[(w)] F(w[,d]) E(w[,d]) P'picture' B L X(n)
+  SKIP[(n)] COL(n) PAGE`, repetition factors and format groups.
+  * Widths and repetition factors may be expressions, as in `F(LENGTH(S))`,
+    `COL(I*4+1)` and `(N) F(6)`. A `FORMAT` statement needs constants.
+  * An item that would pass the end of the line (the line size, 120 for `SYSPRINT`)
+    goes on in the next line.
+* `PUT (...)` and `GET (...)`, with a data list but no `LIST`, are list-directed (an
+  IBM extension).
+* `PUT DATA(...)` writes `NAME=value` items, ending with `;`. Arrays give each element,
+  as in `A(1)=5`, and structures give each member, as in `EMP.ID=7`. With no data
+  list, it writes every variable known in the block.
+* `GET DATA(...)` reads such items, in any order, up to a `;`. Each name may be
+  qualified fully or partly, and arrays are named by element. Items that are not in
+  the list raise `NAME(f)`. `DATAFIELD()` gives the item in error. With no ON-unit,
+  a message is printed and the item is skipped. With no data list, any known
+  variable may be named.
+* `GET [SKIP[(n)]] LIST(...)` reads blank- or comma-separated values. Strings may be
+  quoted.
+* `GET EDIT(...)(...)` reads with the same format items. A field never runs past the
+  end of a line, and `A` with no width reads the rest of the line. `L` reads the rest
+  of the line too, and the next item starts on the next line, so
+  `GET EDIT(LINE)(L);` in a loop reads a file line by line (empty lines included).
+* `PUT STRING(s) ...` and `GET STRING(s) ...` format into and read from a string.
+* `DISPLAY(msg) [REPLY(var)]`.
+* Data lists can contain whole arrays and repetitive specifications such as
+  `((A(I,J) DO J = 1 TO N) DO I = 1 TO M)`.
+
+**Files:**
+* File constants and `FILE VARIABLE`s with the attributes `STREAM RECORD INPUT
+  OUTPUT UPDATE PRINT SEQUENTIAL DIRECT KEYED ENVIRONMENT(...)`.
+* `OPEN FILE(f) [attributes] TITLE('path') LINESIZE(n) PAGESIZE(n)`. With no
+  `TITLE`, the path is `$DD_NAME`, or else the file name in lower case. A file is
+  opened implicitly by its first `GET`, `PUT`, `READ` or `WRITE`. `CLOSE` closes it,
+  and so does the end of the program.
+* Stream files: `PUT/GET FILE(f)` with every form above. `PUT LIST` to a file that is
+  not `PRINT` quotes strings, so that `GET LIST` reads them back.
+* `PRINT` files: `PAGE`, `LINE(n)`, `PAGESIZE`, `ENDPAGE`, `LINENO`, `PAGENO`. A
+  new page starts with a form feed.
+* Record files: `READ INTO [KEY|KEYTO]`, `WRITE FROM [KEYFROM]`, `REWRITE FROM
+  [KEY]` and `DELETE [KEY]`. The record is a scalar, an array, a structure or a whole
+  array of structures (written element by element).
+* Locate mode: `READ FILE(f) SET(p)` allocates the `BASED` variable that is declared
+  `BASED(p)` and reads the record into it. `LOCATE x FILE(f) [SET(p)] [KEYFROM(k)]`
+  allocates `x`, and the allocation becomes the file's next record. That record is
+  written at the next `WRITE`, `LOCATE` or `CLOSE` of the file.
+* Record organizations:
+  * `CONSECUTIVE` (the default). Character records are text lines.
+    `ENV(F RECSIZE(n))` gives fixed-length binary records: `FIXED BIN` is
+    big-endian, `FIXED DEC` is packed decimal, `FLOAT` is IEEE, and `CHAR` is
+    Latin-1.
+  * `REGIONAL(1)`: fixed-length records addressed by region number, from 0.
+  * `REGIONAL(2)` and `REGIONAL(3)`: records with recorded keys. The last 8 characters
+    of a source key are the region number, and the rest is the recorded key.
+    * A keyed `READ` searches from that region onward for `REGIONAL(2)`, and only in
+      that region for `REGIONAL(3)`.
+    * Sequential reads go in region order. `KEYTO` gives the recorded key followed by
+      the 8-digit region.
+  * `INDEXED` (or `VSAM`): records in key order, by `CHAR` key.
+* File conditions: `ENDFILE`, `ENDPAGE`, `KEY`, `RECORD`, `UNDEFINEDFILE`,
+  `TRANSMIT` and `NAME`, with the built-ins `ONFILE`, `ONKEY`, `DATAFIELD` and
+  `COUNT`.
+
+**Conditions:** `ENDFILE(f)`, `ZERODIVIDE`, `SUBSCRIPTRANGE` (always checked),
+`STRINGRANGE`, `STRINGSIZE`, `CONVERSION`, `SIZE` (for pictures), `ERROR`, `AREA`,
+`CHECK(x)`, the file conditions above, and `CONDITION(name)`.
+* An ON-unit can be a single statement or a `BEGIN` block, and can `GO TO` out.
+* An unhandled condition prints the source line and procedure, and the program exits
+  with code 3.
+* In an ON-unit, `ONCODE()` gives the condition's code, and `ONLOC()` the procedure.
+  `ONSOURCE()` and `ONCHAR()` give the field and the character in error for
+  `CONVERSION`.
+* Assigning to the `ONSOURCE()` or `ONCHAR()` pseudovariable makes the conversion try
+  again with the corrected text. An ON-unit that returns without correcting anything
+  raises `ERROR`.
+* `CALL PLIRETC(n)` sets the program's exit code, and `PLIRETV()` returns it.
+
+| Condition | ONCODE |
+|---|---|
+| ERROR (`SIGNAL ERROR`, other errors) | 9, 1000 |
+| FINISH | 4 |
+| NAME | 10 |
+| RECORD | 20 |
+| TRANSMIT | 40 |
+| KEY (signalled, not found, duplicate) | 50, 51, 52 |
+| ENDFILE | 70 |
+| UNDEFINEDFILE | 80 |
+| ENDPAGE | 90 |
+| STRINGSIZE | 150 |
+| OVERFLOW, FIXEDOVERFLOW, ZERODIVIDE, UNDERFLOW, SIZE | 300, 310, 320, 330, 340 |
+| STRINGRANGE | 350 |
+| AREA | 360 |
+| STORAGE | 454 |
+| CONDITION | 500 |
+| CHECK | 510 |
+| SUBSCRIPTRANGE | 520 |
+| CONVERSION (signalled, bad character) | 600, 612 |
+
+**Built-ins:** `ABS MOD REM MAX MIN SIGN SQRT SIN COS TAN ASIN ACOS ATAN SINH COSH
+TANH EXP LOG LOG2 LOG10 FLOOR CEIL TRUNC ROUND FIXED FLOAT BINARY DECIMAL CHAR BIT
+DIVIDE LENGTH SUBSTR INDEX VERIFY TRIM LTRIM RTRIM UPPERCASE LOWERCASE TRANSLATE REVERSE
+REPEAT COPY LEFT RIGHT CENTER SUM PROD HBOUND LBOUND DIM DATE TIME DATETIME RANDOM REAL
+IMAG CPLX COMPLEX CONJG`, and the storage and tasking built-ins above. The `SUBSTR`
+pseudovariable works on `CHAR` and `BIT` strings. Also:
+* **Representation:** `UNSPEC` (also a pseudovariable), `HEX(x [,sep])`, `STORAGE`/`SIZE`,
+  `CURRENTSTORAGE`, `BINARYVALUE`, `POINTERVALUE`.
+* **Strings:** `STRING`, `SEARCH`, `SEARCHR`, `TALLY`, `HIGH`, `LOW`, `COLLATE`,
+  `RANK`, `BYTE`, `BOOL`, `WIDECHAR`, `GRAPHIC`.
+* **Arrays and arithmetic:** `ALL`, `ANY` (of `BIT` arrays), `POLY`, `ADD`,
+  `MULTIPLY`, `PRECISION`.
+* **Pointers:** `POINTERADD`, `POINTERSUBTRACT`, `POINTERDIFF`.
+* **Conditions and return codes:** `ONCODE`, `ONCHAR`, `ONSOURCE`, `ONLOC`,
+  `PLIRETC`, `PLIRETV`.
+* **Types:** `ORDINALNAME`, `ORDINALSUCC`, `ORDINALPRED`, `NEW`, `FIRST`, `LAST`,
+  `PLIFREE`.
+* **Dates:** `DAYS([date [, pattern]])` gives the Lilian day number (1 is 15 October
+  1582) and `SECS(...)` the seconds since 14 October 1582. `DAYSTODATE(d [, pattern])`,
+  `SECSTODATE(s [, pattern])`, `WEEKDAY([d])` (1 is Sunday) and
+  `DATETIME([pattern])` also exist.
+  * Patterns use `YYYY YY MM MMM Mmm DD DDD HH MI SS 999`. Other characters are taken
+    as they are.
+  * A date that does not fit its pattern raises `CONVERSION`.
+* **Integers as bits:** `IAND IOR IEOR` (two or more arguments), `INOT`, `ISLL`,
+  `ISRL`, `ISRA`.
+* **Others:** `INDEX(s, find, start)` and `VERIFY(s, chars, start)`, `ASCII(n)` (as
+  `BYTE`), `HUGE TINY EPSILON`, `PROCEDURENAME()`.
+* **Mathematics:** `GAMMA`, `LOGGAMMA`, `ERF`, `ERFC`, and trigonometry in degrees:
+  `SIND`, `COSD`, `TAND`, `ATAND(x [, y])`.
+* `SUM` and `PROD` also take `BIT` arrays (each element as a number, so `SUM` of a
+  `BIT(1)` array counts its `'1'B`s), `COMPLEX` arrays, and array expressions such as
+  `SUM(M(I,*) * N(*,J))`.
+* **Formats:** `B3` (octal) and `B4` (hexadecimal) write a bit string 3 or 4 bits per
+  digit, with zeros added on the left (`B2` is base 4). They are output only.
+* The preprocessor built-in `SYSVERSION` gives the compiler's name and version.
+
+`UNSPEC` uses the IBM representation: `FIXED BIN` is two's complement in 8, 16, 32 or
+64 bits, `FIXED DEC` is packed decimal, and `FLOAT` is IEEE. `CHAR` is one byte per
+character and `WIDECHAR` is UTF-16, with a 2-byte length prefix for `VARYING`.
+
+**Structure parameters:** `P: PROC(S); DCL 1 S, 2 X FIXED BIN, 2 Y CHAR(4);` takes a
+structure, an element of an array of structures, or a `BASED` structure. The argument's
+members must match the parameter's in type and position. Their names can differ. A
+descriptor is written with level numbers: `DCL P ENTRY(1, 2 FIXED BIN, 2 CHAR(4));`.
+
+**Network files** (an extension: PL/I itself has no networking). A file whose `TITLE`
+is a URL is a network connection, used with ordinary `GET`/`PUT` or `READ`/`WRITE`:
+* `TITLE('tcp://host:port')` connects to a server. `TITLE('tcp://:port')` waits for one
+  client to connect to that port.
+* Two files opened with the same `tcp://` title share one connection, so a program
+  reads with one (`INPUT`) and writes with the other (`OUTPUT`). Closing the `OUTPUT`
+  file tells the other side that no more is coming. The connection closes when both
+  files are closed.
+* `PUT` sends what it wrote when the statement ends, and a record file sends each
+  `WRITE` at once. A line ends at `SKIP`, so end each line with it:
+  `PUT FILE(OUT) EDIT(LINE) (A, SKIP);`. Lines of network files are never split.
+* `TITLE('http://...')` or `TITLE('https://...')` (`INPUT` only) reads the body of a GET
+  request. Redirects are followed, and a status of 400 or more raises `UNDEFINEDFILE`.
+* A refused `tcp://` connection is retried for up to 3 seconds, which covers a server
+  that is still starting. A host that does not answer, an unknown host or a port in use
+  raises `UNDEFINEDFILE`. At end of data, `GET` and `READ` raise `ENDFILE`.
+* Network files are `SEQUENTIAL`, without `KEYED`, `DIRECT` or `UPDATE`. Text is UTF-8.
+
+```pli
+DCL (IN, OUT) FILE STREAM, LINE CHAR(200) VARYING;
+OPEN FILE(OUT) TITLE('tcp://localhost:7000') OUTPUT,
+     FILE(IN)  TITLE('tcp://localhost:7000') INPUT;
+PUT FILE(OUT) EDIT('HELLO') (A, SKIP);
+GET FILE(IN) EDIT(LINE) (L);
+```
+
+`examples/network.pli` is a fuller example: a key-value server and its client, and a
+page read through `http://`, all in one program.
+
+**FETCH and RELEASE:** `DCL PLUGIN ENTRY(...); FETCH PLUGIN;` loads `PLUGIN.jar`, an
+object library made with `plic -c plugin.pli -o PLUGIN.jar`, while the program runs.
+* `FETCH` looks in the path from `TITLE(...)`, then in the `PLI_FETCH` path, the
+  program's directory and the current directory.
+* A call of a fetched entry fetches it first if needed.
+* `RELEASE PLUGIN;` unloads it, so the next call fetches it again.
+* A fetched procedure is not linked into the program.
+
+## Deliberate differences from IBM PL/I
+
+* Storage is kept per item, with no byte layout. So `DEFINED` follows PL/I's rules for
+  simple, iSUB and string-overlay defining. Overlays that depend on the byte layout,
+  such as a `FIXED BIN` on a `CHAR` string, are rejected. A `DEFINED` item cannot be
+  `BASED`, a parameter, or used with `->`, and a structure that is `DEFINED` cannot
+  be transmitted by record I/O.
+* `REFER` bounds and lengths are fixed at `ALLOCATE`. Changing the `REFER` member later
+  does not resize the allocation.
+* `COMPLEX` values are held as two doubles (about 16 digits). For `COMPLEX FIXED`, each
+  part is truncated to the declared scale when it is assigned. Complex values cannot
+  be transmitted by record I/O. `REAL` and `IMAG` are pseudovariables, but `COMPLEX`
+  is not.
+* `TITLE('/file,TYPE(FIXED),RECSIZE(n)')` with options after the name is read as in IBM
+  PL/I for Windows: the file is the name after the `/`, relative to the current
+  directory (`//dir/file` for an absolute path). `TYPE`, `RECSIZE`/`LRECL` and
+  `APPEND(Y|N)` take effect, and `APPEND(Y)` is the default there, as in IBM PL/I.
+  `TYPE(TEXT)` records end with a line feed, not CR LF. Other options are ignored.
+  A title with no options is a path as it stands (`TITLE('/tmp/x.dat')`).
+* `UNSIGNED` sets only the storage size and the reading of bits. Its range (0 to
+  2**n-1) is not checked.
+* An unsigned numeric picture (with no `S + - CR DB`) drops the sign of a negative value.
+* A `CHAR(*) VARYING` parameter does not know its argument's maximum length. An
+  assigned value that is longer than that maximum is kept whole instead of being cut.
+* `1.5D3` and `1.5Q3` (double and extended precision) are read as `1.5E3`, because every
+  `FLOAT` is held as a double.
+
+* Numbers converted to character strings (by `PUT LIST` or `||`) are trimmed, with no
+  leading blanks for the declared precision.
+* `FIXED BIN / FIXED BIN` gives an exact decimal quotient: `10/4` is `2.5`. Assigning
+  it to a `FIXED BIN` variable truncates, as PL/I does, but PL/I's scaled-binary
+  precision rules are not modelled.
+* `LEAVE` / `ITERATE` without a label act on the innermost *loop*, not on an enclosing
+  plain `DO;` group.
+* `FIXED` overflow (`SIZE`/`FIXEDOVERFLOW`) is not detected: values are 64-bit, or
+  unlimited for `FIXED DECIMAL` with a fraction.
+* A program does not start its output with the blank line that an initial `PUT SKIP`
+  would otherwise produce.
+* A new `EVENT` starts out incomplete (`'0'B`).
+* `AREA` sizes are counted in approximate bytes per item: `FIXED BIN(31)` is 4 and
+  `CHAR(n) VARYING` is n+2, for example. Allocations are not moved, so an area never
+  needs compacting. Only `EMPTY()` can be assigned to an area.
+* `PRIORITY` is a hint, relative to the attaching task, and is mapped onto Java thread
+  priorities.
+* `ENDPAGE` is raised only for a `PRINT` file that has an `ENDPAGE` ON-unit or an
+  explicit `PAGESIZE`. Otherwise output is not split into pages. When `SKIP` or
+  `LINE` raises `ENDPAGE` and the ON-unit starts a new page, the rest of that `SKIP`
+  or `LINE` is ignored.
+* `INDEXED` files are held in memory while open and written back at `CLOSE`, in a
+  file format of this implementation. Keys are compared as Java strings.
+* Text records that are shorter than a fixed `CHAR` variable are padded with blanks,
+  with no `RECORD` condition. Longer ones raise `RECORD` and are truncated.
+* An array element passed to a task is passed as a copy. Copy-out happens when a call
+  returns, and a task's call returns at once.
+
+## Arrays, labels, conditions and overlays
+
+* **Array expressions and cross sections.** `C = A + B * 2`, `BITS = B > 5`,
+  `M(*, 1) = 0`, `R = M(2, *)`, `S = S || '!'`, `PT.X = PT.Y * 10` (arrays of
+  structures) are done element by element. Array expressions can also be arguments
+  of `SUM`, `PROD`, `ALL`, `ANY`, `POLY`, `HBOUND`/`LBOUND`/`DIM`, items of
+  `PUT`/`GET` lists, and arguments to procedures. A cross section passed to a
+  procedure with matching attributes is copied back after the call.
+* **LABEL variables.** `DCL L LABEL;  L = DONE;  GO TO L;`, arrays of labels,
+  subscripted label constants (`CASE(2):`), and comparison of labels with `=` and `^=`.
+* **Arrays of `AREA`, `ENTRY` and `FILE`**, for example `CALL OPS(I)(X, Y)`.
+* **`BIT VARYING`** and **scaled `FIXED BINARY`** (`FIXED BIN(15,3)`). A scaled
+  binary value prints its exact value, for example 0.33203125.
+* **Scale factors in formats**: `F(w,d,p)` and `E(w,d,s)`.
+* **`GET ... COPY`**, **`READ ... IGNORE(n)`**, and **`READ`/`WRITE ... EVENT(e)`**. Event
+  I/O completes immediately. Conditions it raises, such as `ENDFILE`, are raised at
+  `WAIT(e)`.
+* **Condition prefixes disable and enable conditions**:
+  * Conditions that can be disabled: `(NOZERODIVIDE):`, `(NOCONVERSION):`,
+    `(NOFIXEDOVERFLOW):`, `(NOOVERFLOW):`, `(NOSUBSCRIPTRANGE):`, `(NOSTRINGRANGE):`.
+  * Conditions that can be enabled: `(SIZE):` and `(STRINGSIZE):`. These are off by
+    default.
+  * `SUBSCRIPTRANGE` and `STRINGRANGE` are enabled by default (unlike IBM PL/I).
+  * `UNDERFLOW` is raised only when an ON-unit for it has been established.
+  * A prefix on a statement covers the source line that statement starts on. A prefix on
+    a `PROC` or `BEGIN` covers the whole block.
+* **Byte-level overlays.** A `BASED` variable can have different attributes or shape
+  from the storage its pointer refers to:
+  * a `CHAR(4)` over a `FIXED BIN(31)`;
+  * a structure over a `CHAR(80)` buffer or over another structure;
+  * a `FIXED BIN(15)` at `ADDR(N) + 2`;
+  * an array or a longer string located by a pointer to an array element, for example
+    `ADDR(A(4))`.
+
+  Storage is laid out in bytes as record I/O lays it out: binary is big-endian, decimal
+  is packed, and characters take one byte each. Stores through the overlay are written
+  back into that storage. Data whose size is not fixed (`VARYING` strings with no
+  declared maximum, wide characters, or extents set at run time) cannot be overlaid.
+* `DEFINE` has only three forms in Enterprise PL/I: `DEFINE STRUCTURE`, `DEFINE ALIAS`
+  and `DEFINE ORDINAL`. All three are supported.

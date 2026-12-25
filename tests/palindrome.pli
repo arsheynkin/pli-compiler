@@ -1,0 +1,38 @@
+/* Palindromes: cleaning text with TRANSLATE and comparing with REVERSE */
+PALIN: PROCEDURE OPTIONS(MAIN);
+   DECLARE PHRASES(6) CHAR(40) VARYING INIT(
+      'Racecar',
+      'A man, a plan, a canal: Panama',
+      'Hello, World',
+      'Was it a car or a cat I saw?',
+      'PL/I is not a palindrome',
+      'No lemon, no melon');
+   DECLARE I FIXED BINARY;
+
+   DO I = 1 TO HBOUND(PHRASES, 1);
+      IF IS_PALINDROME(PHRASES(I)) THEN
+         PUT SKIP EDIT('yes  ', PHRASES(I)) (A, A);
+      ELSE
+         PUT SKIP EDIT('no   ', PHRASES(I)) (A, A);
+   END;
+
+   /* keep only letters, in upper case */
+   CLEAN: PROCEDURE(S) RETURNS(CHAR(80) VARYING);
+      DECLARE S CHAR(*) VARYING;
+      DECLARE R CHAR(80) VARYING INIT('');
+      DECLARE C CHAR(1);
+      DECLARE K FIXED BINARY;
+      DO K = 1 TO LENGTH(S);
+         C = UPPERCASE(SUBSTR(S, K, 1));
+         IF C >= 'A' & C <= 'Z' THEN R = R || C;
+      END;
+      RETURN(R);
+   END CLEAN;
+
+   IS_PALINDROME: PROCEDURE(S) RETURNS(BIT(1));
+      DECLARE S CHAR(*) VARYING;
+      DECLARE T CHAR(80) VARYING;
+      T = CLEAN(S);
+      RETURN(T = REVERSE(T));
+   END IS_PALINDROME;
+END PALIN;

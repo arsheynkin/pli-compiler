@@ -1,0 +1,22 @@
+/* Sieve of Eratosthenes with a BIT array */
+PRIMES: PROC OPTIONS(MAIN);
+   DCL LIMIT FIXED BIN(31) INIT(2000000);
+   DCL SIEVE(2:2000000) BIT(1) INIT((*)'1'B);
+   DCL (I, J, N) FIXED BIN(31) INIT(0);
+
+   DO I = 2 TO LIMIT WHILE(I * I <= LIMIT);
+      IF SIEVE(I) THEN
+         DO J = I * I TO LIMIT BY I;
+            SIEVE(J) = '0'B;
+         END;
+   END;
+   DO I = 2 TO LIMIT;
+      IF SIEVE(I) THEN N = N + 1;
+   END;
+   PUT LIST('Primes up to', LIMIT, ':', N);
+   PUT SKIP LIST('The first ten:');
+   J = 0;
+   DO I = 2 TO LIMIT WHILE(J < 10);
+      IF SIEVE(I) THEN DO; PUT EDIT(I) (F(4)); J = J + 1; END;
+   END;
+END PRIMES;

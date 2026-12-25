@@ -1,0 +1,2 @@
+err_based.pli:4: error: NODE.VAL is BASED without a default pointer; write P->VAL to say which pointer locates it
+[exit 1]

@@ -1,0 +1,24 @@
+/* PACKAGE: declarations shared by its procedures; EXPORTS is accepted */
+COUNTER: PACKAGE EXPORTS(*);
+DCL TOTAL FIXED BIN(31) INIT(100);
+DCL 1 PT, 2 X FIXED BIN(31), 2 Y FIXED BIN(31);
+DCL NAMES(3) CHAR(5) VAR INIT('a', 'bb', 'ccc');
+
+BUMP: PROC(N);
+   DCL N FIXED BIN(31);
+   TOTAL = TOTAL + N;
+   PT.X = PT.X + 1;
+END BUMP;
+
+MAIN: PROC OPTIONS(MAIN);
+   DCL TOTAL CHAR(3) INIT('own');   /* hides the package's TOTAL */
+   PT.X = 0;
+   CALL BUMP(5);
+   CALL BUMP(7);
+   PUT SKIP LIST(TOTAL, SHOW(), PT.X, NAMES(3));
+END MAIN;
+
+SHOW: PROC RETURNS(FIXED BIN(31));
+   RETURN(TOTAL);
+END SHOW;
+END COUNTER;

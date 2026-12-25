@@ -1,0 +1,19 @@
+/* Towers of Hanoi */
+HANOI: PROCEDURE OPTIONS(MAIN);
+   DECLARE DISKS FIXED BINARY INIT(4);
+   DECLARE MOVES FIXED BINARY(31) INIT(0);
+
+   PUT LIST('Moving', DISKS, 'disks from peg A to peg C:');
+   CALL MOVE(DISKS, 'A', 'C', 'B');
+   PUT SKIP LIST('Total moves:', MOVES);
+
+   MOVE: PROCEDURE(N, FROM, TO, VIA) RECURSIVE;
+      DECLARE N FIXED BINARY;
+      DECLARE (FROM, TO, VIA) CHAR(1);
+      IF N = 0 THEN RETURN;
+      CALL MOVE(N - 1, FROM, VIA, TO);
+      MOVES = MOVES + 1;
+      PUT SKIP EDIT('Move disk ', N, ' from ', FROM, ' to ', TO) (A, F(1), A, A, A, A);
+      CALL MOVE(N - 1, VIA, TO, FROM);
+   END MOVE;
+END HANOI;

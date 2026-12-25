@@ -1,0 +1,76 @@
+EDGE2: PROC OPTIONS(MAIN);
+   DCL E EVENT;
+   DCL TABLE(3) POINTER INIT((3) NULL());
+   DCL ANCHOR POINTER;
+   DCL 1 CELL BASED,
+         2 V FIXED BIN(31),
+         2 LINK POINTER;
+   DCL P POINTER;
+   DCL W FIXED BIN(31) BASED(TABLE(2));
+   DCL I FIXED BIN;
+   DCL COUNT FIXED BIN(31) INIT(0);
+   DCL Z FIXED BIN INIT(0);
+
+   ON CONDITION(PING) BEGIN;
+      PUT SKIP LIST('inherited ON-unit ran in', TASKNAME);
+      COUNT = COUNT + 1;
+   END;
+   DCL TASKNAME CHAR(10) VARYING INIT('main');
+
+   DO I = 1 TO 3;
+      TABLE(I) = MAKE(I * 100);
+   END;
+   PUT LIST('table:', TABLE(1)->V, TABLE(3)->CELL.V);
+   ALLOCATE W;
+   W = 77;
+   PUT SKIP LIST('W =', W, TABLE(2)->W);
+   ANCHOR = TABLE(1);
+   TABLE(1)->LINK = TABLE(3);
+   PUT SKIP LIST('chained:', ANCHOR->LINK->V);
+   PUT SKIP LIST('equal pointers:', TABLE(1)->LINK = TABLE(3), TABLE(1) = TABLE(3));
+
+   CALL INNER EVENT(E);
+   WAIT(E);
+   PUT SKIP LIST('count after task:', COUNT);
+
+   CALL STOPPER;
+   PUT SKIP LIST('not reached');
+
+MAKE: PROC(X) RETURNS(POINTER);
+   DCL X FIXED BIN(31);
+   DCL Q POINTER;
+   ALLOCATE CELL SET(Q);
+   Q->V = X;
+   Q->LINK = NULL();
+   RETURN(Q);
+END MAKE;
+
+INNER: PROC;
+   DCL R FIXED BIN;
+   TASKNAME = 'task';
+   SIGNAL CONDITION(PING); R = 2;
+   PUT SKIP LIST('task continues after ON-unit; R =', R);
+   CALL DEEPER EVENT(E2);
+   WAIT(E2);
+   DCL E2 EVENT;
+END INNER;
+
+DEEPER: PROC;
+   DCL L FIXED BIN(31) INIT(5);
+   CALL NESTED;
+NESTED: PROC;
+   PUT SKIP LIST('nested sees', L);
+END NESTED;
+END DEEPER;
+
+STOPPER: PROC;
+   DCL F EVENT;
+   CALL HALT EVENT(F);
+   WAIT(F);
+END STOPPER;
+
+HALT: PROC;
+   PUT SKIP LIST('STOP in a task ends the program');
+   STOP;
+END HALT;
+END EDGE2;

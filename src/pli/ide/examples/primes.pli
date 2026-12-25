@@ -1,0 +1,28 @@
+/* Sieve of Eratosthenes with an array of bits */
+PRIMES: PROCEDURE OPTIONS(MAIN);
+   DECLARE LIMIT FIXED BINARY(31) INIT(1000000);
+   DECLARE SIEVE(2:1000000) BIT(1) INIT((*)'1'B);
+   DECLARE (I, J, COUNT) FIXED BINARY(31) INIT(0);
+
+   DO I = 2 TO LIMIT WHILE(I * I <= LIMIT);
+      IF SIEVE(I) THEN
+         DO J = I * I TO LIMIT BY I;
+            SIEVE(J) = '0'B;
+         END;
+   END;
+
+   PUT LIST('Primes below 200:');
+   PUT SKIP;
+   DO I = 2 TO 200;
+      IF SIEVE(I) THEN DO;
+         COUNT = COUNT + 1;
+         PUT EDIT(I) (F(5));
+         IF MOD(COUNT, 10) = 0 THEN PUT SKIP;
+      END;
+   END;
+   COUNT = 0;
+   DO I = 2 TO LIMIT;
+      IF SIEVE(I) THEN COUNT = COUNT + 1;
+   END;
+   PUT SKIP(2) LIST('There are', COUNT, 'primes below', LIMIT);
+END PRIMES;

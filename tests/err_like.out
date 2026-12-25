@@ -1,0 +1,2 @@
+err_like.pli:4: error: LIKE X: it is not a structure
+[exit 1]

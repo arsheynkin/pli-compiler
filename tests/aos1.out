@@ -1,0 +1,17 @@
+item2                   21                      22                      3.00000E+00             -3.00000E+00
+item3                   31                      32                      3.00000E+00             -3.00000E+00
+item3                   31                      32                      3.00000E+00             -3.00000E+00
+item2                   21                      22                      0.00000E+00             0.00000E+00
+item3                   3.00000E+00             item2                   0.00000E+00             item3   
+3.00000E+00
+item2                   21                      22                      0.00000E+00             0.00000E+00
+item3                   31                      32                      3.00000E+00             -3.00000E+00
+3                       2
+TABLE.NAME(3)='item3   '                        TABLE.POS.X(3)=3.00000E+00
+TABLE.POS.Y(3)=-3.00000E+00;
+TABLE.NAME(1)='item3   '                        TABLE.NAME(2)='item2   '                        TABLE.NAME(3)='item3   '
+TABLE.SCORE(1,1)=31     TABLE.SCORE(1,2)=32     TABLE.SCORE(2,1)=21     TABLE.SCORE(2,2)=22     TABLE.SCORE(3,1)=31
+TABLE.SCORE(3,2)=32     TABLE.POS.X(1)=3.00000E+00                      TABLE.POS.X(2)=0.00000E+00
+TABLE.POS.X(3)=3.00000E+00                      TABLE.POS.Y(1)=-3.00000E+00
+TABLE.POS.Y(2)=0.00000E+00                      TABLE.POS.Y(3)=-3.00000E+00;
+[exit 0]

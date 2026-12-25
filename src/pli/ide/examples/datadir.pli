@@ -1,0 +1,33 @@
+/* Data-directed I/O: PUT DATA writes NAME=value items, and GET DATA reads
+   them back, in any order, by name.  Try typing in the input box:
+       RATE=5.5 YEARS=3 START=2500;
+   Items may span lines; a ';' ends them.  Unknown names raise NAME. */
+DATADIR: PROC OPTIONS(MAIN);
+  DCL START FIXED DEC(9,2) INIT(1000), RATE FIXED DEC(5,2) INIT(4), YEARS FIXED BIN INIT(10);
+  DCL BAL(10) FIXED DEC(11,2) INIT((10) 0);
+  DCL 1 SETTINGS, 2 LABEL CHAR(20) VAR INIT('savings'), 2 SHOW BIT(1) INIT('1'B);
+  DCL (Y, N) FIXED BIN, SAVED CHAR(400) VAR;
+
+  ON NAME(SYSIN) PUT SKIP LIST('(ignored ' || DATAFIELD() || ')');
+  ON ENDFILE(SYSIN) GO TO DEFAULTS;
+  PUT SKIP LIST('Current values:');
+  PUT SKIP DATA(START, RATE, YEARS);
+  GET DATA(START, RATE, YEARS, SETTINGS);   /* the box is empty? the defaults stay */
+  PUT SKIP LIST('Read', COUNT(SYSIN), 'value(s) from the input');
+DEFAULTS:
+  N = MIN(YEARS, 10);
+  BAL(1) = START * (1 + RATE / 100);
+  DO Y = 2 TO N;
+    BAL(Y) = BAL(Y - 1) * (1 + RATE / 100);
+  END;
+  PUT SKIP(2) LIST(LABEL || ':');
+  IF SHOW THEN PUT SKIP DATA(BAL);
+
+  /* save everything in a string, change it, and read it back */
+  PUT STRING(SAVED) DATA(START, RATE, LABEL);
+  START = 0; RATE = 0; LABEL = '';
+  GET STRING(SAVED) DATA(START, RATE, SETTINGS);
+  PUT SKIP(2) LIST('Restored from the string:');
+  PUT SKIP LIST(SAVED);
+  PUT SKIP DATA(START, RATE, LABEL);
+END DATADIR;

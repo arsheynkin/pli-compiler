@@ -1,0 +1,2 @@
+err_doloop.pli:4: error: REPEAT cannot be combined with TO or BY
+[exit 1]

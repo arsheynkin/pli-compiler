@@ -1,0 +1,11 @@
+/* Celsius / Fahrenheit conversion table */
+TEMPS: PROCEDURE OPTIONS(MAIN);
+   DECLARE (CELSIUS, FAHRENHEIT) FLOAT DECIMAL(6);
+
+   PUT EDIT('Celsius', 'Fahrenheit') (A(10), X(4), A(10));
+   PUT SKIP EDIT('-------', '----------') (A(10), X(4), A(10));
+   DO CELSIUS = -40 TO 100 BY 10;
+      FAHRENHEIT = CELSIUS * 9 / 5 + 32;
+      PUT SKIP EDIT(CELSIUS, FAHRENHEIT) (F(7,1), X(7), F(10,1));
+   END;
+END TEMPS;

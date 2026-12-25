@@ -1,0 +1,26 @@
+/* The Mandelbrot set, drawn with characters */
+MANDEL: PROCEDURE OPTIONS(MAIN);
+   DECLARE (X0, Y0, X, Y, XT) FLOAT DECIMAL(16);
+   DECLARE (ROW, COL, ITER) FIXED BINARY(31);
+   DECLARE MAXITER FIXED BINARY INIT(60);
+   DECLARE SHADES CHAR(10) INIT(' .:-=+*#%@');
+   DECLARE LINE CHAR(78) VARYING;
+
+   DO ROW = 0 TO 23;
+      Y0 = 1.2 - ROW * 0.1;
+      LINE = '';
+      DO COL = 0 TO 77;
+         X0 = -2.1 + COL * 0.04;
+         X = 0; Y = 0; ITER = 0;
+         DO WHILE(X*X + Y*Y <= 4 & ITER < MAXITER);
+            XT = X*X - Y*Y + X0;
+            Y = 2*X*Y + Y0;
+            X = XT;
+            ITER = ITER + 1;
+         END;
+         IF ITER = MAXITER THEN LINE = LINE || '@';
+         ELSE LINE = LINE || SUBSTR(SHADES, MOD(ITER, 9) + 1, 1);
+      END;
+      PUT SKIP EDIT(LINE) (A);
+   END;
+END MANDEL;

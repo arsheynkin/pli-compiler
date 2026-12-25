@@ -1,0 +1,722 @@
+package pli.compiler;
+
+import pli.compiler.Ast.*;
+import pli.compiler.Symbols.Block;
+import pli.compiler.Symbols.Ctx;
+import pli.compiler.Type.Kind;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** The supported built-in functions: argument checking and result types. */
+final class Builtins {
+    private Builtins() {}
+
+    /** name -> {min args, max args} */
+    private static final Map<String, int[]> ARITY = new HashMap<>();
+
+    private static void def(int min, int max, String... names) {
+        for (String n : names) ARITY.put(n, new int[] {min, max});
+    }
+
+    static {
+        def(1, 1, "ABS", "SIGN", "SQRT", "SIN", "COS", "TAN", "ASIN", "ACOS", "SINH", "COSH", "TANH", "EXP",
+                "LOG", "LOG2", "LOG10", "FLOOR", "CEIL", "TRUNC", "LENGTH", "TRIM", "LTRIM", "RTRIM",
+                "UPPERCASE", "LOWERCASE", "REVERSE", "SUM", "PROD");
+        def(1, 2, "ATAN", "ROUND", "FLOAT", "CHAR", "CHARACTER", "BIT", "HBOUND", "LBOUND", "DIM");
+        def(1, 3, "FIXED", "BINARY", "BIN", "DECIMAL", "DEC");
+        def(2, 3, "INDEX", "VERIFY");
+        def(2, 2, "MOD", "REM", "REPEAT", "COPY", "LEFT", "RIGHT", "CENTER", "CENTRE");
+        def(2, 3, "SUBSTR");
+        def(3, 3, "TRANSLATE");
+        def(3, 4, "DIVIDE");
+        def(2, 64, "MAX", "MIN");
+        def(0, 0, "DATE", "TIME");
+        def(0, 1, "DATETIME");
+        // dates as Lilian day numbers (1 = 15 October 1582) and seconds
+        def(0, 2, "DAYS", "SECS");
+        def(1, 2, "DAYSTODATE", "SECSTODATE");
+        def(0, 1, "WEEKDAY");
+        // integer bit operations (IBM extensions)
+        def(2, 64, "IAND", "IOR", "IEOR");
+        def(1, 1, "INOT", "ASCII", "HUGE", "TINY", "EPSILON");
+        def(2, 2, "ISLL", "ISRL", "ISRA");
+        def(0, 0, "PROCEDURENAME");
+        def(1, 1, "GAMMA", "LOGGAMMA", "ERF", "ERFC");
+        // trigonometry in degrees
+        def(1, 1, "SIND", "COSD", "TAND");
+        def(1, 2, "ATAND");
+        // the command line, for the parameter of the MAIN procedure (see Resolver.bindParams)
+        def(0, 0, "PLIMAINPARM$");
+        def(0, 1, "RANDOM");
+        // storage management
+        def(1, 1, "ADDR", "ALLOCATION", "ALLOCN");
+        // complex numbers
+        def(1, 1, "REAL", "IMAG", "CONJG");
+        def(2, 2, "CPLX", "COMPLEX");
+        def(0, 0, "NULL", "SYSNULL", "EMPTY");
+        def(1, 2, "POINTER", "PTR", "OFFSET");
+        // tasking
+        def(1, 1, "COMPLETION", "CPLN", "STATUS");
+        def(0, 1, "PRIORITY");
+        // input / output
+        def(0, 0, "ONFILE", "ONKEY", "DATAFIELD");
+        def(1, 1, "LINENO", "PAGENO", "COUNT");
+        // condition information and return codes
+        def(0, 0, "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "PLIRETV", "COLLATE");
+        def(1, 1, "PLIRETC", "PLIFREE");
+        // internal representation, strings and arrays
+        def(1, 1, "UNSPEC", "STRING", "ALL", "ANY", "HIGH", "LOW", "RANK", "BYTE", "STORAGE", "STG", "SIZE",
+                "CURRENTSTORAGE", "CSTG", "BINARYVALUE", "BINVALUE", "POINTERVALUE", "PTRVALUE",
+                "ORDINALNAME", "ORDINALPRED", "ORDINALSUCC", "WIDECHAR", "WCHAR", "WCHARVAL");
+        def(1, 2, "HEX", "GRAPHIC");
+        def(2, 2, "TALLY", "POLY", "POINTERADD", "PTRADD", "POINTERSUBTRACT", "PTRSUBTRACT", "POINTERDIFF", "PTRDIFF");
+        def(2, 3, "SEARCH", "SEARCHR", "PRECISION");
+        def(3, 3, "BOOL");
+        def(3, 4, "ADD", "MULTIPLY");
+        // handles and ordinals: NEW(:t:), FIRST(:t:), LAST(:t:)
+        def(0, 0, "NEW", "FIRST", "LAST");
+    }
+
+    /** built-in subroutines: used with CALL */
+    static boolean isSubroutine(String n) { return n.equals("PLIRETC") || n.equals("PLIFREE"); }
+
+    static boolean isBuiltin(String name) {
+        return ARITY.containsKey(name);
+    }
+
+    static String canonical(String n) {
+        switch (n) {
+            case "BIN": return "BINARY";
+            case "DEC": return "DECIMAL";
+            case "CHARACTER": return "CHAR";
+            case "CENTRE": return "CENTER";
+            case "ALLOCN": return "ALLOCATION";
+            case "PTR": return "POINTER";
+            case "CPLN": return "COMPLETION";
+            case "COMPLEX": return "CPLX";
+            case "SYSNULL": return "NULL";
+            case "STG": case "SIZE": return "STORAGE";
+            case "CSTG": return "CURRENTSTORAGE";
+            case "BINVALUE": return "BINARYVALUE";
+            case "PTRVALUE": return "POINTERVALUE";
+            case "PTRADD": return "POINTERADD";
+            case "PTRSUBTRACT": return "POINTERSUBTRACT";
+            case "PTRDIFF": return "POINTERDIFF";
+            case "WCHAR": return "WIDECHAR";
+            default: return n;
+        }
+    }
+
+    /** STORAGE of a BASED variable without a pointer: its size must follow from its declaration (in lr.extra) */
+    private static void staticSize(Ref lr, String raw, int line) {
+        Symbols.Var v = lr.var;
+        if (v == null || !v.based || lr.qualifier != null) return;
+        long n = 1;
+        if (lr.kind == RefKind.ARRAY) {
+            for (Bound bd : v.dims) {
+                Long lo = bd.lo == null ? Long.valueOf(1) : Resolver.constValue(bd.lo), hi = bd.hi == null ? null : Resolver.constValue(bd.hi);
+                if (lo == null || hi == null || bd.star)
+                    throw new CompileError(line, raw + "(" + v.qual + "): its bounds are not constant, so give a pointer (" + raw + "(P->X))");
+                n *= Math.max(0, hi - lo + 1);
+            }
+        }
+        if ((v.type.kind == Kind.CHAR || v.type.kind == Kind.BIT) && v.type.len < 0)
+            throw new CompileError(line, raw + "(" + v.qual + "): its length is not constant, so give a pointer");
+        lr.extra = n * v.type.bytes();
+    }
+
+    static Integer constInt(Expr e) {
+        if (e instanceof NumLit && ((NumLit) e).text.matches("\\d+")) return Integer.parseInt(((NumLit) e).text);
+        if (e instanceof Unary && ((Unary) e).op.equals("-")) {
+            Integer v = constInt(((Unary) e).e);
+            return v == null ? null : -v;
+        }
+        if (e instanceof Unary && ((Unary) e).op.equals("+")) return constInt(((Unary) e).e);
+        return null;
+    }
+
+    private static int needConst(Ref r, int i) {
+        Integer v = constInt(r.args.get(i));
+        if (v == null)
+            throw new CompileError(r.line, "argument " + (i + 1) + " of " + r.builtin + " must be an integer constant");
+        return v;
+    }
+
+    private static Type flt(Type t) {
+        return Type.flt(t.kind == Kind.FLT ? t.prec : TypeRules.DEFAULT_FLOAT_DIGITS);
+    }
+
+    static Type resolve(Resolver res, Ref r, Block b, Ctx ctx) {
+        String raw = r.builtin;
+        int[] ar = ARITY.get(raw);
+        String n = canonical(raw);
+        r.builtin = n;
+        if (r.names.size() != 1) throw new CompileError(r.line, "bad reference to built-in " + raw);
+        if (r.args == null) {
+            if (ar[0] > 0) throw new CompileError(r.line, raw + " needs arguments");
+            r.args = new ArrayList<>();
+        }
+        List<Expr> a = r.args;
+        if (a.size() < ar[0] || a.size() > ar[1])
+            throw new CompileError(r.line, raw + " takes " + (ar[0] == ar[1] ? String.valueOf(ar[0]) : ar[0] + " to " + ar[1])
+                    + " argument(s), but " + a.size() + " were given");
+        Type special = resolveSpecial(res, r, n, raw, b, ctx);
+        if (special != null) return special;
+        boolean arrayFirst = n.equals("SUM") || n.equals("PROD") || n.equals("HBOUND") || n.equals("LBOUND") || n.equals("DIM");
+        List<Type> t = new ArrayList<>();
+        for (int i = 0; i < a.size(); i++) {
+            Type ti = res.resolveExpr(a.get(i), b, ctx, arrayFirst && i == 0);
+            if (ti.kind == Kind.VOID) throw new CompileError(r.line, "argument " + (i + 1) + " of " + raw + " has no value");
+            if (!ti.isData() && !(arrayFirst && i == 0))
+                throw new CompileError(r.line, "argument " + (i + 1) + " of " + raw + " cannot be a " + ti);
+            t.add(ti);
+        }
+        if (arrayFirst) {
+            Expr x = a.get(0);
+            if (!(x instanceof Ref) || ((Ref) x).kind != RefKind.ARRAY)
+                throw new CompileError(r.line, raw + " needs an array (without subscripts) as its first argument");
+        }
+        int line = r.line;
+        switch (n) {
+            case "ABS": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                if (x.kind == Kind.CPLX) return Type.flt(x.cplxFixed() ? 16 : x.prec);
+                return x.kind == Kind.DEC ? Type.dec(31, x.scale) : x.unpictured();
+            }
+            case "REAL":
+            case "IMAG": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                return x.kind == Kind.CPLX ? x.partType() : x.kind == Kind.DEC ? Type.dec(31, Math.max(x.scale, 0)) : x.unpictured();
+            }
+            case "CONJG": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                return Type.cplxOf(x);
+            }
+            case "CPLX": {
+                Type x = TypeRules.arithOperand(t.get(0), line), y = TypeRules.arithOperand(t.get(1), line);
+                if (x.kind == Kind.CPLX || y.kind == Kind.CPLX)
+                    throw new CompileError(line, raw + "(real, imaginary) needs two real values");
+                return Type.cplxOf(TypeRules.arith("+", x, y));
+            }
+            case "SIGN":
+                TypeRules.arithOperand(t.get(0), line);
+                return Type.BIN31;
+            case "MOD":
+            case "REM":
+            case "MAX":
+            case "MIN": {
+                Type acc = TypeRules.arithOperand(t.get(0), line);
+                for (int i = 1; i < t.size(); i++)
+                    acc = TypeRules.arith("+", acc, TypeRules.arithOperand(t.get(i), line));
+                return acc;
+            }
+            case "SQRT": case "SIN": case "COS": case "TAN": case "ASIN": case "ACOS": case "SINH":
+            case "COSH": case "TANH": case "EXP": case "LOG": case "LOG2": case "LOG10": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                if (x.kind == Kind.CPLX) {
+                    if (n.startsWith("A") || n.equals("LOG2") || n.equals("LOG10"))
+                        throw new CompileError(line, raw + " of a COMPLEX value is not supported");
+                    return Type.cplx(x.cplxFixed() ? 16 : x.prec, 0, false);
+                }
+                return flt(x);
+            }
+            case "ATAN": {
+                Type x = flt(TypeRules.arithOperand(t.get(0), line));
+                if (t.size() == 2) x = Type.flt(Math.max(x.prec, flt(TypeRules.arithOperand(t.get(1), line)).prec));
+                return x;
+            }
+            case "FLOOR":
+            case "CEIL":
+            case "TRUNC": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                return x.kind == Kind.FLT ? x : Type.BIN31;
+            }
+            case "ROUND": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                int k = a.size() > 1 ? needConst(r, 1) : 0;
+                if (x.kind == Kind.DEC) return Type.dec(31, Math.max(k, 0));
+                return x;
+            }
+            case "FIXED":
+            case "BINARY":
+            case "DECIMAL": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                if (x.kind == Kind.CPLX) {
+                    // FIXED(z, p, q) of a complex value is complex, with parts of that precision
+                    int p = a.size() > 1 ? needConst(r, 1) : x.prec;
+                    int q = a.size() > 2 ? needConst(r, 2) : 0;
+                    if (n.equals("FIXED") || x.cplxFixed()) return Type.cplx(p, q, true);
+                    return a.size() > 1 ? Type.cplx(p, 0, false) : x;
+                }
+                int p = a.size() > 1 ? needConst(r, 1) : (n.equals("DECIMAL") ? 15 : 31);
+                int q = a.size() > 2 ? needConst(r, 2) : 0;
+                if (!n.equals("FIXED") && x.kind == Kind.FLT && a.size() < 3) return x;
+                if (q > 0) return Type.dec(Math.max(p, q), q);
+                if (n.equals("DECIMAL") && x.kind == Kind.DEC && a.size() == 1) return x;
+                if (p > 18) return Type.dec(p, 0);
+                return n.equals("BINARY") ? Type.bin(Math.min(p, 63)) : Type.fixedDec(p);
+            }
+            case "FLOAT": {
+                if (TypeRules.arithOperand(t.get(0), line).kind == Kind.CPLX)
+                    return Type.cplx(a.size() > 1 ? Math.max(1, Math.min(17, needConst(r, 1))) : 16, 0, false);
+                if (a.size() > 1) return Type.flt(Math.max(1, Math.min(17, needConst(r, 1))));
+                return flt(t.get(0));
+            }
+            case "CHAR":
+                if (a.size() > 1) return Type.chr(needConst(r, 1), false);
+                return Type.CHARVAR;
+            case "BIT": {
+                if (a.size() > 1) return Type.bit(needConst(r, 1));
+                Type x = t.get(0);
+                if (x.kind == Kind.BIN) return Type.bit(x.prec);
+                if (x.kind == Kind.BOOL) return Type.bit(1);
+                if (x.kind == Kind.BIT) return x;
+                return Type.bit(-1);
+            }
+            case "LENGTH":
+                if (!t.get(0).isString() && t.get(0).kind != Kind.BOOL)
+                    throw new CompileError(line, "LENGTH needs a string argument");
+                return Type.BIN31;
+            case "INDEX":
+            case "VERIFY":
+                return Type.BIN31;
+            case "SUBSTR":
+                for (int i = 1; i < t.size(); i++) TypeRules.arithOperand(t.get(i), line);
+                return t.get(0).isBitLike() ? Type.bit(-1) : Type.CHARVAR;
+            case "TRIM": case "LTRIM": case "RTRIM": case "UPPERCASE": case "LOWERCASE": case "REVERSE":
+            case "TRANSLATE": case "CENTER":
+                return Type.CHARVAR;
+            case "REPEAT":
+            case "COPY":
+                TypeRules.arithOperand(t.get(1), line);
+                return t.get(0).isBitLike() ? Type.bit(-1) : Type.CHARVAR;
+            case "LEFT":
+            case "RIGHT": {
+                Integer k = constInt(a.get(1));
+                return k != null ? Type.chr(k, false) : Type.CHARVAR;
+            }
+            case "SUM":
+            case "PROD": {
+                Type e = t.get(0);
+                switch (e.kind) {
+                    case BIN: return Type.BIN31;
+                    case FLT: return e;
+                    case DEC: return n.equals("SUM") ? Type.dec(31, e.scale) : Type.DECDYN;
+                    case BIT: return Type.BIN31; // each element converted to FIXED BINARY (SUM of BIT(1): a count)
+                    case CPLX: return e;
+                    default: throw new CompileError(line, n + " needs an arithmetic (or BIT) array");
+                }
+            }
+            case "HBOUND":
+            case "LBOUND":
+            case "DIM":
+                if (a.size() > 1) TypeRules.arithOperand(t.get(1), line);
+                return Type.BIN31;
+            case "DATE": return Type.chr(6, false);
+            case "TIME": return Type.chr(9, false);
+            case "DATETIME":
+                if (a.size() == 1) {
+                    if (!t.get(0).isString()) throw new CompileError(line, "DATETIME needs a pattern such as 'YYYYMMDD'");
+                    return Type.CHARVAR;
+                }
+                return Type.chr(17, false);
+            case "DAYS": case "SECS":
+                // the date may be a picture or a number too: it is converted to characters
+                if (a.size() > 1 && !t.get(1).isString()) throw new CompileError(line, raw + ": the pattern must be a string, such as 'YYYYMMDD'");
+                return n.equals("DAYS") ? Type.BIN31 : Type.FLT16;
+            case "DAYSTODATE": case "SECSTODATE":
+                TypeRules.arithOperand(t.get(0), line);
+                if (a.size() > 1 && !t.get(1).isString()) throw new CompileError(line, raw + ": the pattern must be a string, such as 'YYYYMMDD'");
+                return Type.CHARVAR;
+            case "WEEKDAY":
+                if (a.size() > 0) TypeRules.arithOperand(t.get(0), line);
+                return Type.BIN31;
+            case "IAND": case "IOR": case "IEOR": case "INOT": case "ISLL": case "ISRL": case "ISRA": {
+                int p = 31;
+                for (Type x : t) {
+                    Type y = TypeRules.arithOperand(x, line);
+                    if (y.kind == Kind.BIN) p = Math.max(p, y.prec);
+                    else if (y.kind == Kind.DEC && y.prec > 9) p = 63;
+                }
+                return Type.bin(Math.min(p, 63));
+            }
+            case "ASCII":
+                TypeRules.arithOperand(t.get(0), line);
+                return Type.chr(1, false);
+            case "SIND": case "COSD": case "TAND": case "ATAND":
+                for (Type x : t) if (TypeRules.arithOperand(x, line).kind == Kind.CPLX) throw new CompileError(line, raw + " needs a real argument");
+                return Type.FLT16;
+            case "GAMMA": case "LOGGAMMA": case "ERF": case "ERFC":
+                if (TypeRules.arithOperand(t.get(0), line).kind == Kind.CPLX) throw new CompileError(line, raw + " needs a real argument");
+                return Type.FLT16;
+            case "HUGE": case "TINY": case "EPSILON":
+                TypeRules.arithOperand(t.get(0), line);
+                return Type.FLT16;
+            case "PROCEDURENAME": case "PLIMAINPARM$": return Type.CHARVAR;
+            case "RANDOM":
+                if (a.size() == 1) TypeRules.arithOperand(t.get(0), line);
+                return Type.FLT16;
+            case "DIVIDE": {
+                TypeRules.arithOperand(t.get(0), line);
+                TypeRules.arithOperand(t.get(1), line);
+                int p = needConst(r, 2);
+                int q = a.size() > 3 ? needConst(r, 3) : 0;
+                if (q > 0) return Type.dec(Math.max(p, q), q);
+                return Type.fixedDec(Math.min(p, 18));
+            }
+            default:
+                throw new CompileError(line, "internal: unhandled built-in " + n);
+        }
+    }
+
+    /** Built-ins for storage management and tasking; null for the others. */
+    private static Type resolveSpecial(Resolver res, Ref r, String n, String raw, Block b, Ctx ctx) {
+        List<Expr> a = r.args;
+        int line = r.line;
+        switch (n) {
+            case "NULL": return Type.PTR;
+            case "EMPTY": return Type.EMPTY_AREA;
+            case "ONFILE":
+            case "ONKEY":
+            case "DATAFIELD":
+                return Type.CHARVAR;
+            case "LINENO":
+            case "PAGENO":
+            case "COUNT":
+                res.resolveFile(a.get(0), b, ctx, raw);
+                return Type.BIN31;
+            case "ADDR": {
+                if (!(a.get(0) instanceof Ref)) throw new CompileError(line, "ADDR needs a variable");
+                Ref x = (Ref) a.get(0);
+                res.resolveRef(x, b, ctx, true, false, true);
+                x.type = x.type == null ? Type.VOID : x.type;
+                switch (x.kind) {
+                    case SCALAR:
+                    case ARRAY:
+                    case ELEMENT:
+                        if (!x.var.type.isData() && x.var.type.kind != Kind.PTR)
+                            throw new CompileError(line, "ADDR of a " + x.var.type + " is not supported");
+                        return Type.PTR;
+                    case STRUCT: {
+                        if (x.var.based && x.var.root == x.var && x.args == null) return Type.PTR;
+                        // the structure's members, as a whole (all the elements, for an array of structures)
+                        Ref whole = (Ref) Resolver.copyExpr(x);
+                        whole.args = null;
+                        if (x.defaultQual) whole.qualifier = null;
+                        res.resolveRef(whole, b, ctx, true, false, true);
+                        x.extra = res.structLeafRefs(whole, b, ctx, true);
+                        return Type.PTR;
+                    }
+                    default:
+                        throw new CompileError(line, "ADDR needs a variable");
+                }
+            }
+            case "ALLOCATION": {
+                if (!(a.get(0) instanceof Ref)) throw new CompileError(line, "ALLOCATION needs a CONTROLLED variable");
+                Ref x = (Ref) a.get(0);
+                res.resolveRef(x, b, ctx, true, false, true);
+                if (x.type == null) x.type = Type.VOID;
+                if (x.var == null || !x.var.controlled || x.kind == RefKind.ELEMENT)
+                    throw new CompileError(line, "ALLOCATION needs the name of a CONTROLLED variable");
+                if (x.var.root != x.var)
+                    throw new CompileError(line, "ALLOCATION needs a level-1 name; " + x.var.qual + " is part of " + x.var.root.qual);
+                return Type.BIN31;
+            }
+            case "POINTER":
+            case "OFFSET": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                if (t.kind != Kind.PTR) throw new CompileError(line, raw + " needs a pointer or offset as its first argument");
+                if (a.size() > 1) {
+                    Type ar = res.resolveExpr(a.get(1), b, ctx, false);
+                    if (ar.kind != Kind.AREA) throw new CompileError(line, "the second argument of " + raw + " must be an AREA");
+                }
+                return Type.PTR;
+            }
+            case "COMPLETION":
+            case "STATUS": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                if (t.kind != Kind.EVENT) throw new CompileError(line, raw + " needs an EVENT variable");
+                return n.equals("COMPLETION") ? Type.BOOL : Type.BIN31;
+            }
+            case "PRIORITY": {
+                if (a.isEmpty()) return Type.BIN31;
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                if (t.kind != Kind.TASK) throw new CompileError(line, "PRIORITY needs a TASK variable");
+                return Type.BIN31;
+            }
+            default:
+                return resolveMore(res, r, n, raw, b, ctx);
+        }
+    }
+
+    /** the number of bits UNSPEC gives for a value of type t (for VARYING: the most it can give); -1 if not representable */
+    static int unspecBits(Type t) {
+        if (t.numericPic()) return 8 * pli.runtime.Pic.of(t.pic).len;
+        switch (t.kind) {
+            case BIN:
+                if (t.decimalBase) return packedBits(t.prec);
+                return t.bytes() * 8;
+            case DEC: return packedBits(t.prec);
+            case FLT: return t.prec <= 6 ? 32 : 64;
+            case CPLX: return 128;
+            case CHAR: {
+                if (t.len < 0) return -1;
+                int w = t.wide() ? 16 : 8;
+                return t.len * w + ((t.flags & Type.VARZ) != 0 ? w : t.varying ? 16 : 0);
+            }
+            case BIT: return t.len;
+            case BOOL: return 1;
+            case PTR: return 64;
+            default: return -1;
+        }
+    }
+
+    static int packedBits(int prec) {
+        int nd = prec % 2 == 0 ? prec + 1 : prec;
+        return 4 * (nd + 1);
+    }
+
+    /** the type that ADD, MULTIPLY and PRECISION give: FLOAT(p), FIXED BINARY(p) or FIXED DECIMAL(p,q) */
+    private static Type precType(Type x, int p, int q, int line) {
+        if (x.kind == Kind.CPLX) throw new CompileError(line, "precision built-ins of COMPLEX values are not supported");
+        if (x.kind == Kind.FLT) return Type.flt(Math.max(1, Math.min(17, p)));
+        if (p < 1 || p > 63) throw new CompileError(line, "precision " + p + " is out of range");
+        if (x.kind == Kind.BIN && !x.decimalBase) {
+            if (q != 0) throw new CompileError(line, "FIXED BINARY with a scale factor is not supported");
+            return Type.bin(p);
+        }
+        if (p > 31) throw new CompileError(line, "FIXED DECIMAL precision must be 1..31");
+        if (q > 0) return Type.dec(Math.max(p, q), q);
+        return p <= 18 ? Type.fixedDec(p) : Type.dec(p, 0);
+    }
+
+    private static Ref needVar(Expr e, String raw, int line) {
+        if (!(e instanceof Ref)) throw new CompileError(line, raw + " needs a variable");
+        return (Ref) e;
+    }
+
+    private static Type.Ordinal ordOf(Type t, String raw, int line) {
+        if (t.ord() == null) throw new CompileError(line, raw + " needs an ORDINAL value (it was given a " + t + ")");
+        return t.ord();
+    }
+
+    /** built-ins for representation, conditions, pointers, ordinals and handles; null for the others */
+    private static Type resolveMore(Resolver res, Ref r, String n, String raw, Block b, Ctx ctx) {
+        List<Expr> a = r.args;
+        int line = r.line;
+        switch (n) {
+            case "ONCODE": case "PLIRETV": return Type.BIN31;
+            case "ONCHAR": return Type.chr(1, false);
+            case "ONSOURCE": case "ONLOC": return Type.CHARVAR;
+            case "COLLATE": return Type.chr(256, false);
+            case "PLIRETC": {
+                TypeRules.arithOperand(res.resolveExpr(a.get(0), b, ctx, false), line);
+                return Type.VOID;
+            }
+            case "PLIFREE": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                if (t.kind != Kind.PTR) throw new CompileError(line, "PLIFREE needs a HANDLE or POINTER");
+                return Type.VOID;
+            }
+            case "UNSPEC": case "HEX": {
+                Ref x = a.get(0) instanceof Ref ? (Ref) a.get(0) : null;
+                Type t;
+                if (x != null) {
+                    res.resolveRef(x, b, ctx, false, false, true);
+                    t = x.kind == RefKind.STRUCT ? Type.VOID : x.type;
+                    if (x.kind == RefKind.STRUCT) x.type = Type.VOID;
+                } else {
+                    t = res.resolveExpr(a.get(0), b, ctx, false);
+                }
+                if (x != null && x.kind == RefKind.STRUCT) {
+                    int total = 0;
+                    for (Symbols.Var leaf : x.var.leaves) {
+                        if (leaf.isArray() && extraDimsOf(x, leaf) > 0)
+                            throw new CompileError(line, raw + " of structure " + x.var.qual + ": member " + leaf.qual + " is an array");
+                        int k = unspecBits(leaf.type);
+                        if (k < 0) throw new CompileError(line, raw + " of structure " + x.var.qual + ": member " + leaf.qual
+                                + " (" + leaf.type + ") has no bit representation");
+                        total = leaf.type.varying || total < 0 ? -1 : total + k;
+                    }
+                    x.extra = res.structLeafRefs(x, b, ctx, false);
+                    if (n.equals("HEX")) return hexArgs(res, r, b, ctx);
+                    return Type.bit(total);
+                }
+                if (unspecBits(t) < 0 && !(t.kind == Kind.CHAR && t.len < 0))
+                    throw new CompileError(line, raw + " of a " + t + " is not supported");
+                if (n.equals("HEX")) return hexArgs(res, r, b, ctx);
+                return Type.bit(t.varying || t.len < 0 && t.kind == Kind.CHAR ? -1 : unspecBits(t));
+            }
+            case "STRING": {
+                Ref x = a.get(0) instanceof Ref ? (Ref) a.get(0) : null;
+                if (x != null) {
+                    res.resolveRef(x, b, ctx, true, false, true);
+                    if (x.kind == RefKind.STRUCT) {
+                        x.type = Type.VOID;
+                        boolean bits = true, chars = true;
+                        for (Symbols.Var leaf : x.var.leaves) {
+                            Type lt = leaf.type;
+                            if (!lt.isBitLike()) bits = false;
+                            if (lt.kind != Kind.CHAR && !lt.numericPic()) chars = false;
+                        }
+                        if (!bits && !chars)
+                            throw new CompileError(line, "STRING(" + x.var.qual + "): the members must all be CHARACTER (or"
+                                    + " PICTURE), or all BIT");
+                        x.extra = res.structLeafRefs(x, b, ctx, true);
+                        return bits ? Type.bit(-1) : Type.CHARVAR;
+                    }
+                    if (x.kind == RefKind.ARRAY) {
+                        if (!x.type.isString()) throw new CompileError(line, "STRING of an array needs CHARACTER or BIT elements");
+                        return x.type.kind == Kind.BIT ? Type.bit(-1) : Type.CHARVAR;
+                    }
+                }
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                if (t.isBitLike()) return Type.bit(-1);
+                if (!t.isData()) throw new CompileError(line, "STRING needs a string, an array of strings or a structure");
+                return Type.CHARVAR;
+            }
+            case "ALL": case "ANY": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, true);
+                if (!(a.get(0) instanceof Ref) || ((Ref) a.get(0)).kind != RefKind.ARRAY || t.kind != Kind.BIT)
+                    throw new CompileError(line, raw + " needs an array of BIT strings");
+                return Type.bit(t.len);
+            }
+            case "HIGH": case "LOW": {
+                TypeRules.arithOperand(res.resolveExpr(a.get(0), b, ctx, false), line);
+                Integer k = constInt(a.get(0));
+                return k != null ? Type.chr(k, false) : Type.CHARVAR;
+            }
+            case "RANK": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                if (t.kind != Kind.CHAR) throw new CompileError(line, "RANK needs a character");
+                return Type.BIN31;
+            }
+            case "BYTE": case "WCHARVAL": {
+                TypeRules.arithOperand(res.resolveExpr(a.get(0), b, ctx, false), line);
+                return n.equals("BYTE") ? Type.chr(1, false) : Type.chr(1, false, Type.WIDE);
+            }
+            case "WIDECHAR": case "GRAPHIC": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                if (!t.isData()) throw new CompileError(line, raw + " needs a value");
+                int f = n.equals("WIDECHAR") ? Type.WIDE : Type.GRAPHIC;
+                if (a.size() > 1) return Type.chr(needConst(r, 1), false, f);
+                return Type.chr(32767, true, f);
+            }
+            case "STORAGE": case "CURRENTSTORAGE": {
+                Ref x = needVar(a.get(0), raw, line);
+                boolean so = res.sizeOnly;
+                res.sizeOnly = true;
+                try {
+                    res.resolveRef(x, b, ctx, true, false, true);
+                    if (x.kind == RefKind.STRUCT) {
+                        x.type = Type.VOID;
+                        x.extra = res.structLeafRefs(x, b, ctx, true);
+                        @SuppressWarnings("unchecked") List<Ref> ls = (List<Ref>) x.extra;
+                        for (Ref lr : ls) staticSize(lr, raw, line);
+                    } else if (x.kind != RefKind.SCALAR && x.kind != RefKind.ELEMENT && x.kind != RefKind.ARRAY) {
+                        throw new CompileError(line, raw + " needs a variable");
+                    } else {
+                        staticSize(x, raw, line);
+                    }
+                } finally {
+                    res.sizeOnly = so;
+                }
+                return Type.BIN31;
+            }
+            case "BINARYVALUE": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                if (t.kind == Kind.PTR) return Type.bin(63);
+                if (t.ord() != null) return Type.BIN31;
+                TypeRules.arithOperand(t, line);
+                return Type.bin(63);
+            }
+            case "POINTERVALUE": {
+                TypeRules.arithOperand(res.resolveExpr(a.get(0), b, ctx, false), line);
+                return Type.PTR;
+            }
+            case "POINTERADD": case "POINTERSUBTRACT": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                if (t.kind != Kind.PTR) throw new CompileError(line, raw + " needs a pointer as its first argument");
+                TypeRules.arithOperand(res.resolveExpr(a.get(1), b, ctx, false), line);
+                return Type.PTR;
+            }
+            case "POINTERDIFF": {
+                for (Expr x : a)
+                    if (res.resolveExpr(x, b, ctx, false).kind != Kind.PTR) throw new CompileError(line, raw + " needs two pointers");
+                return Type.bin(63);
+            }
+            case "ORDINALNAME": {
+                ordOf(res.resolveExpr(a.get(0), b, ctx, false), raw, line);
+                return Type.CHARVAR;
+            }
+            case "ORDINALPRED": case "ORDINALSUCC": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, false);
+                ordOf(t, raw, line);
+                return t;
+            }
+            case "FIRST": case "LAST": {
+                if (r.typeArg == null) throw new CompileError(line, raw + " needs an ordinal type: " + raw + "(:name:)");
+                Type t = res.namedType(r.typeArg, b, line);
+                if (t == null || t.ord() == null) throw new CompileError(line, raw + "(:" + r.typeArg + ":): not an ORDINAL type");
+                r.extra = t.ord();
+                return t;
+            }
+            case "NEW": {
+                if (r.typeArg == null) throw new CompileError(line, "NEW needs a structure type: NEW(:name:)");
+                r.extra = res.structTemplate(r.typeArg, b, line);
+                return Type.handle(r.typeArg);
+            }
+            case "TALLY": {
+                for (Expr x : a) if (!res.resolveExpr(x, b, ctx, false).isData()) throw new CompileError(line, "TALLY needs strings");
+                return Type.BIN31;
+            }
+            case "SEARCH": case "SEARCHR": {
+                for (int i = 0; i < 2; i++)
+                    if (!res.resolveExpr(a.get(i), b, ctx, false).isData()) throw new CompileError(line, raw + " needs strings");
+                if (a.size() > 2) TypeRules.arithOperand(res.resolveExpr(a.get(2), b, ctx, false), line);
+                return Type.BIN31;
+            }
+            case "POLY": {
+                Type t = res.resolveExpr(a.get(0), b, ctx, true);
+                if (!(a.get(0) instanceof Ref) || ((Ref) a.get(0)).kind != RefKind.ARRAY || !t.isNumeric())
+                    throw new CompileError(line, "POLY needs an arithmetic array as its first argument");
+                Type u = res.resolveExpr(a.get(1), b, ctx, true);
+                TypeRules.arithOperand(u, line);
+                return Type.FLT16;
+            }
+            case "BOOL": {
+                for (Expr x : a) {
+                    Type t = res.resolveExpr(x, b, ctx, false);
+                    if (!t.isData() || t.kind == Kind.CPLX) throw new CompileError(line, "BOOL needs bit strings");
+                }
+                return Type.bit(-1);
+            }
+            case "ADD": case "MULTIPLY": case "PRECISION": {
+                int nv = n.equals("PRECISION") ? 1 : 2;
+                Type acc = null;
+                for (int i = 0; i < nv; i++) {
+                    Type t = TypeRules.arithOperand(res.resolveExpr(a.get(i), b, ctx, false), line);
+                    acc = acc == null ? t : TypeRules.arith("+", acc, t);
+                }
+                int p = needConst(r, nv);
+                int q = a.size() > nv + 1 ? needConst(r, nv + 1) : 0;
+                return precType(acc, p, q, line);
+            }
+            default:
+                return null;
+        }
+    }
+
+    private static int extraDimsOf(Ref sr, Symbols.Var leaf) {
+        return (leaf.dims == null ? 0 : leaf.dims.size()) - (sr.args == null ? 0 : sr.args.size());
+    }
+
+    private static Type hexArgs(Resolver res, Ref r, Block b, Ctx ctx) {
+        if (r.args.size() > 1 && !res.resolveExpr(r.args.get(1), b, ctx, false).isString())
+            throw new CompileError(r.line, "the second argument of HEX is a separator character");
+        return Type.CHARVAR;
+    }
+}

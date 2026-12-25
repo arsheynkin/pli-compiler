@@ -1,0 +1,14 @@
+/* Fixes found by running the Rosetta Code PL/I programs */
+R: PROC OPTIONS(MAIN);
+   /* a second CHARACTER without a length keeps the first one's (Kaprekar numbers) */
+   DECLARE S CHARACTER (20) CHARACTER VARYING;
+   S = 'abcdefghij';
+   PUT SKIP LIST(LENGTH(S), S);
+   /* FIXED and FLOAT of a complex value are complex (Fast Fourier transform) */
+   DECLARE Z COMPLEX FLOAT(18) INIT(1.25+2.5I);
+   PUT SKIP LIST(FIXED(Z, 25, 12));
+   PUT SKIP LIST(FLOAT(Z), FIXED(Z, 5, 1));
+   /* a PUT EDIT line that passes the line size goes on in the next line (Pi) */
+   PUT SKIP EDIT(REPEAT('0123456789', 12), 'and more')(A, X(2), A);
+   PUT SKIP EDIT('end')(A);
+END R;

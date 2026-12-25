@@ -1,0 +1,137 @@
+RECORDS: PROC OPTIONS(MAIN);
+  DCL 1 EMP,
+        2 ID    FIXED BIN(31),
+        2 NAME  CHAR(12),
+        2 PAY   FIXED DEC(7,2),
+        2 RATE  FLOAT BIN(53),
+        2 FLAGS BIT(4);
+  DCL F FILE RECORD ENV(F RECSIZE(29));
+  DCL T FILE RECORD;
+  DCL R FILE RECORD KEYED ENV(REGIONAL(1) RECSIZE(29));
+  DCL X FILE RECORD KEYED ENV(INDEXED);
+  DCL LINE CHAR(80) VAR, K CHAR(8), I FIXED BIN;
+  DCL NAMES(4) CHAR(12) INIT('Ada', 'Grace', 'Edsger', 'Barbara');
+
+  PUT SKIP LIST('record size', 4 + 12 + 4 + 8 + 1);
+  OPEN FILE(F) OUTPUT TITLE('records1.tmp');
+  DO I = 1 TO 4;
+    ID = I * 100; NAME = NAMES(I); PAY = I * 1234.56; RATE = I / 3; FLAGS = '1010'B;
+    WRITE FILE(F) FROM(EMP);
+  END;
+  CLOSE FILE(F);
+  OPEN FILE(F) INPUT TITLE('records1.tmp');
+  ON ENDFILE(F) GO TO F_DONE;
+  DO FOREVER;
+    READ FILE(F) INTO(EMP);
+    PUT SKIP EDIT(ID, NAME, PAY, RATE, FLAGS)(F(5), X(1), A(12), F(10,2), F(8,4), X(1), B);
+  END;
+F_DONE:
+  CLOSE FILE(F);
+
+  /* text lines */
+  OPEN FILE(T) OUTPUT TITLE('records2.tmp');
+  DO I = 1 TO 3;
+    LINE = 'line number ' || TRIM(I);
+    WRITE FILE(T) FROM(LINE);
+  END;
+  CLOSE FILE(T);
+  OPEN FILE(T) UPDATE TITLE('records2.tmp');
+  ON ENDFILE(T) GO TO T_DONE;
+  DO FOREVER;
+    READ FILE(T) INTO(LINE);
+    LINE = UPPERCASE(LINE) || '!';
+    REWRITE FILE(T) FROM(LINE);
+  END;
+T_DONE:
+  CLOSE FILE(T);
+
+  /* regional */
+  OPEN FILE(R) DIRECT OUTPUT TITLE('records3.tmp');
+  ID = 7; NAME = 'seven';
+  WRITE FILE(R) FROM(EMP) KEYFROM(7);
+  ID = 2; NAME = 'two';
+  WRITE FILE(R) FROM(EMP) KEYFROM(2);
+  CLOSE FILE(R);
+  OPEN FILE(R) DIRECT UPDATE TITLE('records3.tmp');
+  READ FILE(R) INTO(EMP) KEY(7);
+  PUT SKIP LIST('region 7:', ID, NAME);
+  ON KEY(R) BEGIN; PUT SKIP LIST('KEY condition, ONKEY =', ONKEY(), 'ONFILE =', ONFILE()); END;
+  READ FILE(R) INTO(EMP) KEY(5);
+  NAME = 'TWO'; REWRITE FILE(R) FROM(EMP) KEY(2);
+  DELETE FILE(R) KEY(7);
+  CLOSE FILE(R);
+  OPEN FILE(R) SEQUENTIAL INPUT TITLE('records3.tmp');
+  ON ENDFILE(R) GO TO R_DONE;
+  DO FOREVER;
+    READ FILE(R) INTO(EMP) KEYTO(K);
+    PUT SKIP LIST('region', K, NAME);
+  END;
+R_DONE:
+  CLOSE FILE(R);
+
+  /* indexed */
+  OPEN FILE(X) DIRECT OUTPUT TITLE('records4.tmp');
+  DO I = 4 TO 1 BY -1;
+    NAME = NAMES(I); ID = I;
+    WRITE FILE(X) FROM(EMP) KEYFROM(NAME);
+  END;
+  CLOSE FILE(X);
+  OPEN FILE(X) SEQUENTIAL INPUT TITLE('records4.tmp');
+  ON ENDFILE(X) GO TO X_DONE;
+  DO FOREVER;
+    READ FILE(X) INTO(EMP) KEYTO(K);
+    PUT SKIP LIST('key', K, ID);
+  END;
+X_DONE:
+  CLOSE FILE(X);
+  OPEN FILE(X) DIRECT INPUT TITLE('records4.tmp');
+  READ FILE(X) INTO(EMP) KEY('Grace');
+  PUT SKIP LIST('Grace has id', ID);
+  CLOSE FILE(X);
+
+  /* INDEXED UPDATE: REWRITE and DELETE by key, KEY condition for a duplicate */
+  OPEN FILE(X) DIRECT UPDATE TITLE('records4.tmp');
+  ON KEY(X) PUT SKIP LIST('KEY condition on', ONFILE(), 'for key', ONKEY());
+  NAME = 'Ada'; ID = 99;
+  WRITE FILE(X) FROM(EMP) KEYFROM(NAME);
+  REWRITE FILE(X) FROM(EMP) KEY(NAME);
+  DELETE FILE(X) KEY('Edsger');
+  DELETE FILE(X) KEY('Nobody');
+  NAME = 'Zuse'; ID = 5;
+  WRITE FILE(X) FROM(EMP) KEYFROM('Zuse');
+  CLOSE FILE(X);
+  OPEN FILE(X) SEQUENTIAL INPUT TITLE('records4.tmp');
+  ON ENDFILE(X) GO TO X2_DONE;
+  DO FOREVER;
+    READ FILE(X) INTO(EMP) KEYTO(K);
+    PUT SKIP LIST('key', K, ID);
+  END;
+X2_DONE:
+  CLOSE FILE(X);
+
+  /* RECORD condition: a variable of the wrong size */
+  DCL SMALL CHAR(5);
+  OPEN FILE(F) INPUT TITLE('records1.tmp');
+  ON RECORD(F) PUT SKIP LIST('RECORD condition on', ONFILE());
+  READ FILE(F) INTO(SMALL);
+  PUT SKIP LIST('read anyway:', UNSPEC_FREE(SMALL));
+  CLOSE FILE(F);
+
+  /* text lines longer than a fixed CHAR variable */
+  DCL C4 CHAR(4);
+  OPEN FILE(T) INPUT TITLE('records2.tmp');
+  ON RECORD(T) PUT SKIP LIST('RECORD condition: line truncated');
+  READ FILE(T) INTO(C4);
+  PUT SKIP LIST('[' || C4 || ']');
+  CLOSE FILE(T);
+
+UNSPEC_FREE: PROC(S) RETURNS(CHAR(20) VAR);
+  DCL S CHAR(*), I FIXED BIN, R CHAR(20) VAR;
+  R = '';
+  DO I = 1 TO LENGTH(S);
+    IF SUBSTR(S, I, 1) >= ' ' & SUBSTR(S, I, 1) <= '~' THEN R = R || SUBSTR(S, I, 1);
+    ELSE R = R || '.';
+  END;
+  RETURN(R);
+END UNSPEC_FREE;
+END RECORDS;

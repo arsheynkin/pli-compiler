@@ -1,0 +1,2 @@
+err_aos.pli:5: error: FROM(S): an element of an array of structures cannot be transmitted; transmit the whole array, or copy the element to a structure (T = S(I);)
+[exit 1]

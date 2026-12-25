@@ -1,0 +1,61 @@
+BASEDT: PROC OPTIONS(MAIN);
+   DCL (HEAD, P, Q) POINTER;
+   DCL 1 NODE BASED(P),
+         2 VALUE FIXED BIN(31),
+         2 NAME CHAR(8) VARYING,
+         2 NEXT POINTER;
+   DCL I FIXED BIN;
+   DCL X FIXED BIN(31) INIT(5);
+   DCL XB FIXED BIN(31) BASED;
+   DCL VEC(4) FLOAT BASED(Q);
+
+   HEAD = NULL();
+   DO I = 1 TO 5;
+      ALLOCATE NODE;
+      VALUE = I * 10;
+      NAME = 'item' || TRIM(CHAR(I));
+      NEXT = HEAD;
+      HEAD = P;
+   END;
+   CALL SHOW(HEAD);
+
+   /* remove the node holding 30 */
+   P = HEAD; Q = NULL();
+   DO WHILE (P ^= NULL());
+      IF P->VALUE = 30 THEN DO;
+         IF Q = NULL() THEN HEAD = P->NEXT;
+         ELSE Q->NODE.NEXT = P->NEXT;
+         FREE P->NODE;
+         LEAVE;
+      END;
+      Q = P;
+      P = P->NEXT;
+   END;
+   CALL SHOW(HEAD);
+
+   /* ADDR and a based scalar overlaying a variable of the same type */
+   P = ADDR(X);
+   P->XB = P->XB + 1;
+   PUT SKIP LIST('X via pointer:', X);
+
+   ALLOCATE VEC;
+   VEC = 1.5;
+   VEC(2) = 9;
+   PUT SKIP LIST('VEC:', VEC);
+   PUT SKIP LIST('pointer to a member:', ADDR(HEAD->NEXT->VALUE)->XB);
+
+   /* freed storage is detected */
+   P = HEAD;
+   FREE P->NODE;
+   PUT SKIP LIST(P->VALUE);
+
+SHOW: PROC(L);
+   DCL (L, T) POINTER;
+   T = L;
+   PUT SKIP LIST('list:');
+   DO WHILE (T ^= NULL());
+      PUT LIST(T->NODE.NAME || '=' || TRIM(CHAR(T->VALUE)));
+      T = T->NEXT;
+   END;
+END SHOW;
+END BASEDT;

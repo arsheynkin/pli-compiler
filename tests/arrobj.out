@@ -1,0 +1,13 @@
+OPS(1)(7, 3) =          10
+OPS(2)(7, 3) =          4
+OPS(3)(7, 3) =          21
+OPS(4)(7, 3) =          10
+hello
+bye
+last in AREA            1                       11
+last in AREA            2                       22
+last in AREA            3                       33
+
+the AREA was emptied: its allocations are gone
+files written
+[exit 0]

@@ -1,0 +1,49 @@
+/* Invoice report: an array of structures, PICTURE editing and DEFINED overlays */
+INVOICE: PROC OPTIONS(MAIN);
+  DCL 1 ITEM(5),
+        2 CODE   CHAR(8),
+        2 DESCR  CHAR(18),
+        2 QTY    FIXED BIN,
+        2 PRICE  FIXED DEC(7,2);
+  /* the code is 'DDD-NNNN': a department and a number, overlaid on it */
+  DCL CODES(5) CHAR(8) DEFINED ITEM.CODE;      /* simple defining: another name for the member */
+  DCL DATE CHAR(8) INIT('20261223');
+  DCL YYYY CHAR(4) DEFINED DATE, MM CHAR(2) DEFINED DATE POS(5), DD CHAR(2) DEFINED DATE POS(7);
+  DCL QTY_P   PIC 'ZZ9';
+  DCL MONEY   PIC '$$$,$$9V.99';
+  DCL TOTAL   PIC '$$$$,$$9V.99';
+  DCL PCT     PIC 'Z9V.9';
+  DCL (I, J) FIXED BIN, SUM FIXED DEC(11,2) INIT(0), T FIXED DEC(11,2);
+  DCL 1 TMP, 2 C CHAR(8), 2 D CHAR(18), 2 Q FIXED BIN, 2 P FIXED DEC(7,2);  /* matched by position */
+
+  CODE(1) = 'HDW-0012'; DESCR(1) = 'Hex bolts M8 (100)'; QTY(1) = 4; PRICE(1) = 12.50;
+  CODE(2) = 'ELC-0450'; DESCR(2) = 'Cable, 25 m';      QTY(2) = 2;  PRICE(2) = 31.99;
+  CODE(3) = 'HDW-0020'; DESCR(3) = 'Wood screws (250)'; QTY(3) = 10; PRICE(3) = 6.45;
+  CODE(4) = 'PLM-1100'; DESCR(4) = 'Copper pipe 2 m';   QTY(4) = 3;  PRICE(4) = 1249.00;
+  CODE(5) = 'ELC-0007'; DESCR(5) = 'Light switch';      QTY(5) = 12; PRICE(5) = 4.20;
+
+  /* sort by line total, largest first: whole structures are swapped */
+  DO I = 1 TO 4;
+     DO J = I + 1 TO 5;
+        IF QTY(J) * PRICE(J) > QTY(I) * PRICE(I) THEN DO;
+           TMP = ITEM(I); ITEM(I) = ITEM(J); ITEM(J) = TMP;
+        END;
+     END;
+  END;
+  DO I = 1 TO 5; SUM = SUM + QTY(I) * PRICE(I); END;
+
+  PUT EDIT('INVOICE', 'Date: ' || DD || '.' || MM || '.' || YYYY) (A, X(36), A);
+  PUT SKIP EDIT((60)'-') (A);
+  PUT SKIP EDIT('Dept', 'Code', 'Description', 'Qty', 'Amount', 'Share') (A(5), A(9), A(19), A(4), A(13), A);
+  DO I = 1 TO 5;
+     T = QTY(I) * PRICE(I);
+     QTY_P = QTY(I); MONEY = T; PCT = T * 100 / SUM;
+     PUT SKIP EDIT(SUBSTR(CODES(I), 1, 3), CODE(I), DESCR(I), QTY_P, MONEY, PCT, '%')
+                  (A(5), A(9), A(19), A(4), A(12), X(1), A, A);
+  END;
+  PUT SKIP EDIT((60)'-') (A);
+  TOTAL = SUM;
+  PUT SKIP EDIT('Total', TOTAL) (A, X(31), A);
+  /* the same totals with P format items, and a negative amount */
+  PUT SKIP(2) EDIT('Credit note:', -SUM / 10) (A, X(1), P'ZZ,ZZ9V.99CR');
+END INVOICE;

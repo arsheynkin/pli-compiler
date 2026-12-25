@@ -1,0 +1,4 @@
+E: PROC OPTIONS(MAIN);
+  DCL X FIXED BIN;
+  X = Y + ;
+END E;

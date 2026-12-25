@@ -1,0 +1,42 @@
+/* Eight queens: count every solution and show the first one */
+QUEENS: PROCEDURE OPTIONS(MAIN);
+   DECLARE N FIXED BINARY INIT(8);
+   DECLARE COL(8) FIXED BINARY;              /* COL(r) = column of queen in row r */
+   DECLARE FIRST(8) FIXED BINARY;
+   DECLARE SOLUTIONS FIXED BINARY(31) INIT(0);
+   DECLARE (R, C) FIXED BINARY;
+
+   CALL PLACE(1);
+   PUT LIST('Solutions for', N, 'queens:', SOLUTIONS);
+   PUT SKIP(2) LIST('The first solution:');
+   DO R = 1 TO N;
+      PUT SKIP;
+      DO C = 1 TO N;
+         IF FIRST(R) = C THEN PUT EDIT(' Q') (A);
+         ELSE PUT EDIT(' .') (A);
+      END;
+   END;
+
+   PLACE: PROCEDURE(ROW) RECURSIVE;
+      DECLARE (ROW, K) FIXED BINARY;
+      IF ROW > N THEN DO;
+         SOLUTIONS = SOLUTIONS + 1;
+         IF SOLUTIONS = 1 THEN FIRST = COL;
+         RETURN;
+      END;
+      DO K = 1 TO N;
+         IF SAFE(ROW, K) THEN DO;
+            COL(ROW) = K;
+            CALL PLACE(ROW + 1);
+         END;
+      END;
+   END PLACE;
+
+   SAFE: PROCEDURE(ROW, K) RETURNS(BIT(1));
+      DECLARE (ROW, K, P) FIXED BINARY;
+      DO P = 1 TO ROW - 1;
+         IF COL(P) = K | ABS(COL(P) - K) = ROW - P THEN RETURN('0'B);
+      END;
+      RETURN('1'B);
+   END SAFE;
+END QUEENS;

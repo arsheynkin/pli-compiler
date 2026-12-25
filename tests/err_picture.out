@@ -1,0 +1,2 @@
+err_picture.pli:3: error: PICTURE '+99-': a picture can have only one sign
+[exit 1]

@@ -1,0 +1,15 @@
+Odd numbers below 10:   5                       I after loop:           11
+ 95 -> A
+ 83 -> B
+ 71 -> C
+ 64 -> D
+ 12 -> F
+First power of 3 >= 1000:                       2187
+DO UNTIL ended with     6
+** ZERODIVIDE trapped, recovering
+Recovered; errors so far =                      1
+Found                   64                      at position             4
+Back in main after non-local GO TO
+Inner I =               inner
+Outer I =               6
+[exit 0]

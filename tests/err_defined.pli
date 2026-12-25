@@ -1,0 +1,5 @@
+/* simple defining needs the same attributes as the base */
+T: PROC OPTIONS(MAIN);
+  DCL A FIXED BIN, B FLOAT DEFINED A;
+  B = 1;
+END T;

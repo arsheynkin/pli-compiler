@@ -1,0 +1,5 @@
+/* LIKE must name a structure */
+T: PROC OPTIONS(MAIN);
+  DCL X FIXED BIN;
+  DCL 1 A LIKE X;
+END T;

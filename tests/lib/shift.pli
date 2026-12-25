@@ -1,0 +1,5 @@
+SHIFT: PROC(P, D);
+  DCL 1 P, 2 X FIXED BIN(31), 2 Y FIXED BIN(31);
+  DCL D FIXED BIN(31);
+  P.X = P.X + D; P.Y = P.Y - D;
+END SHIFT;

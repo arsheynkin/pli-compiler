@@ -1,0 +1,66 @@
+/* Counts the primes below 2,000,000 by splitting the range among four
+   tasks that run at the same time. Each task signals its EVENT when it
+   finishes; WAIT(DONE) waits for all of them. */
+PARALLEL: PROCEDURE OPTIONS(MAIN);
+   DECLARE TASKS FIXED BIN INIT(4);
+   DECLARE LIMIT FIXED BIN(31) INIT(2000000);
+   DECLARE DONE(4) EVENT;
+   DECLARE COUNT(4) FIXED BIN(31);
+   DECLARE (I, CHUNK) FIXED BIN(31);
+   DECLARE (T0, T1) FLOAT DECIMAL(16);
+
+   CHUNK = LIMIT / TASKS;
+
+   T0 = SECONDS();
+   DO I = 1 TO TASKS;
+      /* (I) passes a copy: the loop goes on changing I while tasks run */
+      CALL COUNT_PRIMES((I), (I - 1) * CHUNK, I * CHUNK - 1) EVENT(DONE(I));
+   END;
+   PUT LIST('Started', TASKS, 'tasks; waiting...');
+   WAIT(DONE);
+   T1 = SECONDS();
+
+   DO I = 1 TO TASKS;
+      PUT SKIP EDIT('Task', I, ' counted ', COUNT(I), ' primes in ',
+                    (I - 1) * CHUNK, ' to ', I * CHUNK - 1)
+                   (A, F(2), A, F(6), A, F(8), A, F(8));
+   END;
+   PUT SKIP(2) EDIT('Primes below ', LIMIT, ': ', SUM(COUNT)) (A, F(8), A, F(7));
+
+   /* the same work in one task, for comparison */
+   T0 = T1 - T0;
+   T1 = SECONDS();
+   CALL COUNT_PRIMES(1, 0, LIMIT - 1);
+   T1 = SECONDS() - T1;
+   PUT SKIP EDIT('One task alone: ', COUNT(1), ' primes') (A, F(7), A);
+   IF T0 > 0 THEN
+      PUT SKIP EDIT('Speed-up with ', TASKS, ' tasks: about ', T1 / T0, ' times')
+                   (A, F(1), A, F(4,1), A);
+
+COUNT_PRIMES: PROCEDURE(SLOT, LO, HI);
+   DECLARE SLOT FIXED BIN, (LO, HI) FIXED BIN(31);
+   DECLARE (N, D, C) FIXED BIN(31);
+   DECLARE PRIME BIT(1);
+   C = 0;
+   DO N = MAX(LO, 2) TO HI;
+      PRIME = '1'B;
+      IF N > 2 & MOD(N, 2) = 0 THEN PRIME = '0'B;
+      ELSE DO D = 3 BY 2 WHILE (D * D <= N);
+         IF MOD(N, D) = 0 THEN DO;
+            PRIME = '0'B;
+            LEAVE;
+         END;
+      END;
+      IF PRIME THEN C = C + 1;
+   END;
+   COUNT(SLOT) = C;
+END COUNT_PRIMES;
+
+/* wall-clock seconds since midnight, from the TIME built-in (HHMMSSmmm) */
+SECONDS: PROCEDURE RETURNS(FLOAT DECIMAL(16));
+   DECLARE T CHAR(9);
+   T = TIME();
+   RETURN(SUBSTR(T, 1, 2) * 3600 + SUBSTR(T, 3, 2) * 60 + SUBSTR(T, 5, 2)
+          + SUBSTR(T, 7, 3) / 1000);
+END SECONDS;
+END PARALLEL;

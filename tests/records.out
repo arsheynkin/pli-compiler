@@ -1,0 +1,24 @@
+record size             29
+  100 Ada            1234.56  0.3333 1010
+  200 Grace          2469.12  0.6667 1010
+  300 Edsger         3703.68  1.0000 1010
+  400 Barbara        4938.24  1.3333 1010
+region 7:               7                       seven       
+KEY condition, ONKEY =  5                       ONFILE =                R
+region                  2                       TWO         
+key                     Ada                     1
+key                     Barbara                 4
+key                     Edsger                  3
+key                     Grace                   2
+Grace has id            2
+KEY condition on        X                       for key                 Ada         
+KEY condition on        X                       for key                 Nobody
+key                     Ada                     99
+key                     Barbara                 4
+key                     Grace                   2
+key                     Zuse                    5
+RECORD condition on     F
+read anyway:            ...dA
+RECORD condition: line truncated
+[LINE]
+[exit 0]

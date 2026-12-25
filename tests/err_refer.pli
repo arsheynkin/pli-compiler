@@ -1,0 +1,4 @@
+/* REFER must name an earlier member of the same structure */
+T: PROC OPTIONS(MAIN);
+  DCL 1 S BASED, 2 N FIXED BIN, 2 A(5 REFER(M)) FIXED BIN;
+END T;

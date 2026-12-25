@@ -1,0 +1,2 @@
+err_preproc.pli:3: error: expected %THEN in %IF
+[exit 1]

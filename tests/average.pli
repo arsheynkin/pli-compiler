@@ -1,0 +1,29 @@
+/* Read numbers until end of file, then print statistics.
+   Type numbers in the input box (several per line is fine),
+   then press "End input" (Ctrl+D). Try: 12 7.5 3 19 0.25 */
+AVERAGE: PROCEDURE OPTIONS(MAIN);
+   DECLARE (X, TOTAL, LOW, HIGH) FLOAT DECIMAL(10) INIT(0);
+   DECLARE N FIXED BINARY(31) INIT(0);
+   DECLARE EOF BIT(1) INIT('0'B);
+
+   ON ENDFILE(SYSIN) EOF = '1'B;
+
+   PUT LIST('Enter numbers, then press End input:');
+   GET LIST(X);
+   DO WHILE(^EOF);
+      N = N + 1;
+      TOTAL = TOTAL + X;
+      IF N = 1 | X < LOW  THEN LOW = X;
+      IF N = 1 | X > HIGH THEN HIGH = X;
+      GET LIST(X);
+   END;
+   IF N = 0 THEN
+      PUT SKIP LIST('No numbers were entered.');
+   ELSE DO;
+      PUT SKIP EDIT('Count:   ', N)         (A, F(8));
+      PUT SKIP EDIT('Total:   ', TOTAL)     (A, F(12,3));
+      PUT SKIP EDIT('Average: ', TOTAL / N) (A, F(12,3));
+      PUT SKIP EDIT('Lowest:  ', LOW)       (A, F(12,3));
+      PUT SKIP EDIT('Highest: ', HIGH)      (A, F(12,3));
+   END;
+END AVERAGE;

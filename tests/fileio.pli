@@ -1,0 +1,105 @@
+/* Stream I/O on files: PUT/GET LIST and EDIT, PRINT files, STRING, conditions */
+FILEIO: PROC OPTIONS(MAIN);
+  DCL OUT FILE STREAM OUTPUT, IN FILE STREAM INPUT;
+  DCL RPT FILE PRINT;
+  DCL (I, N, PG) FIXED BIN(31), NAME CHAR(12) VAR, X FLOAT, AMT FIXED DEC(9,2), QTY FIXED BIN;
+  DCL LINE CHAR(40) VAR, S CHAR(40) VAR, C5 CHAR(5);
+
+  /* PUT LIST to a non-PRINT file quotes strings, so GET LIST reads them back */
+  OPEN FILE(OUT) TITLE('fileio1.tmp');
+  DO I = 1 TO 3;
+    PUT FILE(OUT) SKIP LIST(I, 'it''s ' || TRIM(I), I * 1.5E0);
+  END;
+  CLOSE FILE(OUT);
+  CALL SHOW('fileio1.tmp');
+  OPEN FILE(IN) TITLE('fileio1.tmp');
+  ON ENDFILE(IN) GO TO DONE1;
+  N = 0;
+  DO FOREVER;
+    GET FILE(IN) LIST(I, NAME, X);
+    N = N + 1;
+    PUT SKIP LIST(I, NAME, X);
+  END;
+DONE1:
+  PUT SKIP LIST('records read:', N, 'COUNT of the last GET:', COUNT(IN));
+  CLOSE FILE(IN);
+
+  /* GET EDIT: fixed columns; a field does not run past the end of its line */
+  OPEN FILE(OUT) TITLE('fileio2.tmp');
+  PUT FILE(OUT) EDIT('Smith', 123450, 42)(A(10), F(8), X(1), F(2))
+                    ('Jones', 99999, 7)(SKIP, A(10), F(8), X(1), F(2))
+                    ('short')(SKIP, A);
+  CLOSE FILE(OUT);
+  CALL SHOW('fileio2.tmp');
+  OPEN FILE(IN) TITLE('fileio2.tmp');
+  DO I = 1 TO 2;
+    GET FILE(IN) EDIT(NAME, AMT, QTY)(A(10), F(8,2), X(1), F(2));
+    PUT SKIP EDIT(NAME, '|', AMT, '|', QTY)(A, A, F(10,2), A, F(4));
+  END;
+  GET FILE(IN) SKIP EDIT(C5)(A(5));
+  PUT SKIP LIST('[' || C5 || ']');
+  ON ENDFILE(IN) GO TO DONE2;
+  GET FILE(IN) EDIT(NAME)(A(10)); /* at the end of the last line: the field would start on the next */
+  PUT SKIP LIST('not reached');
+DONE2:
+  PUT SKIP LIST('ENDFILE for a field after the last line');
+  CLOSE FILE(IN);
+
+  /* PRINT file: PAGESIZE, ENDPAGE, LINENO, PAGENO, LINE */
+  OPEN FILE(RPT) TITLE('fileio3.tmp') PAGESIZE(5);
+  PG = 0;
+  ON ENDPAGE(RPT) BEGIN;
+    PUT FILE(RPT) PAGE EDIT('--- page ', PAGENO(RPT), ' ---')(A, F(1), A);
+    PUT FILE(RPT) SKIP;
+  END;
+  SIGNAL ENDPAGE(RPT);
+  DO I = 1 TO 7;
+    PUT FILE(RPT) SKIP EDIT('row ', I, ' at line ', LINENO(RPT))(A, F(1), A, F(1));
+  END;
+  PUT FILE(RPT) LINE(4) LIST('LINE(4) went to line', LINENO(RPT)); /* past it: ENDPAGE */
+  PUT FILE(RPT) LINE(4) LIST('the next LINE(4) went to line', LINENO(RPT));
+  CLOSE FILE(RPT);
+  CALL SHOW('fileio3.tmp');
+
+  /* PUT STRING / GET STRING */
+  PUT STRING(S) EDIT('X=', 42, ' Y=', 3.25)(A, F(3), A, F(5,2));
+  PUT SKIP LIST(S);
+  GET STRING('12 34 hello') LIST(I, N, C5);
+  PUT SKIP LIST(I + N, C5);
+  ON ERROR BEGIN; PUT SKIP LIST('ERROR: GET STRING ran out of data'); GO TO NEXT; END;
+  GET STRING('5') LIST(I, N);
+NEXT:
+  REVERT ERROR;
+
+  /* UNDEFINEDFILE: an input file that does not exist */
+  ON UNDEFINEDFILE(IN) BEGIN;
+    PUT SKIP LIST('UNDEFINEDFILE raised for', ONFILE());
+  END;
+  OPEN FILE(IN) TITLE('no-such-file.tmp');
+  ON UNDEFINEDFILE(IN) GO TO NOFILE;
+  GET FILE(IN) LIST(I);
+  PUT SKIP LIST('not reached');
+NOFILE:
+  PUT SKIP LIST('GET of an unopenable file raised UNDEFINEDFILE again');
+
+/* copy a file to SYSPRINT, through a FILE parameter */
+SHOW: PROC(T);
+  DCL T CHAR(*), F FILE VARIABLE, TEXT FILE, L CHAR(60) VAR;
+  F = TEXT;
+  CALL COPYLINES(F, T);
+END SHOW;
+
+COPYLINES: PROC(F, T);
+  DCL F FILE, T CHAR(*), L CHAR(60) VAR;
+  OPEN FILE(F) TITLE(T);
+  ON ENDFILE(F) GO TO EOF;
+  PUT SKIP LIST('--- ' || T);
+  DO FOREVER;
+    GET FILE(F) EDIT(L)(A);
+    PUT SKIP LIST('  ' || TRANSLATE(L, '^', '0C'X));
+    GET FILE(F) SKIP;
+  END;
+EOF:
+  CLOSE FILE(F);
+END COPYLINES;
+END FILEIO;

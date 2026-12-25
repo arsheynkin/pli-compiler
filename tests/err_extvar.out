@@ -1,0 +1,2 @@
+bump.pli:3: error: EXTERNAL TALLY is declared as FIXED BIN(31) here, but as FLOAT DEC(6) in err_extvar.pli line 3
+[exit 1]

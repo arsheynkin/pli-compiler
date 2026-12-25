@@ -1,0 +1,6 @@
+/* REPEAT gives the next value itself, so it cannot be combined with TO or BY */
+T: PROC OPTIONS(MAIN);
+  DCL I FIXED BIN;
+  DO I = 1 TO 5 REPEAT 3;
+  END;
+END T;

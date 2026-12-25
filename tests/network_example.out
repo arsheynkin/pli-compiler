@@ -1,0 +1,24 @@
+--- Part 1: a key-value store over tcp://
+> SET language PL/I     < OK
+> SET year 1964         < OK
+> SET designer IBM      < OK
+> GET year              < 1964
+> GET colour            < NOT FOUND
+> SET year 1966         < OK
+> GET year              < 1966
+> LIST                  < 3
+                        < language = PL/I
+                        < year = 1966
+                        < designer = IBM
+> QUIT                  < BYE
+
+--- Part 2: reading a page through http://
+(the web server was asked: GET /report.txt HTTP/1.1)
+  1 | Quarterly report
+  2 | ================
+  3 | Sales        1,204 units
+  4 | Returns         31 units
+  5 | Served by PL/I procedure WEB_SERVER
+No server on port 47902: UNDEFINEDFILE raised for file PAGE
+Done.
+[exit 0]

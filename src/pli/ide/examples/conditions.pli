@@ -1,0 +1,41 @@
+/* Run-time conditions and ON-units */
+CONDS: PROCEDURE OPTIONS(MAIN);
+   DECLARE A(5) FIXED BINARY INIT(1, 2, 3, 4, 5);
+   DECLARE (I, Z) FIXED BINARY INIT(0);
+   DECLARE X FLOAT DECIMAL(6);
+   DECLARE N FIXED BINARY(31);
+   DECLARE TEXT CHAR(10) INIT('12X4');
+
+   ON ZERODIVIDE BEGIN;
+      PUT SKIP LIST('ZERODIVIDE: dividing by zero was caught');
+      GO TO STEP2;
+   END;
+   X = 10 / Z;
+
+STEP2:
+   ON SUBSCRIPTRANGE BEGIN;
+      PUT SKIP LIST('SUBSCRIPTRANGE: subscript ' || I || ' is outside 1:5');
+      GO TO STEP3;
+   END;
+   DO I = 1 TO 10;
+      A(I) = A(I) * 10;
+   END;
+
+STEP3:
+   ON CONVERSION BEGIN;
+      PUT SKIP LIST('CONVERSION: ''' || TRIM(TEXT) || ''' is not a number');
+      GO TO STEP4;
+   END;
+   N = TEXT;
+
+STEP4:
+   ON CONDITION(MY_EVENT) PUT SKIP LIST('CONDITION(MY_EVENT) was signalled');
+   SIGNAL CONDITION(MY_EVENT);
+
+   PUT SKIP LIST('Now an error with no ON-unit; the program stops');
+   PUT SKIP LIST('and the IDE jumps to the failing line:');
+   REVERT SUBSCRIPTRANGE;
+   I = 6;
+   A(I) = 0;
+   PUT SKIP LIST('not reached');
+END CONDS;

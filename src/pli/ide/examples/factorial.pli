@@ -1,0 +1,22 @@
+/* Recursive functions, DO loops and edit-directed output */
+FACT: PROCEDURE OPTIONS(MAIN);
+   DECLARE I FIXED BINARY(31);
+
+   FACTORIAL: PROCEDURE(N) RETURNS(FIXED BINARY(63)) RECURSIVE;
+      DECLARE N FIXED BINARY(31);
+      IF N <= 1 THEN RETURN(1);
+      RETURN(N * FACTORIAL(N - 1));
+   END FACTORIAL;
+
+   FIB: PROC(N) RETURNS(FIXED BIN(31)) RECURSIVE;
+      DCL N FIXED BIN(31);
+      IF N < 2 THEN RETURN(N);
+      RETURN(FIB(N-1) + FIB(N-2));
+   END FIB;
+
+   PUT EDIT('  N', 'N!', 'FIB(N)') (A(3), X(2), A(20), X(2), A(8));
+   DO I = 0 TO 20 BY 2;
+      PUT SKIP EDIT(I, FACTORIAL(I), FIB(I)) (F(3), X(2), F(20), X(2), F(8));
+   END;
+   PUT SKIP LIST('2**10 =', 2**10, 'SQRT(2) =', SQRT(2));
+END FACT;

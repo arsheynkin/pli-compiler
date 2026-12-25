@@ -1,0 +1,66 @@
+/* network files: TITLE('tcp://host:port'), TITLE('tcp://:port') and TITLE('http://...').
+   The servers are tasks of this program, on local ports 47811 and 47812. */
+NET: PROC OPTIONS(MAIN);
+   DCL (E1, E2) EVENT;
+   DCL COUT FILE STREAM OUTPUT, CIN FILE RECORD INPUT, WEB FILE STREAM INPUT, BAD FILE STREAM INPUT;
+   DCL LINE CHAR(200) VARYING;
+   DCL WORDS(3) CHAR(20) VARYING INIT('hello', 'network files', 'goodbye');
+   DCL I FIXED BIN;
+
+   /* a line-by-line conversation with a server */
+   CALL UPPER EVENT(E1);
+   OPEN FILE(COUT) TITLE('tcp://localhost:47811');
+   OPEN FILE(CIN) TITLE('tcp://localhost:47811');
+   DO I = 1 TO 3;
+      PUT FILE(COUT) EDIT(WORDS(I)) (A, SKIP);   /* a line is sent when it ends */
+      READ FILE(CIN) INTO(LINE);
+      PUT SKIP LIST('reply: ' || LINE);
+   END;
+   CLOSE FILE(COUT);   /* the server sees the end of its input */
+   CLOSE FILE(CIN);
+   WAIT(E1);
+
+   /* the body of an HTTP GET */
+   CALL HTTPD EVENT(E2);
+   OPEN FILE(WEB) TITLE('http://localhost:47812/greeting');
+   ON ENDFILE(WEB) GOTO WEB_DONE;
+   DO FOREVER;
+      GET FILE(WEB) EDIT(LINE) (L);
+      PUT SKIP LIST('body: ' || LINE);
+   END;
+WEB_DONE:
+   CLOSE FILE(WEB);
+   WAIT(E2);
+
+   /* nothing listens here */
+   ON UNDEFINEDFILE(BAD) PUT SKIP LIST('UNDEFINEDFILE raised for', ONFILE);
+   OPEN FILE(BAD) TITLE('http://localhost:47813/');
+   PUT SKIP LIST('done');
+
+UPPER: PROC;
+   DCL (SIN, SOUT) FILE STREAM, L CHAR(200) VARYING;
+   ON ENDFILE(SIN) GOTO FINISH;
+   OPEN FILE(SIN) TITLE('tcp://:47811') INPUT;    /* waits for a client */
+   OPEN FILE(SOUT) TITLE('tcp://:47811') OUTPUT;  /* the same connection */
+   DO FOREVER;
+      GET FILE(SIN) EDIT(L) (L);
+      PUT FILE(SOUT) EDIT(UPPERCASE(L)) (A, SKIP);
+   END;
+FINISH:
+   CLOSE FILE(SOUT), FILE(SIN);
+END UPPER;
+
+HTTPD: PROC;
+   DCL (HIN, HOUT) FILE STREAM, L CHAR(500) VARYING, CR CHAR(1) INIT('0D'X);
+   OPEN FILE(HIN) TITLE('tcp://:47812') INPUT;
+   OPEN FILE(HOUT) TITLE('tcp://:47812') OUTPUT;
+   L = 'x';
+   DO WHILE (L ^= '');                  /* the request line and headers */
+      GET FILE(HIN) EDIT(L) (L);
+      IF INDEX(L, 'GET ') = 1 THEN PUT SKIP LIST('request: ' || L);
+   END;
+   PUT FILE(HOUT) EDIT('HTTP/1.0 200 OK' || CR, 'Content-Type: text/plain' || CR, CR,
+                       'hello from a PL/I server', 'second line') (5 (A, SKIP));
+   CLOSE FILE(HOUT), FILE(HIN);
+END HTTPD;
+END NET;

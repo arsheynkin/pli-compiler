@@ -1,0 +1,7 @@
+BAD: PROC OPTIONS(MAIN);
+   DCL A(5) FIXED BIN;
+   DCL I FIXED BIN;
+   DO I = 1 TO 6;
+      A(I) = I * I;
+   END;
+END BAD;

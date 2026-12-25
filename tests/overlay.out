@@ -1,0 +1,14 @@
+N as CHAR(4):           ABCD
+N after C4 = WXYZ:      1465407834
+HDR:                    abc                     defgh
+BUF:                    abc12345
+W over A(4):            4                       5                       6
+A:                      1                       2                       3                       0
+99                      0                       7                       8                       9
+10
+WORD over LETTERS(3):   RST
+LETTERS:                PQxyzUVW
+BUF + 2 bytes:          c12
+low half of N:          22874                   '0101100101011010'B
+via parameter:          abc12345
+[exit 0]

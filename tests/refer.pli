@@ -1,0 +1,21 @@
+R1: PROC OPTIONS(MAIN);
+  /* a self-defining structure: the number of values and the length of the name are kept in it */
+  DCL 1 SAMPLE BASED(P),
+        2 COUNT  FIXED BIN(31),
+        2 NAMELEN FIXED BIN,
+        2 NAME   CHAR(LEN REFER(NAMELEN)),
+        2 VALUES(N REFER(COUNT)) FLOAT;
+  DCL (P, Q) PTR, (N, LEN, I) FIXED BIN(31);
+  N = 4; LEN = 7;
+  ALLOCATE SAMPLE;
+  NAME = 'sensor-ABCDEF';               /* truncated to the allocated 7 characters */
+  DO I = 1 TO COUNT; VALUES(I) = I * 1.5; END;
+  N = 2; LEN = 3;
+  ALLOCATE SAMPLE SET(Q);
+  Q->NAME = 'xyzw';
+  Q->VALUES = 9;
+  PUT SKIP LIST(P->COUNT, P->NAMELEN, '[' || P->NAME || ']', HBOUND(P->VALUES, 1), SUM(P->VALUES));
+  PUT SKIP LIST(Q->COUNT, Q->NAMELEN, '[' || Q->NAME || ']', HBOUND(Q->VALUES, 1), SUM(Q->VALUES));
+  PUT SKIP LIST(LENGTH(Q->NAME));
+  FREE P->SAMPLE, Q->SAMPLE;
+END R1;

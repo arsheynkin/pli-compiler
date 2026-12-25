@@ -1,0 +1,16 @@
+version                 1.4                     LENGTH(NAME) =          12
+DEBUG is                1
+small
+T(I) =                  10
+T(I) =                  20
+T(I) =                  30
+run-time I              1
+run-time I              2
+MAXOF(3, 9) =           9                       SQUARE(K + 1) =         36
+1                       3
+while                   1
+while                   2
+while                   3
+    7  Ada            1234.50
+PL/I: ZERODIVIDE condition raised at line 7 of show.cpy in procedure DIVIDE_BY: division by zero
+[exit 3]

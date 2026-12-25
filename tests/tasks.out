@@ -1,0 +1,13 @@
+E1 complete before start?                       '0'B
+sum done:               500500
+priority of T1:         2
+E1 complete:            '1'B                    status                  0
+workers:                5050                    20100                   45150                   80200
+first done: E2          '0'B                    E3                      '1'B
+waiter saw              42
+PL/I: ZERODIVIDE condition raised at line 78 in procedure BAD (in task BAD): division by zero
+
+status after failure:   1
+thread done
+PL/I: ERROR condition raised at line 49 in procedure TASKT: WAIT can never end: every running task is waiting for an EVENT that no task will complete
+[exit 3]
