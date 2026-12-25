@@ -1,0 +1,50 @@
+/* Calling Java methods from PL/I.
+   An ENTRY with OPTIONS(JAVA) is a public static method of a Java class, named in
+   EXTERNAL('package.Class.method'). The JDK's classes need nothing more; for your own,
+   give their jars or directories with:  plic -cp classes:util.jar -r program.pli      */
+JAVACALL: PROC OPTIONS(MAIN);
+  DCL CBRT    ENTRY(FLOAT BIN(53)) RETURNS(FLOAT BIN(53))
+              OPTIONS(JAVA) EXTERNAL('java.lang.Math.cbrt');
+  DCL TOBASE  ENTRY(FIXED BIN(63), FIXED BIN(31)) RETURNS(CHAR(64) VARYING)
+              OPTIONS(JAVA) EXTERNAL('java.lang.Long.toString');
+  DCL BITS    ENTRY(FIXED BIN(63)) RETURNS(FIXED BIN(31))
+              OPTIONS(JAVA) EXTERNAL('java.lang.Long.bitCount');
+  DCL PARSE   ENTRY(CHAR(*) VARYING, FIXED BIN(31)) RETURNS(FIXED BIN(63))
+              OPTIONS(JAVA) EXTERNAL('java.lang.Long.parseLong');
+  DCL ENV     ENTRY(CHAR(*) VARYING) RETURNS(CHAR(200) VARYING)
+              OPTIONS(JAVA) EXTERNAL('java.lang.System.getenv');
+  DCL JVERSION ENTRY(CHAR(*) VARYING) RETURNS(CHAR(40) VARYING)
+              OPTIONS(JAVA) EXTERNAL('java.lang.System.getProperty');
+  /* no parameter descriptors: the arguments choose among Arrays.sort's overloads */
+  DCL SORT    ENTRY OPTIONS(JAVA) EXTERNAL('java.util.Arrays.sort');
+
+  DCL PRIMES(8) FIXED BIN(31) INIT(13, 2, 19, 7, 3, 17, 5, 11);
+  DCL FRUIT(5) CHAR(10) INIT('plum', 'cherry', 'apple', 'quince', 'date');
+  DCL (I, N) FIXED BIN(31);
+
+  PUT SKIP LIST('Cube root of 2:', CBRT(2));
+  PUT SKIP LIST('2024 in binary:', TOBASE(2024, 2));
+  PUT SKIP LIST('    in base 36:', TOBASE(2024, 36));
+  PUT SKIP LIST('Bits set in 2024:', BITS(2024));
+  PUT SKIP LIST('''7e8'' in hex is', PARSE('7e8', 16));
+  PUT SKIP LIST('Running on Java', JVERSION('java.specification.version') ^= '');
+  PUT SKIP LIST('$NO_SUCH_VARIABLE is', '''' || ENV('NO_SUCH_VARIABLE') || '''');
+
+  /* arrays are passed by reference: Arrays.sort sorts them in place */
+  CALL SORT(PRIMES);
+  PUT SKIP EDIT('Sorted:', PRIMES) (A, 8 F(4));
+  CALL SORT(FRUIT);
+  PUT SKIP LIST('Sorted:');
+  DO I = 1 TO 5;
+    PUT EDIT(' ', TRIM(FRUIT(I))) (A, A);
+  END;
+
+  /* an exception in a Java method raises ERROR */
+  ON ERROR BEGIN;
+    PUT SKIP LIST('ERROR from Java, caught:', ONCODE());
+    GO TO DONE;
+  END;
+  N = PARSE('not a number', 10);
+DONE:
+  PUT SKIP;
+END JAVACALL;

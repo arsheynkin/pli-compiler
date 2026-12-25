@@ -169,6 +169,8 @@ final class Symbols {
         boolean isMain;
         /** FETCHed: loaded at run time, called through RT */
         boolean fetchable;
+        /** OPTIONS(JAVA) EXTERNAL('pkg.Class.method'): the class and method name */
+        String javaClass, javaMethod;
         /** an entry point (the procedure's own, or an ENTRY statement's) of a procedure with ENTRY statements: the procedure's code */
         Proc entryImpl;
         int entryIndex;

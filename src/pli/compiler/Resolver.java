@@ -1434,6 +1434,19 @@ final class Resolver {
             throw new CompileError(it.line, "ENTRY " + it.name + " cannot have data attributes (put them in RETURNS(...))");
         Proc e = entrySig(a, it.name, it.line);
         e.external = true;
+        if (a.javaOpt) {
+            // OPTIONS(JAVA) EXTERNAL('pkg.Class.method'): a public static method of a Java class
+            if (a.extNameRaw == null)
+                throw new CompileError(it.line, "OPTIONS(JAVA) entry " + it.name + " needs EXTERNAL('package.Class.method'),"
+                        + " e.g. EXTERNAL('java.lang.Math.sqrt')");
+            String[] cm = JavaLink.split(a.extNameRaw, it.name, it.line);
+            e.javaClass = cm[0];
+            e.javaMethod = cm[1];
+            JavaLink.findClass(e.javaClass, it.name, it.line); // reported at the declaration if it is missing
+            if (e.params != null) for (Var pv : e.params)
+                if (pv.structLeaves != null || pv.type.kind == Kind.ENTRY)
+                    throw new CompileError(it.line, "OPTIONS(JAVA) entry " + it.name + ": a Java method cannot take structures or entries");
+        }
         String ext = a.extName != null ? a.extName : it.name;
         e.extClass = sanitize(ext);
         e.method = sanitize(ext);
@@ -3710,6 +3723,8 @@ final class Resolver {
                 if (p.external && !p.checked)
                     throw new CompileError(r.line, "to pass or assign " + p.name + " as an ENTRY value, declare its parameters:"
                             + " DCL " + p.name + " ENTRY(...)");
+                if (p.javaClass != null)
+                    throw new CompileError(r.line, p.name + " is an OPTIONS(JAVA) entry: it can be called, but not used as an ENTRY value");
                 r.kind = RefKind.ENTRYVAL;
                 r.proc = p;
                 r.type = Type.ENTRY;
@@ -4029,7 +4044,61 @@ final class Resolver {
     }
 
     /** A call of procedure p, or (via != null) through ENTRY variable via whose signature is p. */
+    /** a call of an OPTIONS(JAVA) entry: the arguments, and the Java method that suits them */
+    private void resolveJavaCall(Ref r, Proc p, Block b, Ctx ctx, boolean allowVoid) {
+        r.kind = RefKind.CALL;
+        r.proc = p;
+        List<Expr> args = r.args == null ? new ArrayList<>() : r.args;
+        r.args = args;
+        if (p.checked && args.size() != p.params.size())
+            throw new CompileError(r.line, p.name + " expects " + p.params.size() + " argument(s) but got " + args.size());
+        List<JavaLink.ArgShape> shapes = new ArrayList<>();
+        for (int i = 0; i < args.size(); i++) {
+            Expr a = args.get(i);
+            Var param = p.checked ? p.params.get(i) : null;
+            boolean wantArray = param != null ? param.isArray() : plainArray(a, b);
+            Type at = resolveExpr(a, b, ctx, wantArray);
+            if (at.kind == Kind.VOID) throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " has no value");
+            boolean isArray = a instanceof Ref && ((Ref) a).kind == RefKind.ARRAY;
+            if (wantArray && !isArray)
+                throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " must be an array");
+            if (isArray) {
+                if (!plainArray(a, b))
+                    throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + ": only a whole array that is"
+                            + " stored as one (not DEFINED or in a UNION) can be passed to a Java method");
+                Var av = ((Ref) a).var;
+                if (param != null && !(av.type.sameStorage(param.type) || param.type.len < 0 && av.type.kind == param.type.kind))
+                    throw new CompileError(r.line, "array argument " + (i + 1) + " of " + p.name + " must have element type "
+                            + param.type + " (it has " + av.type + ")");
+                shapes.add(new JavaLink.ArgShape(av.type, true));
+            } else {
+                if (!at.isData()) throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " is a " + at
+                        + ", which cannot be passed to a Java method");
+                if (param != null) checkAssignable(at, param.type, r.line, true);
+                shapes.add(new JavaLink.ArgShape(param != null ? param.type : at, false));
+            }
+        }
+        Class<?> cls = JavaLink.findClass(p.javaClass, p.name, r.line);
+        java.lang.reflect.Method m = JavaLink.choose(cls, p.javaMethod, shapes, p.name, r.line);
+        r.jmethod = m;
+        r.jowner = JavaLink.owner(cls, m);
+        if (p.ret.kind != Kind.VOID) {
+            if (m.getReturnType() == void.class)
+                throw new CompileError(r.line, p.name + " has RETURNS(" + p.ret + "), but " + JavaLink.signature(m) + " returns nothing");
+            checkAssignable(JavaLink.resultType(m.getReturnType()), p.ret, r.line, false);
+        } else if (!allowVoid) {
+            throw new CompileError(r.line, "OPTIONS(JAVA) entry " + p.name + " has no RETURNS attribute and cannot be used as a"
+                    + " function (declare RETURNS(...) for the result of " + JavaLink.signature(m) + ")");
+        }
+        r.type = p.ret;
+    }
+
     private void resolveCall(Ref r, Proc p, Var via, Block b, Ctx ctx, boolean allowVoid) {
+        if (p.javaClass != null) {
+            if (via != null) throw new CompileError(r.line, "an OPTIONS(JAVA) entry cannot be called through an ENTRY variable");
+            resolveJavaCall(r, p, b, ctx, allowVoid);
+            return;
+        }
         r.kind = RefKind.CALL;
         r.proc = p;
         r.var = via;

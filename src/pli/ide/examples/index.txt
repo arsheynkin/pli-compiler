@@ -37,3 +37,4 @@ types.pli       | Language        | Types: ORDINAL, DEFINE STRUCTURE, HANDLE, UN
 entries.pli     | Language        | ENTRY statements, structure parameters, FORMAT, CHECK, ONSOURCE
 vectors.pli     | Language        | Array expressions, cross sections, LABEL variables, NO... prefixes, overlays
 network.pli     | Files           | Network files: a tcp:// key-value server and an http:// page
+javacall.pli    | Language        | Calling Java methods: OPTIONS(JAVA) entries

@@ -505,7 +505,11 @@ final class Parser {
             into.fileAttrs = into.fileAttrs.isEmpty() ? from.fileAttrs : into.fileAttrs + " " + from.fileAttrs;
         if (into.env == null) into.env = from.env;
         if (into.entryParams == null) into.entryParams = from.entryParams;
-        if (into.extName == null) into.extName = from.extName;
+        if (into.extName == null) {
+            into.extName = from.extName;
+            into.extNameRaw = from.extNameRaw;
+        }
+        into.javaOpt |= from.javaOpt;
         if (into.defined == null) into.defined = from.defined;
         if (into.pic == null) into.pic = from.pic;
         if (into.like == null) into.like = from.like;
@@ -669,6 +673,7 @@ final class Parser {
                         Token n = next();
                         if (n.type != T.STRING) throw err("EXTERNAL('name') needs a character string constant");
                         a.extName = n.text.toUpperCase(java.util.Locale.ROOT);
+                        a.extNameRaw = n.text;
                         expect(")");
                     }
                     break;
@@ -722,7 +727,12 @@ final class Parser {
                     a.variable = true;
                     break;
                 case "OPTIONS":
-                    if (at("(")) skipBalanced();
+                    // OPTIONS(JAVA) marks a Java method; other options have no effect here
+                    if (at("(")) {
+                        int from = p;
+                        skipBalanced();
+                        for (int k = from; k < p; k++) if (toks.get(k).type == T.IDENT && toks.get(k).text.equals("JAVA")) a.javaOpt = true;
+                    }
                     break;
                 case "ENTRY":
                     a.entry = true;

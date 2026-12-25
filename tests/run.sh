@@ -8,6 +8,9 @@
 cd "$(dirname "$0")"
 PLIC="../plic"
 pass=0; fail=0
+# the Java classes that tests call through OPTIONS(JAVA) (javacall.args: -cp java)
+if command -v javac >/dev/null 2>&1; then javac -d java java/*/*.java
+else java -m jdk.compiler/com.sun.tools.javac.Main -d java java/*/*.java; fi || exit 2
 for src in *.pli; do
     name=${src%.pli}
     input=/dev/null

@@ -1474,8 +1474,134 @@ final class CodeGen {
 
         // ---------------------------------------------------------- calls
 
+        /** a call of an OPTIONS(JAVA) entry: invokestatic of the Java method, its exceptions raising ERROR */
+        void genJavaCall(Ref r) {
+            Proc p = r.proc;
+            java.lang.reflect.Method m = r.jmethod;
+            Class<?>[] pts = m.getParameterTypes();
+            for (int i = 0; i < pts.length; i++) {
+                Expr a = r.args.get(i);
+                Class<?> c = pts[i];
+                if (c.isArray()) {
+                    storage((Ref) a);
+                    String f = c == long[].class ? "l" : c == double[].class ? "d" : c == java.math.BigDecimal[].class ? "b" : "s";
+                    code.getfield("pli/runtime/PArr", f, f.equals("s") ? "[" + S : JavaLink.desc(c));
+                    continue;
+                }
+                Type decl = p.checked ? p.params.get(i).type : a.type;
+                genAs(a, decl);
+                javaArg(decl, c);
+            }
+            Label start = code.label(), end = code.label(), after = code.label(), h = code.label();
+            code.place(start);
+            code.invokestatic(r.jowner, m.getName(), JavaLink.desc(m));
+            Class<?> rc = m.getReturnType();
+            Type from = javaResult(rc);
+            code.place(end);
+            code.jump(GOTO, after);
+            code.placeHandler(h);
+            code.sconst(p.name + " (" + m.getDeclaringClass().getName() + "." + m.getName() + ")");
+            bj("error", "(Ljava/lang/Throwable;" + S + ")Ljava/lang/Throwable;");
+            code.op(ATHROW, -1);
+            code.addHandler(start, end, h, "java/lang/Throwable");
+            code.place(after);
+            if (p.ret.kind == Kind.VOID) {
+                if (from != null) code.op(from.slots() == 2 ? POP2 : POP, -from.slots());
+            } else {
+                convert(from, p.ret);
+            }
+            // CHARACTER arrays: the method may have stored strings of other lengths (or null)
+            for (int i = 0; i < pts.length; i++) {
+                if (!pts[i].isArray() || pts[i].getComponentType().isPrimitive() || pts[i] == java.math.BigDecimal[].class) continue;
+                Var av = ((Ref) r.args.get(i)).var;
+                storage((Ref) r.args.get(i));
+                code.iconst(av.type.len);
+                bj(av.type.varying ? "fitV" : "fitS", "(Lpli/runtime/PArr;I)V");
+            }
+        }
+
+        private void bj(String name, String desc) {
+            code.invokestatic("pli/runtime/JavaCall", name, desc);
+        }
+
+        /** a PL/I value of type t on the stack, as the Java parameter type c */
+        private void javaArg(Type t, Class<?> c) {
+            if (c == long.class || c == Long.class || c == int.class || c == Integer.class || c == short.class || c == Short.class
+                    || c == byte.class || c == Byte.class) {
+                convert(t, Type.bin(63));
+                if (c == long.class) return;
+                if (c == Long.class) {
+                    code.invokestatic("java/lang/Long", "valueOf", "(J)Ljava/lang/Long;");
+                    return;
+                }
+                code.op(L2I, -1);
+                if (c == short.class || c == Short.class) code.op(147, 0); // I2S
+                if (c == byte.class || c == Byte.class) code.op(145, 0);   // I2B
+                if (c == Integer.class) code.invokestatic("java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;");
+                if (c == Short.class) code.invokestatic("java/lang/Short", "valueOf", "(S)Ljava/lang/Short;");
+                if (c == Byte.class) code.invokestatic("java/lang/Byte", "valueOf", "(B)Ljava/lang/Byte;");
+            } else if (c == double.class || c == Double.class || c == float.class || c == Float.class) {
+                convert(t, Type.FLT16);
+                if (c == Double.class) code.invokestatic("java/lang/Double", "valueOf", "(D)Ljava/lang/Double;");
+                if (c == float.class || c == Float.class) code.op(144, -1); // D2F
+                if (c == Float.class) code.invokestatic("java/lang/Float", "valueOf", "(F)Ljava/lang/Float;");
+            } else if (c == java.math.BigDecimal.class || c == java.math.BigInteger.class) {
+                convert(t, Type.DECDYN);
+                if (c != java.math.BigDecimal.class) bj("bigInt", "(" + BDD + ")Ljava/math/BigInteger;");
+            } else if (c == boolean.class || c == Boolean.class) {
+                convert(t, Type.BOOL);
+                if (c == Boolean.class) code.invokestatic("java/lang/Boolean", "valueOf", "(Z)Ljava/lang/Boolean;");
+            } else if (c == char.class || c == Character.class) {
+                bj("toChar", "(" + S + ")C");
+                if (c == Character.class) code.invokestatic("java/lang/Character", "valueOf", "(C)Ljava/lang/Character;");
+            }
+            // String, CharSequence, Object: the CHARACTER value (a String) as it is
+        }
+
+        /** the Java result on the stack made a PL/I value; its PL/I type (null: none) */
+        private Type javaResult(Class<?> c) {
+            if (c == void.class) return null;
+            if (c == long.class) return Type.bin(63);
+            if (c == int.class || c == short.class || c == byte.class) {
+                code.op(I2L, 1);
+                return Type.bin(63);
+            }
+            if (c == Long.class || c == Integer.class || c == Short.class || c == Byte.class) {
+                bj("unboxL", "(" + OBJ + ")J");
+                return Type.bin(63);
+            }
+            if (c == double.class) return Type.FLT16;
+            if (c == float.class) {
+                code.op(141, 1); // F2D
+                return Type.FLT16;
+            }
+            if (c == Double.class || c == Float.class) {
+                bj("unboxD", "(" + OBJ + ")D");
+                return Type.FLT16;
+            }
+            if (c == boolean.class) return Type.BOOL;
+            if (c == Boolean.class) {
+                bj("unboxZ", "(Ljava/lang/Boolean;)I");
+                return Type.BOOL;
+            }
+            if (c == java.math.BigDecimal.class || c == java.math.BigInteger.class) {
+                bj("dec", "(" + OBJ + ")" + BDD);
+                return Type.DECDYN;
+            }
+            if (c == char.class) {
+                bj("strC", "(C)" + S);
+                return Type.CHARVAR;
+            }
+            bj("str", "(" + OBJ + ")" + S);
+            return Type.CHARVAR;
+        }
+
         void genCall(Ref r) {
             Proc p = r.proc;
+            if (p.javaClass != null) {
+                genJavaCall(r);
+                return;
+            }
             List<Var> ps = r.argParams != null ? r.argParams : p.params;
             List<Runnable> writeBacks = new ArrayList<>();
             if (r.var != null || p.fetchable) {

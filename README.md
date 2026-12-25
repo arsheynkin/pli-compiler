@@ -199,7 +199,7 @@ The IDE has these features:
   the program and shows where each external procedure was found. The list is saved
   next to the program as `NAME.deps`, so `plic` uses it too (see below). An error in a
   dependency can be clicked to open that file at the line.
-* **Examples** opens 38 bundled programs (see `examples/`), and **Help ▸ Quick
+* **Examples** opens 39 bundled programs (see `examples/`), and **Help ▸ Quick
   Reference** (F1) summarises the language.
 * **File ▸ Export Runnable Jar** writes a stand-alone `.jar`.
 
@@ -220,6 +220,8 @@ plic [options] main.pli [other.pli ... lib.jar ...] [-- program arguments]
 * `-c` compiles the sources into an object library (a jar). A library has no MAIN
   procedure and can be linked into a program later.
 * `--no-deps` ignores `NAME.deps` files.
+* `-cp PATH` gives the jars and directories that hold Java classes the program calls
+  (see below). Separate several entries with `:` (`;` on Windows).
 
 ### External procedures and linking
 
@@ -262,6 +264,68 @@ the ones that are not nested in another procedure. Exactly one unit of a program
   this way keeps access to the variables of its enclosing block.
 * File constants are `EXTERNAL` by default: two units that declare `DCL LOG FILE` share
   one file. `INTERNAL` makes a file private to its block.
+
+### Calling Java methods
+
+An `ENTRY` declared with `OPTIONS(JAVA)` is a public static method of a Java class.
+`EXTERNAL('package.Class.method')` names it, case and all:
+
+```pli
+DCL JSQRT ENTRY(FLOAT BIN(53)) RETURNS(FLOAT BIN(53))
+          OPTIONS(JAVA) EXTERNAL('java.lang.Math.sqrt');
+DCL GREET ENTRY(CHAR(*)) RETURNS(CHAR(40) VARYING)
+          OPTIONS(JAVA) EXTERNAL('com.example.Util.greet');
+DCL SORT  ENTRY OPTIONS(JAVA) EXTERNAL('java.util.Arrays.sort');
+
+PUT LIST(JSQRT(2), GREET('PL/I'));
+CALL SORT(TABLE);                 /* an array: sorted in place */
+```
+
+```
+plic -cp classes:lib/util.jar -r prog.pli
+```
+
+* **Finding the class.** The JDK's classes need nothing. Other classes are found on
+  the `-cp` path. A nested class is written `pkg.Outer.Inner`. A missing class or
+  method is a compile error.
+* **Choosing the method.** The method is chosen when the program is compiled, among
+  the public static methods with that name. It is the one whose parameters suit the
+  arguments best. When the `ENTRY` gives parameter descriptors, each argument is
+  first converted to its descriptor, as for a PL/I procedure. Without descriptors,
+  the arguments' own types choose the method. If two methods fit equally well, the
+  compiler asks for descriptors.
+* **Types.** Values are converted both ways:
+
+  | PL/I | Java |
+  |---|---|
+  | `FIXED BINARY`, whole `FIXED DECIMAL` | `long`, `int`, `short`, `byte` (and their wrapper classes), `BigInteger` |
+  | `FLOAT` | `double`, `float` |
+  | `FIXED DECIMAL` | `BigDecimal` (or `double`) |
+  | `BIT(1)` | `boolean` |
+  | `CHARACTER` | `String`, `CharSequence`, `Object`; `CHAR(1)` also `char` |
+
+  `RETURNS(...)` takes the Java result: a number, `boolean`, `BigDecimal`,
+  `BigInteger`, `char`, or any object as its `toString()` (`null` gives the null
+  string). Without `RETURNS`, the entry can only be `CALL`ed, and a result is
+  ignored.
+* **Arrays** are passed by reference, so changes the method makes are seen by the
+  program. A `FIXED BINARY` array is a `long[]`, `FLOAT` is `double[]`,
+  `FIXED DECIMAL` is `BigDecimal[]`, and `CHARACTER` is `String[]` (or `Object[]`).
+  A many-dimensional array is passed as one array, in row-major order. Strings the
+  method stores are padded or cut to the declared length.
+* **Exceptions.** An exception thrown by the method raises `ERROR`, so an `ON ERROR`
+  unit can handle it. The message names the entry and the Java exception.
+* **Output.** Text the method writes to `System.out` goes through the same buffer as
+  `SYSPRINT`, so the two stay in order.
+* **Running a jar.** A jar that `plic` writes lists the `-cp` entries in its
+  manifest's `Class-Path`, as absolute locations. `java -jar prog.jar` finds them
+  there.
+* **Not supported:** passing structures, entries, pointers or areas; varargs methods
+  (unless the varargs array is passed whole); static methods of interfaces (such as
+  `List.of`); instance methods (wrap them in a static method); using the entry as an
+  `ENTRY` value.
+
+`examples/javacall.pli` uses classes of the JDK.
 
 ### The preprocessor
 

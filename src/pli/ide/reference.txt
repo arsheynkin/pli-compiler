@@ -298,6 +298,9 @@ BUILT-IN FUNCTIONS
    Network:    OPEN FILE(F) TITLE('tcp://host:port')   'tcp://:port' (wait for a client)
                two files with one tcp:// title share it (INPUT + OUTPUT)
                TITLE('https://host/path') INPUT: the body of a GET
+   Java:       DCL F ENTRY(FLOAT) RETURNS(FLOAT) OPTIONS(JAVA) EXT('java.lang.Math.sqrt');
+               public static methods; arrays by reference; exceptions raise ERROR
+               plic -cp DIRS:JARS for classes outside the JDK
    Extensions: PUT (x); GET (x); (list-directed)   GET EDIT(LINE)(L); (a line)
                %REPLACE MAX BY 100;   formats like F(LENGTH(S)) and (N) A
                DCL W CHAR(LENGTH(S));  DCL U CONDITION;  REAL(Z) = 1;

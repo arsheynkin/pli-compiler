@@ -43,6 +43,9 @@ final class Ast {
         Expr qualifier;           // pointer in P->X (or the BASED variable's default pointer, once resolved)
         /** PUT DATA of a member of a UNION (rewritten to PLI$UNION): the member's name */
         String dataName;
+        /** a call of an OPTIONS(JAVA) entry: the Java method chosen for it */
+        java.lang.reflect.Method jmethod;
+        String jowner;      // the class named in the invokestatic (internal name)
         boolean defaultQual;      // qualifier was taken from the BASED(...) declaration
         boolean parenthesized;    // written (X): passed to a procedure as a dummy argument
         boolean viaHandle;        // H=>X: qualifier is a HANDLE
@@ -144,6 +147,9 @@ final class Ast {
         String env;         // ENVIRONMENT(...) contents
         List<ParamDesc> entryParams; // ENTRY(...) parameter descriptors; null: none given
         String extName;     // EXTERNAL('name')
+        String extNameRaw;  // the same, as written (case kept): a Java name for OPTIONS(JAVA)
+        /** OPTIONS(JAVA): the ENTRY is a public static method of a Java class */
+        boolean javaOpt;
         String pic;         // PICTURE 'spec' (normalized)
         Ref like;           // LIKE structure
         String typeName;    // TYPE t: a DEFINE STRUCTURE, ALIAS or ORDINAL

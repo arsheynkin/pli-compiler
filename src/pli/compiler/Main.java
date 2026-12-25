@@ -36,6 +36,8 @@ public final class Main {
                 "              file's own directory)",
                 "  -D NAME=VAL set preprocessor variable NAME (FIXED if VAL is a whole number,",
                 "              else CHARACTER); -D NAME sets it to 1",
+                "  -cp PATH    where the Java classes that OPTIONS(JAVA) entries call are: jars",
+                "              and directories, separated by " + java.io.File.pathSeparator + " (the JDK's classes need none)",
                 "  -d DIR      also write the generated .class files into DIR",
                 "  -w          suppress warnings",
                 "  --no-deps   ignore NAME.deps files (the dependencies the IDE records)",
@@ -53,7 +55,7 @@ public final class Main {
     static boolean isOption(String a) {
         switch (a) {
             case "--": case "-o": case "-d": case "-L": case "-I": case "-D": case "-r": case "--run": case "-c": case "-w":
-            case "--no-deps":
+            case "--no-deps": case "-cp": case "--class-path":
                 return true;
             default:
                 return (a.startsWith("-L") || a.startsWith("-I") || a.startsWith("-D")) && a.length() > 2;
@@ -107,6 +109,15 @@ public final class Main {
                 case "-d":
                     if (++i >= args.length) die("-d needs a directory");
                     classDir = args[i];
+                    break;
+                case "-cp":
+                case "--class-path":
+                    if (++i >= args.length) die(a + " needs a class path (jars and directories)");
+                    for (String e : args[i].split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
+                        if (e.isEmpty()) continue;
+                        if (!Files.exists(Paths.get(e))) die("class path entry " + e + " does not exist");
+                        JavaLink.classPath.add(Paths.get(e).toAbsolutePath().normalize());
+                    }
                     break;
                 case "-L":
                     if (++i >= args.length) die("-L needs a directory");
@@ -262,6 +273,16 @@ public final class Main {
         Manifest mf = new Manifest();
         mf.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
         mf.getMainAttributes().put(Attributes.Name.MAIN_CLASS, prog.main.className);
+        if (!JavaLink.classPath.isEmpty()) {
+            // the Java classes the program calls: found where -cp named them (directories end in /)
+            StringBuilder cp = new StringBuilder();
+            for (Path e : JavaLink.classPath) {
+                String u = e.toUri().toString();
+                if (Files.isDirectory(e) && !u.endsWith("/")) u += "/";
+                cp.append(cp.length() > 0 ? " " : "").append(u);
+            }
+            mf.getMainAttributes().put(Attributes.Name.CLASS_PATH, cp.toString());
+        }
         mf.getMainAttributes().put(new Attributes.Name("Created-By"), "plic " + VERSION);
         Map<String, byte[]> rt = Linker.runtimeClasses();
         try (OutputStream os = Files.newOutputStream(out); JarOutputStream jar = new JarOutputStream(os, mf)) {
@@ -292,7 +313,7 @@ public final class Main {
     }
 
     private static void runInMemory(Linker.Program prog, List<String> progArgs) {
-        ClassLoader loader = new ClassLoader(Main.class.getClassLoader()) {
+        ClassLoader loader = new ClassLoader(JavaLink.loader()) {
             @Override
             protected Class<?> findClass(String name) throws ClassNotFoundException {
                 byte[] b = prog.classes.get(name);

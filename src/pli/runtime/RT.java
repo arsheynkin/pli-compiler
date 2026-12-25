@@ -72,6 +72,8 @@ public final class RT {
         mainName = name;
         out = new PrintStream(new BufferedOutputStream(new FileOutputStream(FileDescriptor.out), 1 << 16),
                 false, StandardCharsets.UTF_8);
+        // Java methods the program calls (OPTIONS(JAVA)) print through the same buffer, so in order
+        System.setOut(out);
         // flush buffered output regularly so it appears while the program runs (e.g. in an IDE console)
         Thread flusher = new Thread(() -> {
             while (true) {

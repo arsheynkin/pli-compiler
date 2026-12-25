@@ -1,0 +1,80 @@
+/* Calling Java methods as external procedures: ENTRY ... OPTIONS(JAVA) EXTERNAL('pkg.Class.method') */
+JAVACALL: PROC OPTIONS(MAIN);
+  /* the JDK's own classes */
+  DCL JSQRT   ENTRY(FLOAT BIN(53)) RETURNS(FLOAT BIN(53)) OPTIONS(JAVA) EXT('java.lang.Math.sqrt');
+  DCL HYPOT   ENTRY RETURNS(FLOAT BIN(53)) OPTIONS(JAVA) EXT('java.lang.Math.hypot');
+  DCL JMAX    ENTRY RETURNS(FIXED DEC(10,2)) OPTIONS(JAVA) EXT('java.lang.Math.max');
+  DCL TOHEX   ENTRY(FIXED BIN(63)) RETURNS(CHAR(20) VAR) OPTIONS(JAVA) EXT('java.lang.Long.toHexString');
+  DCL RADIX   ENTRY RETURNS(CHAR(40) VAR) OPTIONS(JAVA) EXT('java.lang.Long.toString');
+  DCL PARSE   ENTRY(CHAR(*) VAR) RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.lang.Integer.parseInt');
+  DCL VALUEOF ENTRY RETURNS(CHAR(30) VAR) OPTIONS(JAVA) EXT('java.lang.String.valueOf');
+  DCL GETPROP ENTRY(CHAR(*) VAR) RETURNS(CHAR(100) VAR) OPTIONS(JAVA) EXT('java.lang.System.getProperty');
+  DCL SORT    ENTRY OPTIONS(JAVA) EXT('java.util.Arrays.sort');
+  /* a class of our own (tests/java/plitest/Helpers.java, given with -cp java) */
+  DCL GREET   ENTRY(CHAR(*)) RETURNS(CHAR(40) VAR) OPTIONS(JAVA) EXT('plitest.Helpers.greet');
+  DCL FACT    ENTRY(FIXED BIN(31)) RETURNS(FIXED BIN(63)) OPTIONS(JAVA) EXT('plitest.Helpers.fact');
+  DCL MEAN    ENTRY((*) FLOAT BIN(53)) RETURNS(FLOAT BIN(53)) OPTIONS(JAVA) EXT('plitest.Helpers.mean');
+  DCL DOUBLEALL ENTRY OPTIONS(JAVA) EXT('plitest.Helpers.doubleAll');
+  DCL SHOUT   ENTRY OPTIONS(JAVA) EXT('plitest.Helpers.shout');
+  DCL POW2    ENTRY(FIXED BIN(31)) RETURNS(FIXED DEC(31)) OPTIONS(JAVA) EXT('plitest.Helpers.pow2');
+  DCL HALF    ENTRY(FIXED DEC(9,3)) RETURNS(FIXED DEC(9,4)) OPTIONS(JAVA) EXT('plitest.Helpers.half');
+  DCL FAIL    ENTRY(FIXED BIN(31)) RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('plitest.Helpers.fail');
+  DCL NEXT    ENTRY(FIXED BIN(31)) RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('plitest.Helpers.next');
+  DCL NOTHING ENTRY RETURNS(CHAR(10) VAR) OPTIONS(JAVA) EXT('plitest.Helpers.nothing');
+  DCL SAY     ENTRY(CHAR(*) VAR) OPTIONS(JAVA) EXT('plitest.Helpers.say');
+  DCL FIRST   ENTRY(CHAR(*)) RETURNS(CHAR(1)) OPTIONS(JAVA) EXT('plitest.Helpers.first');
+  DCL EVEN    ENTRY(FIXED BIN(63)) RETURNS(BIT(1)) OPTIONS(JAVA) EXT('plitest.Helpers.even');
+  DCL THIRD   ENTRY(FLOAT BIN(21)) RETURNS(FLOAT BIN(21)) OPTIONS(JAVA) EXT('plitest.Helpers.third');
+  DCL NARROW  ENTRY(FIXED BIN(15)) RETURNS(FIXED BIN(15)) OPTIONS(JAVA) EXT('plitest.Helpers.narrow');
+  DCL KIND    ENTRY RETURNS(CHAR(10) VAR) OPTIONS(JAVA) EXT('plitest.Helpers.kind');
+  DCL WHERE   ENTRY RETURNS(CHAR(10) VAR) OPTIONS(JAVA) EXT('plitest.Helpers.Inner.where');
+
+  DCL V(3) FLOAT BIN(53) INIT(1, 2, 4.5);
+  DCL N(2,2) FIXED BIN(31) INIT(1, 2, 3, 4);
+  DCL K(5) FIXED BIN(31) INIT(5, 3, 9, 1, 7);
+  DCL NAMES(4) CHAR(6) INIT('pear', 'apple', 'fig', 'kiwi');
+  DCL WORDS(2) CHAR(8) VAR INIT('yes', 'no');
+  DCL D FIXED DEC(7,2) INIT(3.25), I FIXED BIN(31), C CHAR(1);
+
+  PUT SKIP LIST(JSQRT(2), HYPOT(3E0, 4E0), JMAX(D, 1));
+  PUT SKIP LIST(TOHEX(255), RADIX(255, 2), PARSE('-42') + 1);
+  PUT SKIP LIST(VALUEOF(3), VALUEOF(2.5), VALUEOF('x'), VALUEOF(1E0));
+  PUT SKIP LIST(GETPROP('no.such.property') || '<');
+  PUT SKIP LIST(GREET('  PL/I  '), FACT(20));
+  PUT SKIP LIST(MEAN(V), POW2(100));
+  PUT SKIP LIST(HALF(7.125), NEXT(41), NOTHING() || '<');
+  C = FIRST('xyz');
+  PUT SKIP LIST(C, EVEN(10), EVEN(7), THIRD(1), NARROW(-12));
+  PUT SKIP LIST(KIND(1), KIND(1.5E0), KIND('s'), KIND('ab'), WHERE());
+
+  /* arrays are passed by reference: the method's changes are seen here */
+  CALL DOUBLEALL(N);
+  PUT SKIP LIST(N(1,1), N(1,2), N(2,1), N(2,2));
+  CALL SORT(K);
+  PUT SKIP EDIT(K) (5 F(3));
+  CALL SORT(NAMES);
+  PUT SKIP LIST(NAMES(1) || '|' || NAMES(2) || '|' || NAMES(3) || '|' || NAMES(4) || '|');
+  CALL SHOUT(WORDS);
+  PUT SKIP LIST(WORDS(1) || ' ' || WORDS(2), LENGTH(WORDS(1)));
+
+  /* Java's System.out goes through the same buffer as SYSPRINT */
+  PUT SKIP;
+  CALL SAY('in order');
+
+  /* an exception in a Java method raises ERROR */
+  ON ERROR BEGIN;
+    PUT SKIP LIST('ERROR:', ONCODE());
+    GO TO NEXT_TEST;
+  END;
+  I = FAIL(7);
+  PUT SKIP LIST('not reached');
+NEXT_TEST:
+  REVERT ERROR;
+  ON ERROR BEGIN;
+    PUT SKIP LIST('ERROR again');
+    GO TO DONE;
+  END;
+  I = PARSE('12x');
+DONE:
+  PUT SKIP LIST('done');
+END JAVACALL;
