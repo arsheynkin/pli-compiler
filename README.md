@@ -1,5 +1,7 @@
 # plic: a PL/I compiler for the JVM
 
+[![tests](https://github.com/arsheykin/pli-compiler/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/arsheykin/pli-compiler/actions/workflows/tests.yml)
+
 `plic` compiles a large, practical subset of PL/I straight to JVM bytecode. There is
 no intermediate Java source. The output is a self-contained, runnable `.jar`.
 
