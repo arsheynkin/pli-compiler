@@ -1,0 +1,54 @@
+/* Callbacks on other threads: a Java Thread, a Swing Timer and invokeAndWait (no display needed);
+   WAIT on an EVENT that a callback completes, and the program ends with its main procedure */
+CBTHREADS: PROC OPTIONS(MAIN);
+  DCL NEWTHREAD ENTRY RETURNS(HANDLE JAVA('java.lang.Thread')) OPTIONS(JAVA) EXT('java.lang.Thread.new');
+  DCL START     ENTRY OPTIONS(JAVA) EXT('java.lang.Thread.start');
+  DCL NEWTIMER  ENTRY RETURNS(HANDLE JAVA('javax.swing.Timer')) OPTIONS(JAVA) EXT('javax.swing.Timer.new');
+  DCL TSTART    ENTRY OPTIONS(JAVA) EXT('javax.swing.Timer.start');
+  DCL TSTOP     ENTRY OPTIONS(JAVA) EXT('javax.swing.Timer.stop');
+  DCL INVOKEWAIT ENTRY OPTIONS(JAVA) EXT('javax.swing.SwingUtilities.invokeAndWait');
+  DCL ISEDT     ENTRY RETURNS(BIT(1)) OPTIONS(JAVA) EXT('javax.swing.SwingUtilities.isEventDispatchThread');
+  DCL GETSRC    ENTRY RETURNS(HANDLE JAVA('Object')) OPTIONS(JAVA) EXT('java.util.EventObject.getSource');
+  DCL TH HANDLE JAVA('java.lang.Thread'), T HANDLE JAVA('javax.swing.Timer');
+  DCL (DONE, TICKED) EVENT, TICKS FIXED BIN(31) INIT(0);
+  ON ERROR BEGIN; PUT SKIP LIST('the main ON ERROR unit: not for callbacks'); END;
+
+  TH = NEWTHREAD(WORKER);
+  CALL START(TH);
+  WAIT(DONE);
+  PUT SKIP LIST('the worker thread completed DONE');
+
+  T = NEWTIMER(20, TICK);
+  CALL TSTART(T);
+  WAIT(TICKED);
+  CALL TSTOP(T);
+  PUT SKIP LIST('the timer was stopped');
+
+  CALL INVOKEWAIT(ONEDT);
+  PUT SKIP LIST('back from the event thread');
+
+  T = NEWTIMER(10, NOISE);   /* still running when the program ends: the program ends anyway */
+  CALL TSTART(T);
+  PUT SKIP LIST('end of main');
+
+WORKER: PROC;
+  PUT SKIP LIST('worker: on the event thread?', ISEDT());
+  COMPLETION(DONE) = '1'B;
+END WORKER;
+TICK: PROC(E);
+  DCL E HANDLE JAVA('java.awt.event.ActionEvent');
+  TICKS = TICKS + 1;
+  IF TICKS = 3 THEN DO;
+    PUT SKIP LIST('tick', TICKS, 'on the event thread?', ISEDT(), GETSRC(E) = T);
+    COMPLETION(TICKED) = '1'B;
+  END;
+END TICK;
+ONEDT: PROC;
+  ON ERROR BEGIN; PUT SKIP LIST('the callback''s own ON ERROR unit'); GO TO X; END;
+  SIGNAL ERROR;
+X: PUT SKIP LIST('invokeAndWait: on the event thread?', ISEDT());
+END ONEDT;
+NOISE: PROC(E);
+  DCL E HANDLE JAVA('java.awt.event.ActionEvent');
+END NOISE;
+END CBTHREADS;

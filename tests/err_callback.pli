@@ -1,0 +1,9 @@
+/* a procedure given to Java must suit the interface: Comparator.compare returns an int */
+ERRCB: PROC OPTIONS(MAIN);
+  DCL SORT ENTRY OPTIONS(JAVA) EXT('java.util.Collections.sort');
+  DCL L HANDLE JAVA('java.util.List');
+  CALL SORT(L, CMP);
+CMP: PROC(A, B);
+  DCL (A, B) HANDLE JAVA('Object');
+END CMP;
+END ERRCB;

@@ -13,5 +13,7 @@ cp src/pli/ide/examples/* build/classes/pli/ide/examples/
 mkdir -p build/classes/pli/include
 cp src/pli/include/* build/classes/pli/include/
 cp src/pli/ide/reference.txt src/pli/ide/builtins.txt build/classes/pli/ide/
-$JAR --create --file plic.jar --main-class pli.compiler.Main -C build/classes .
+# a new file, renamed over the old one: a running IDE keeps reading the jar it started with
+$JAR --create --file plic.new.jar --main-class pli.compiler.Main -C build/classes .
+mv -f plic.new.jar plic.jar
 echo "built plic.jar"

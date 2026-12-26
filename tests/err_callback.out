@@ -1,0 +1,5 @@
+err_callback.pli:5: error: SORT: no method java.util.Collections.sort can take (HANDLE JAVA('java.util.List'), procedure CMP); there are:
+    static void java.util.Collections.sort(List)
+    static void java.util.Collections.sort(List, Comparator)
+  (CMP needs RETURNS(...): Comparator.compare returns int)
+[exit 1]

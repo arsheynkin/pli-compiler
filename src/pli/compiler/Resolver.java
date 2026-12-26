@@ -1444,8 +1444,8 @@ final class Resolver {
             e.javaMethod = cm[1];
             JavaLink.findClass(e.javaClass, it.name, it.line); // reported at the declaration if it is missing
             if (e.params != null) for (Var pv : e.params)
-                if (pv.structLeaves != null || pv.type.kind == Kind.ENTRY)
-                    throw new CompileError(it.line, "OPTIONS(JAVA) entry " + it.name + ": a Java method cannot take structures or entries");
+                if (pv.structLeaves != null)
+                    throw new CompileError(it.line, "OPTIONS(JAVA) entry " + it.name + ": a Java method cannot take structures");
         }
         String ext = a.extName != null ? a.extName : it.name;
         e.extClass = sanitize(ext);
@@ -4083,7 +4083,14 @@ final class Resolver {
             Expr a = args.get(i);
             Var param = p.checked ? p.params.get(i) : null;
             boolean wantArray = param != null ? param.isArray() : plainArray(a, b);
-            Type at = resolveExpr(a, b, ctx, wantArray);
+            // a procedure named without an argument list is the procedure itself (for a callback)
+            entryCtx = true;
+            Type at;
+            try {
+                at = resolveExpr(a, b, ctx, wantArray);
+            } finally {
+                entryCtx = false;
+            }
             if (at.kind == Kind.VOID) throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " has no value");
             boolean isArray = a instanceof Ref && ((Ref) a).kind == RefKind.ARRAY;
             if (wantArray && !isArray)
@@ -4097,6 +4104,20 @@ final class Resolver {
                     throw new CompileError(r.line, "array argument " + (i + 1) + " of " + p.name + " must have element type "
                             + param.type + " (it has " + av.type + ")");
                 shapes.add(new JavaLink.ArgShape(av.type, true));
+            } else if (at.kind == Kind.ENTRY) {
+                // a PL/I procedure for a Java interface (a callback)
+                Proc cb = a instanceof Ref ? (((Ref) a).kind == RefKind.ENTRYVAL ? ((Ref) a).proc : ((Ref) a).var != null ? ((Ref) a).var.sig : null) : null;
+                if (cb == null)
+                    throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + ": an ENTRY given to Java must be a"
+                            + " procedure, or an ENTRY variable declared with its parameters and RETURNS");
+                if (cb.javaClass != null)
+                    throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + ": " + cb.name
+                            + " is itself a Java method (OPTIONS(JAVA)); give Java a PL/I procedure");
+                if (!cb.checked || cb.params == null)
+                    throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + ": " + cb.name
+                            + " must be declared with its parameter descriptors, ENTRY(...), to be given to Java");
+                usesTasks = true; // a callback may run on another thread: PUT statements are serialised
+                shapes.add(new JavaLink.ArgShape(at, false, cb));
             } else {
                 if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr())
                     throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " is a " + at
@@ -4106,8 +4127,23 @@ final class Resolver {
             }
         }
         Class<?> cls = JavaLink.findClass(p.javaClass, p.name, r.line);
-        java.lang.reflect.Member m = JavaLink.choose(cls, p.javaMethod, shapes, p.name, r.line);
+        java.lang.reflect.Member m;
+        try {
+            m = JavaLink.choose(cls, p.javaMethod, shapes, p.name, r.line);
+        } catch (CompileError ce) {
+            throw callbackHint(ce, cls, p.javaMethod, shapes);
+        }
         r.jmethod = m;
+        if (m instanceof java.lang.reflect.Executable) {
+            Class<?>[] pts = ((java.lang.reflect.Executable) m).getParameterTypes();
+            int first = JavaLink.isInstance(m) ? 1 : 0;
+            for (int i = 0; i < pts.length; i++) {
+                JavaLink.ArgShape sh = shapes.get(first + i);
+                if (sh.entry == null) continue;
+                if (r.jsigs == null) r.jsigs = new String[shapes.size()];
+                r.jsigs[first + i] = JavaLink.callbackSig(pts[i], sh.entry);
+            }
+        }
         r.jowner = JavaLink.owner(cls, m);
         if (p.ret.kind != Kind.VOID) {
             if (JavaLink.valueClass(m) == void.class)
@@ -4118,6 +4154,30 @@ final class Resolver {
                     + " function (declare RETURNS(...) for the result of " + JavaLink.signature(m) + ")");
         }
         r.type = p.ret;
+    }
+
+    /** no method fits, and a procedure was given: say why it does not suit the interfaces it might have been */
+    private static CompileError callbackHint(CompileError ce, Class<?> cls, String name, List<JavaLink.ArgShape> shapes) {
+        boolean anyEntry = false;
+        for (JavaLink.ArgShape sh : shapes) anyEntry |= sh.entry != null;
+        if (!anyEntry || !ce.getMessage().contains("can take")) return ce;
+        java.util.Set<String> why = new java.util.LinkedHashSet<>();
+        List<java.lang.reflect.Executable> cands = new ArrayList<>();
+        if (name.equals("new")) cands.addAll(List.of(cls.getConstructors()));
+        else for (java.lang.reflect.Method m : cls.getMethods()) if (m.getName().equals(name)) cands.add(m);
+        for (java.lang.reflect.Executable m : cands) {
+            Class<?>[] ps = m.getParameterTypes();
+            int first = JavaLink.isInstance(m) ? 1 : 0;
+            if (ps.length + first != shapes.size()) continue;
+            for (int i = 0; i < ps.length; i++) {
+                JavaLink.ArgShape sh = shapes.get(first + i);
+                if (sh.entry == null || !ps[i].isInterface()) continue;
+                String w = JavaLink.callbackProblem(ps[i], sh.entry);
+                if (w != null) why.add(w);
+            }
+        }
+        if (why.isEmpty()) return ce;
+        return new CompileError(ce.line, ce.getMessage().replaceFirst("^\\S+:\\d+: error: ", "") + "\n  (" + String.join(";\n   ", why) + ")");
     }
 
     private void resolveCall(Ref r, Proc p, Var via, Block b, Ctx ctx, boolean allowVoid) {

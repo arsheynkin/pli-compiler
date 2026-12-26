@@ -1,24 +1,74 @@
-/* A desktop calculator: a Swing window driven by PL/I.
+/* A desktop calculator: a Swing window, built and driven by PL/I alone.
 
-   The window is Java (examples/CalcWindow.java). PL/I calls its public static methods
-   through ENTRY declarations with OPTIONS(JAVA): it opens the window, waits for each key
-   or button press, and puts the result in the display. All the arithmetic is PL/I's own
-   FIXED DECIMAL, with ADD, MULTIPLY and DIVIDE, so 0.1 + 0.2 is exactly 0.3; dividing by
-   zero or overflowing raises a condition, and the display shows Error.
+   The window is made of Java objects (HANDLE JAVA): a JFrame, a JLabel for the display, and
+   JButtons in a grid. Their constructors and methods are ENTRY declarations with
+   OPTIONS(JAVA). Swing tells the program about the buttons, the keys and the window through
+   callbacks: CLICKED, KEY_EVENT and WINDOW_EVENT are PL/I procedures given to Java as an
+   ActionListener, a KeyEventDispatcher and a WindowListener. Swing calls them on its event
+   thread, and the window is built there too (SwingUtilities.invokeAndWait), so every Swing
+   call is made on that thread, as Swing requires. The main procedure waits for the window to
+   close: WAIT(CLOSED).
+
+   All the arithmetic is PL/I's own FIXED DECIMAL, with ADD, MULTIPLY and DIVIDE, so
+   0.1 + 0.2 is exactly 0.3; dividing by zero or overflowing raises a condition, and the
+   display shows Error.
 
    Use the buttons or the keyboard: digits, + - * / % . and Enter (=), Backspace, Esc (C).
    With no display (a server, or CI), the keys are read from SYSIN instead, a line at a
    time, and each line's result is printed: try   echo "12+30=" | plic -r calculator.pli  */
 CALCULATOR: PROC OPTIONS(MAIN);
-  DCL OPEN_WINDOW  ENTRY(CHAR(*) VAR) RETURNS(BIT(1))
-                   OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.open');
-  DCL NEXT_KEY     ENTRY RETURNS(CHAR(1))
-                   OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.nextKey');
-  DCL SHOW         ENTRY(CHAR(*) VAR)
-                   OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.show');
-  DCL SET_TITLE    ENTRY(CHAR(*) VAR)
-                   OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.status');
-  DCL CLOSE_WINDOW ENTRY OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.close');
+  /* the classes */
+  DCL HEADLESS     ENTRY RETURNS(BIT(1)) OPTIONS(JAVA) EXT('java.awt.GraphicsEnvironment.isHeadless');
+  DCL ON_SWING     ENTRY OPTIONS(JAVA) EXT('javax.swing.SwingUtilities.invokeAndWait');
+  DCL NEW_FRAME    ENTRY RETURNS(HANDLE JAVA('javax.swing.JFrame')) OPTIONS(JAVA) EXT('javax.swing.JFrame.new');
+  DCL NEW_LABEL    ENTRY RETURNS(HANDLE JAVA('javax.swing.JLabel')) OPTIONS(JAVA) EXT('javax.swing.JLabel.new');
+  DCL NEW_BUTTON   ENTRY RETURNS(HANDLE JAVA('javax.swing.JButton')) OPTIONS(JAVA) EXT('javax.swing.JButton.new');
+  DCL NEW_PANEL    ENTRY RETURNS(HANDLE JAVA('javax.swing.JPanel')) OPTIONS(JAVA) EXT('javax.swing.JPanel.new');
+  DCL NEW_GRID     ENTRY RETURNS(HANDLE JAVA('java.awt.GridLayout')) OPTIONS(JAVA) EXT('java.awt.GridLayout.new');
+  DCL NEW_FONT     ENTRY RETURNS(HANDLE JAVA('java.awt.Font')) OPTIONS(JAVA) EXT('java.awt.Font.new');
+  DCL NEW_COLOR    ENTRY RETURNS(HANDLE JAVA('java.awt.Color')) OPTIONS(JAVA) EXT('java.awt.Color.new');
+  DCL NEW_SIZE     ENTRY RETURNS(HANDLE JAVA('java.awt.Dimension')) OPTIONS(JAVA) EXT('java.awt.Dimension.new');
+  DCL EMPTY_BORDER ENTRY RETURNS(HANDLE JAVA('javax.swing.border.Border')) OPTIONS(JAVA)
+                   EXT('javax.swing.BorderFactory.createEmptyBorder');
+  DCL KEY_MANAGER  ENTRY RETURNS(HANDLE JAVA('java.awt.KeyboardFocusManager')) OPTIONS(JAVA)
+                   EXT('java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager');
+  /* their methods: the object is the first argument */
+  DCL SET_TEXT     ENTRY OPTIONS(JAVA) EXT('javax.swing.JLabel.setText');
+  DCL SET_TITLE    ENTRY OPTIONS(JAVA) EXT('java.awt.Frame.setTitle');
+  DCL SET_FONT     ENTRY OPTIONS(JAVA) EXT('javax.swing.JComponent.setFont');
+  DCL SET_OPAQUE   ENTRY OPTIONS(JAVA) EXT('javax.swing.JComponent.setOpaque');
+  DCL SET_BACK     ENTRY OPTIONS(JAVA) EXT('javax.swing.JComponent.setBackground');
+  DCL SET_FORE     ENTRY OPTIONS(JAVA) EXT('javax.swing.JComponent.setForeground');
+  DCL SET_BORDER   ENTRY OPTIONS(JAVA) EXT('javax.swing.JComponent.setBorder');
+  DCL SET_SIZE     ENTRY OPTIONS(JAVA) EXT('javax.swing.JComponent.setPreferredSize');
+  DCL SET_FOCUSABLE ENTRY OPTIONS(JAVA) EXT('java.awt.Component.setFocusable');
+  DCL SET_COMMAND  ENTRY OPTIONS(JAVA) EXT('javax.swing.AbstractButton.setActionCommand');
+  DCL ON_CLICK     ENTRY OPTIONS(JAVA) EXT('javax.swing.AbstractButton.addActionListener');
+  DCL COMMAND      ENTRY RETURNS(CHAR(1)) OPTIONS(JAVA) EXT('java.awt.event.ActionEvent.getActionCommand');
+  DCL ADD_TO       ENTRY OPTIONS(JAVA) EXT('java.awt.Container.add');
+  DCL CONTENT      ENTRY RETURNS(HANDLE JAVA('java.awt.Container')) OPTIONS(JAVA) EXT('javax.swing.JFrame.getContentPane');
+  DCL ON_CLOSE     ENTRY OPTIONS(JAVA) EXT('javax.swing.JFrame.setDefaultCloseOperation');
+  DCL ON_WINDOW    ENTRY OPTIONS(JAVA) EXT('java.awt.Window.addWindowListener');
+  DCL ON_KEY       ENTRY OPTIONS(JAVA) EXT('java.awt.KeyboardFocusManager.addKeyEventDispatcher');
+  DCL PACK         ENTRY OPTIONS(JAVA) EXT('java.awt.Window.pack');
+  DCL SET_RESIZABLE ENTRY OPTIONS(JAVA) EXT('java.awt.Frame.setResizable');
+  DCL CENTRE       ENTRY OPTIONS(JAVA) EXT('java.awt.Window.setLocationRelativeTo');
+  DCL SET_VISIBLE  ENTRY OPTIONS(JAVA) EXT('java.awt.Window.setVisible');
+  DCL IS_ACTIVE    ENTRY RETURNS(BIT(1)) OPTIONS(JAVA) EXT('java.awt.Window.isActive');
+  DCL EVENT_ID     ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.AWTEvent.getID');
+  DCL KEY_CHAR     ENTRY RETURNS(CHAR(1)) OPTIONS(JAVA) EXT('java.awt.event.KeyEvent.getKeyChar');
+  DCL KEY_CODE     ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.event.KeyEvent.getKeyCode');
+  /* constants: static fields */
+  DCL WHITE        ENTRY RETURNS(HANDLE JAVA('java.awt.Color')) OPTIONS(JAVA) EXT('java.awt.Color.WHITE');
+  DCL RIGHT        ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('javax.swing.SwingConstants.RIGHT');
+  DCL NORTH        ENTRY RETURNS(CHAR(10) VAR) OPTIONS(JAVA) EXT('java.awt.BorderLayout.NORTH');
+  DCL CENTER       ENTRY RETURNS(CHAR(10) VAR) OPTIONS(JAVA) EXT('java.awt.BorderLayout.CENTER');
+  DCL DISPOSE_ON_CLOSE ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('javax.swing.WindowConstants.DISPOSE_ON_CLOSE');
+  DCL WINDOW_CLOSED ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.event.WindowEvent.WINDOW_CLOSED');
+  DCL KEY_PRESSED  ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.event.KeyEvent.KEY_PRESSED');
+  DCL VK_ENTER     ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.event.KeyEvent.VK_ENTER');
+  DCL VK_BACK      ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.event.KeyEvent.VK_BACK_SPACE');
+  DCL VK_ESCAPE    ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.event.KeyEvent.VK_ESCAPE');
 
   %REPLACE TITLE BY 'PL/I Calculator';
   %REPLACE WIDTH BY 16;                    /* characters the display shows */
@@ -29,20 +79,19 @@ CALCULATOR: PROC OPTIONS(MAIN);
   DCL NEW_NUM  BIT(1) INIT('1'B);          /* the next digit starts a new number */
   DCL HAVE_ARG BIT(1) INIT('0'B);          /* a right operand was entered since OP */
   DCL ERR      BIT(1) INIT('0'B);          /* showing Error: the next key starts over */
-  DCL KEY      CHAR(1);
   DCL LINE     CHAR(200) VAR;
   DCL I        FIXED BIN(31);
 
-  IF OPEN_WINDOW(TITLE) THEN DO;
-    DO WHILE ('1'B);
-      KEY = NEXT_KEY();                    /* waits for a button or a key */
-      IF KEY = 'Q' THEN LEAVE;             /* the window was closed */
-      CALL PRESS(KEY);
-      CALL SHOW(SHOWN);
-      IF OP = ' ' THEN CALL SET_TITLE(TITLE);
-      ELSE CALL SET_TITLE(TITLE || ':  ' || FORMAT(ACC) || ' ' || OP);
-    END;
-    CALL CLOSE_WINDOW;
+  /* the window: the keypad's buttons show the first text and send the second as their key */
+  DCL PAD(20) CHAR(2) VAR INIT('C', '±', '%', '÷',  '7', '8', '9', '×',  '4', '5', '6', '−',
+                               '1', '2', '3', '+',  '0', '.', '⌫', '=');
+  DCL SENDS CHAR(20) INIT('CN%/789*456-123+0.B=');
+  DCL FRAME HANDLE JAVA('javax.swing.JFrame'), DISPLAY HANDLE JAVA('javax.swing.JLabel');
+  DCL CLOSED EVENT;
+
+  IF ^HEADLESS() THEN DO;
+    CALL ON_SWING(BUILD);                  /* BUILD runs on Swing's event thread */
+    WAIT(CLOSED);                          /* the callbacks do the rest */
     RETURN;
   END;
 
@@ -57,6 +106,82 @@ CALCULATOR: PROC OPTIONS(MAIN);
   END;
 FINISHED:
   RETURN;
+
+  /* the window, built on Swing's event thread */
+  BUILD: PROC;
+    DCL PANEL HANDLE JAVA('javax.swing.JPanel'), B HANDLE JAVA('javax.swing.JButton');
+    DCL KEYS_FONT HANDLE JAVA('java.awt.Font'), ORANGE HANDLE JAVA('java.awt.Color'), I FIXED BIN(31);
+    FRAME = NEW_FRAME(TITLE);
+    CALL ON_CLOSE(FRAME, DISPOSE_ON_CLOSE());
+    CALL ON_WINDOW(FRAME, WINDOW_EVENT);
+
+    DISPLAY = NEW_LABEL('0', RIGHT());
+    CALL SET_FONT(DISPLAY, NEW_FONT('SansSerif', 0, 28));
+    CALL SET_OPAQUE(DISPLAY, '1'B);
+    CALL SET_BACK(DISPLAY, NEW_COLOR(32, 36, 43));
+    CALL SET_FORE(DISPLAY, WHITE());
+    CALL SET_BORDER(DISPLAY, EMPTY_BORDER(14, 14, 14, 14));
+
+    PANEL = NEW_PANEL(NEW_GRID(5, 4, 6, 6));
+    CALL SET_BORDER(PANEL, EMPTY_BORDER(8, 8, 8, 8));
+    KEYS_FONT = NEW_FONT('SansSerif', 0, 22);
+    ORANGE = NEW_COLOR(192, 80, 0);
+    DO I = 1 TO 20;
+      B = NEW_BUTTON(PAD(I));
+      CALL SET_FONT(B, KEYS_FONT);
+      CALL SET_FOCUSABLE(B, '0'B);         /* keys typed go to the window, not to a button */
+      CALL SET_SIZE(B, NEW_SIZE(68, 54));
+      CALL SET_COMMAND(B, SUBSTR(SENDS, I, 1));
+      IF INDEX('/*-+=', SUBSTR(SENDS, I, 1)) > 0 THEN CALL SET_FORE(B, ORANGE);
+      CALL ON_CLICK(B, CLICKED);
+      CALL ADD_TO(PANEL, B);
+    END;
+    CALL ON_KEY(KEY_MANAGER(), KEY_EVENT);
+
+    CALL ADD_TO(CONTENT(FRAME), DISPLAY, NORTH());
+    CALL ADD_TO(CONTENT(FRAME), PANEL, CENTER());
+    CALL PACK(FRAME);
+    CALL SET_RESIZABLE(FRAME, '0'B);
+    CALL CENTRE(FRAME, NULL());
+    CALL SET_VISIBLE(FRAME, '1'B);
+  END BUILD;
+
+  /* a button: its action command is its key */
+  CLICKED: PROC(E);
+    DCL E HANDLE JAVA('java.awt.event.ActionEvent');
+    CALL KEY_IN(COMMAND(E));
+  END CLICKED;
+
+  /* the keyboard: digits, operators, Enter (=), Backspace, Escape or c (C); '1'B: the key was used */
+  KEY_EVENT: PROC(E) RETURNS(BIT(1));
+    DCL E HANDLE JAVA('java.awt.event.KeyEvent'), C CHAR(1), K CHAR(1);
+    IF EVENT_ID(E) ^= KEY_PRESSED() | ^IS_ACTIVE(FRAME) THEN RETURN('0'B);
+    C = KEY_CHAR(E);
+    SELECT;
+      WHEN (INDEX('0123456789.+-*/=%', C) > 0) K = C;
+      WHEN (KEY_CODE(E) = VK_ENTER()) K = '=';
+      WHEN (KEY_CODE(E) = VK_BACK()) K = 'B';
+      WHEN (KEY_CODE(E) = VK_ESCAPE() | C = 'c' | C = 'C') K = 'C';
+      OTHERWISE RETURN('0'B);
+    END;
+    CALL KEY_IN(K);
+    RETURN('1'B);
+  END KEY_EVENT;
+
+  /* the window: when it has closed, the main procedure can end */
+  WINDOW_EVENT: PROC(E);
+    DCL E HANDLE JAVA('java.awt.event.WindowEvent');
+    IF EVENT_ID(E) = WINDOW_CLOSED() THEN COMPLETION(CLOSED) = '1'B;
+  END WINDOW_EVENT;
+
+  /* a key from either: work it out, and show the result */
+  KEY_IN: PROC(K);
+    DCL K CHAR(1);
+    CALL PRESS(K);
+    CALL SET_TEXT(DISPLAY, SHOWN);
+    IF OP = ' ' THEN CALL SET_TITLE(FRAME, TITLE);
+    ELSE CALL SET_TITLE(FRAME, TITLE || ':  ' || FORMAT(ACC) || ' ' || OP);
+  END KEY_IN;
 
   /* one key: the digits, . + - * / = %, C (clear), B (backspace), N (change sign) */
   PRESS: PROC(K);

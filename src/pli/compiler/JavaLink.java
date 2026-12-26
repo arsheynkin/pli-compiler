@@ -183,11 +183,139 @@ final class JavaLink {
     static final class ArgShape {
         final Type type;
         final boolean array;
+        /** an ENTRY argument: the procedure (its parameters and RETURNS), given to Java as a callback */
+        final Symbols.Proc entry;
 
         ArgShape(Type type, boolean array) {
+            this(type, array, null);
+        }
+
+        ArgShape(Type type, boolean array, Symbols.Proc entry) {
             this.type = type;
             this.array = array;
+            this.entry = entry;
         }
+    }
+
+    // ------------------------------------------------------------------ callbacks
+
+    /**
+     * The method of interface c that a PL/I procedure given for it stands for: c's abstract methods must
+     * all take the same parameters and return the same type (one method, as Runnable or Comparator; or
+     * several, as WindowListener, which all call the procedure). Throws IllegalArgumentException (why not).
+     */
+    static Method callbackMethod(Class<?> c) {
+        if (!c.isInterface()) throw new IllegalArgumentException(c.getName() + " is not an interface");
+        if (!Modifier.isPublic(c.getModifiers())) throw new IllegalArgumentException(c.getName() + " is not public");
+        Method first = null;
+        for (Method m : c.getMethods()) {
+            if (!Modifier.isAbstract(m.getModifiers()) || isObjectMethod(m)) continue;
+            if (first == null) first = m;
+            else if (!java.util.Arrays.equals(first.getParameterTypes(), m.getParameterTypes()) || first.getReturnType() != m.getReturnType())
+                throw new IllegalArgumentException(c.getName() + " has methods that take different parameters ("
+                        + first.getName() + " and " + m.getName() + ")");
+        }
+        if (first == null) throw new IllegalArgumentException(c.getName() + " has no abstract method");
+        return first;
+    }
+
+    /** equals, hashCode or toString, which every interface's objects have from Object */
+    private static boolean isObjectMethod(Method m) {
+        try {
+            Object.class.getMethod(m.getName(), m.getParameterTypes());
+            return true;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
+    }
+
+    /** why procedure p cannot be a c (null: it can) */
+    static String callbackProblem(Class<?> c, Symbols.Proc p) {
+        Method m;
+        try {
+            m = callbackMethod(c);
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
+        String sam = c.getSimpleName() + "." + m.getName();
+        Class<?>[] ps = m.getParameterTypes();
+        if (p.params.size() != ps.length)
+            return p.name + " has " + p.params.size() + " parameter(s), but " + sam + " passes " + ps.length;
+        for (int i = 0; i < ps.length; i++) {
+            Symbols.Var v = p.params.get(i);
+            if (v.isArray() || v.structLeaves != null || v.structOf != null || v.controlled || v.structure)
+                return "parameter " + v.name + " of " + p.name + " must be a scalar for " + sam;
+            String why = javaToPli(ps[i], v.type);
+            if (why != null) return "parameter " + v.name + " of " + p.name + " (" + v.type + ") cannot take the "
+                    + ps[i].getSimpleName() + " that " + sam + " passes" + (why.isEmpty() ? "" : ": " + why);
+        }
+        Class<?> r = m.getReturnType();
+        if (r == void.class) return null;
+        if (p.ret.kind == Kind.VOID) return p.name + " needs RETURNS(...): " + sam + " returns " + r.getSimpleName();
+        if (!pliToJava(p.ret, r)) return p.name + " returns " + p.ret + ", but " + sam + " returns " + r.getSimpleName();
+        return null;
+    }
+
+    private static boolean isNumberClass(Class<?> c) {
+        return c == long.class || c == int.class || c == short.class || c == byte.class || c == double.class || c == float.class
+                || c == Long.class || c == Integer.class || c == Short.class || c == Byte.class || c == Double.class
+                || c == Float.class || c == BigDecimal.class || c == BigInteger.class;
+    }
+
+    /** a Java argument of class c for a PL/I parameter of type t: null if it can be, else why not ("" for no reason to add) */
+    private static String javaToPli(Class<?> c, Type t) {
+        if (t.pic != null || t.kind == Kind.CHAR && t.wide()) return "a PICTURE or WIDECHAR parameter is not supported";
+        switch (t.kind) {
+            case BIN: case DEC: case FLT:
+                return isNumberClass(c) || c == char.class || c == Character.class ? null : "";
+            case CHAR:
+                return null; // anything, by its toString()
+            case BIT:
+                return c == boolean.class || c == Boolean.class ? null : "";
+            case JOBJ:
+                if (c.isPrimitive()) return "declare it as a number or BIT";
+                return mayHold(t.javaClass(), c.getName()) ? null : "";
+            default:
+                return "";
+        }
+    }
+
+    /** a PL/I result of type t returned to Java as a c */
+    private static boolean pliToJava(Type t, Class<?> c) {
+        boolean num = t.kind == Kind.BIN || t.kind == Kind.DEC || t.kind == Kind.FLT;
+        if (c == boolean.class || c == Boolean.class) return t.kind == Kind.BIT || t.kind == Kind.BOOL;
+        if (isNumberClass(c)) return num;
+        if (c == char.class || c == Character.class) return t.kind == Kind.CHAR;
+        if (c == String.class || c == CharSequence.class) return t.kind == Kind.CHAR || t.kind == Kind.JOBJ && mayHold(c.getName(), t.javaClass());
+        if (t.kind == Kind.JOBJ) return mayHold(c.getName(), t.javaClass());
+        if (t.kind == Kind.CHAR) return c.isAssignableFrom(String.class);
+        if (t.kind == Kind.BIN) return c.isAssignableFrom(Long.class);
+        if (t.kind == Kind.FLT) return c.isAssignableFrom(Double.class);
+        if (t.kind == Kind.DEC) return c.isAssignableFrom(BigDecimal.class);
+        return false;
+    }
+
+    /** how pli.runtime.Callback makes the procedure's arguments (see there) */
+    static String callbackSig(Class<?> c, Symbols.Proc p) {
+        Method m = callbackMethod(c);
+        Class<?>[] ps = m.getParameterTypes();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < p.params.size(); i++) {
+            Type t = p.params.get(i).type;
+            if (i > 0) sb.append(';');
+            switch (t.kind) {
+                case BIN: sb.append('L'); break;
+                case FLT: sb.append('D'); break;
+                case DEC: sb.append('B').append(Math.max(t.scale, 0)); break;
+                case CHAR: sb.append(t.varying || t.len < 0 ? 'V' : 'C').append(t.len); break;
+                case BIT: sb.append(t.varying || t.len < 0 ? 'U' : 'T').append(t.len); break;
+                default:
+                    // an object: checked when the callback runs if Java's parameter type does not make it sure
+                    sb.append('O');
+                    if (!fits(t.javaClass(), ps[i].getName())) sb.append(t.javaClass());
+            }
+        }
+        return sb.append('>').toString();
     }
 
     /**
@@ -302,6 +430,8 @@ final class JavaLink {
     static int score(Class<?> c, ArgShape a) {
         Type t = a.type;
         Kind k = t.kind;
+        if (a.entry != null) return callbackProblem(c, a.entry) == null ? 15 : -1;
+        if (k == Kind.ENTRY) return -1;
         if (!a.array && k == Kind.JOBJ) {
             // an object: a parameter of its class scores best, one of a superclass or interface less
             if (c.isPrimitive()) return -1;
@@ -377,7 +507,9 @@ final class JavaLink {
         StringBuilder sb = new StringBuilder("(");
         for (int i = 0; i < args.size(); i++) {
             if (i > 0) sb.append(", ");
-            sb.append(args.get(i).type).append(args.get(i).array ? " array" : "");
+            ArgShape a = args.get(i);
+            if (a.entry != null) sb.append("procedure ").append(a.entry.name);
+            else sb.append(a.type).append(a.array ? " array" : "");
         }
         return sb.append(")").toString();
     }

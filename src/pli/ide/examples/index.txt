@@ -38,5 +38,5 @@ entries.pli     | Language        | ENTRY statements, structure parameters, FORM
 vectors.pli     | Language        | Array expressions, cross sections, LABEL variables, NO... prefixes, overlays
 network.pli     | Files           | Network files: a tcp:// key-value server and an http:// page
 javacall.pli    | Language        | Calling Java methods: OPTIONS(JAVA) entries
-calculator.pli  | Language        | A Swing calculator: PL/I arithmetic in a Java window (OPTIONS(JAVA))
+calculator.pli  | Language        | A Swing calculator in PL/I alone: Java objects and callbacks
 database.pli    | Files           | An SQL database through the PLIDB library (JDBC; needs a driver jar such as H2)

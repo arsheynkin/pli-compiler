@@ -67,6 +67,7 @@ public final class RT {
     public static String mainParm() { return String.join(" ", mainArgs); }
 
     public static void start(Class<?> cls, String name, String[] args) {
+        mainThread = Thread.currentThread();
         mainArgs = args == null ? new String[0] : args;
         prog = cls;
         mainName = name;
@@ -102,10 +103,69 @@ public final class RT {
             System.err.println("internal error: cannot start program: " + e);
             rc = 99;
         }
+        ended = true; // callbacks that come later do not run
         rc = closeAll(rc);
         if (rc == 0 && taskFailed) rc = 3;
         if (rc == 0) rc = RTX.retcode;
-        if (rc != 0) System.exit(rc);
+        // the program ends with its main procedure, even if Java threads (Swing's) would keep it going
+        if (rc != 0 || callbacksMade) System.exit(rc);
+    }
+
+    // ------------------------------------------------------------------ callbacks (Java calling PL/I)
+
+    static volatile Thread mainThread;
+    /** a PL/I procedure has been given to Java as an interface (pli.runtime.Callback) */
+    static volatile boolean callbacksMade;
+    /** the main procedure has ended */
+    static volatile boolean ended;
+    /** the result of a callback that did not run */
+    static final Object NO_RESULT = new Object();
+    /** callbacks running on this thread from Java code (not started by PL/I) */
+    private static final ThreadLocal<int[]> callbackDepth = ThreadLocal.withInitial(() -> new int[1]);
+
+    /**
+     * A callback. On a thread that is running PL/I (it called the Java method that calls back), it is an
+     * ordinary call: ON-units established by its callers apply, and a condition or GO TO goes back through
+     * the Java code. On another thread (Swing's, a timer's, ...) it starts as a task does, with no ON-units;
+     * a condition it does not handle, or STOP, ends the program.
+     */
+    static Object runCallback(Callback cb, Object[] args, java.lang.reflect.Method m) {
+        if (ended) return NO_RESULT;
+        int[] depth = callbackDepth.get();
+        Thread t = Thread.currentThread();
+        if (t == mainThread || currentTask.get() != null || depth[0] > 0) {
+            depth[0]++;
+            try {
+                return cb.call(args);
+            } finally {
+                depth[0]--;
+            }
+        }
+        Map<String, Unit> units = onUnits.get();
+        Set<String> active = activeConditions.get();
+        java.util.ArrayDeque<CondInfo> stack = condStack.get();
+        onUnits.set(new HashMap<>());
+        activeConditions.set(new HashSet<>());
+        condStack.set(new java.util.ArrayDeque<>());
+        depth[0]++;
+        try {
+            return cb.call(args);
+        } catch (Throwable e) {
+            putEnd();
+            if (ended) return NO_RESULT;
+            ended = true;
+            int rc = e instanceof StopSignal ? 0 : report(e, "callback " + cb.what());
+            if (rc == 0 && !(e instanceof StopSignal)) rc = 3;
+            rc = closeAll(rc);
+            System.exit(rc);
+            return NO_RESULT;
+        } finally {
+            depth[0]--;
+            putEnd();
+            onUnits.set(units);
+            activeConditions.set(active);
+            condStack.set(stack);
+        }
     }
 
     /**
@@ -229,7 +289,7 @@ public final class RT {
             if (where.getMethodName().equals("<clinit>")) sb.append(" (setting up its STATIC and EXTERNAL variables)");
             else sb.append(" in ").append(procName(where.getMethodName()));
         }
-        if (task != null) sb.append(" (in task ").append(task).append(')');
+        if (task != null) sb.append(task.startsWith("callback ") ? " (in the " : " (in task ").append(task).append(')');
         if (msg != null && !msg.isEmpty()) sb.append(": ").append(msg);
         System.err.println(sb);
         return 3;
@@ -2552,7 +2612,7 @@ public final class RT {
                 while (true) {
                     if (me.satisfied()) break;
                     // deadlock: every running thread is in WAIT and none of them can go on
-                    boolean anyCanRun = waiters.size() < live;
+                    boolean anyCanRun = waiters.size() < live || callbacksMade; // a callback may complete it
                     for (Waiter w : waiters) if (w.satisfied()) anyCanRun = true;
                     if (!anyCanRun) {
                         deadlock = true;

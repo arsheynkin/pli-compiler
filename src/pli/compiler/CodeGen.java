@@ -1593,6 +1593,17 @@ final class CodeGen {
                     code.getfield("pli/runtime/PArr", f, f.equals("s") ? "[" + S : JavaLink.desc(c));
                     continue;
                 }
+                if (r.jsigs != null && r.jsigs[first + i] != null) {
+                    // a PL/I procedure as an object of the interface c (pli.runtime.Callback)
+                    genExpr(a);
+                    code.classConst(JavaLink.internalName(c));
+                    code.sconst(r.jsigs[first + i]);
+                    code.sconst((a instanceof Ref && ((Ref) a).proc != null ? ((Ref) a).proc.name : ((Ref) a).fullName())
+                            + ", a " + c.getSimpleName() + " given to " + p.name);
+                    code.invokestatic("pli/runtime/Callback", "make", "(" + OBJ + "Ljava/lang/Class;" + S + S + ")" + OBJ);
+                    code.checkcast(JavaLink.internalName(c));
+                    continue;
+                }
                 Type decl = p.checked ? p.params.get(first + i).type : a.type;
                 genAs(a, decl);
                 javaArg(decl, c);

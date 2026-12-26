@@ -422,10 +422,9 @@ final class Linker {
 
     /** the classes of package pli.runtime, from the compiler's own jar or class directory */
     /**
-     * the packages a program's jar carries: the run-time library, and the Java classes the bundled
-     * examples call (calculator.pli's Swing window)
+     * the packages a program's jar carries: the run-time library and the database library (PLIDB)
      */
-    static final String[] RUNTIME_PACKAGES = {"pli/runtime/", "pli/db/", "pli/ide/examples/"};
+    static final String[] RUNTIME_PACKAGES = {"pli/runtime/", "pli/db/"};
 
     private static boolean runtimeEntry(String name) {
         if (!name.endsWith(".class")) return false;

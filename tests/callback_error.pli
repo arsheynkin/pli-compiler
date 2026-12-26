@@ -1,0 +1,16 @@
+/* A condition a callback on another thread does not handle ends the program (the main ON-units do not apply) */
+CBERR: PROC OPTIONS(MAIN);
+  DCL NEWTHREAD ENTRY RETURNS(HANDLE JAVA('java.lang.Thread')) OPTIONS(JAVA) EXT('java.lang.Thread.new');
+  DCL START ENTRY OPTIONS(JAVA) EXT('java.lang.Thread.start');
+  DCL TH HANDLE JAVA('java.lang.Thread'), DONE EVENT, N FIXED BIN(31) INIT(0);
+  ON ZERODIVIDE PUT SKIP LIST('main ZERODIVIDE unit');
+  TH = NEWTHREAD(WORK);
+  CALL START(TH);
+  WAIT(DONE);
+  PUT SKIP LIST('not reached');
+WORK: PROC;
+  PUT SKIP LIST('dividing');
+  N = 1 / N;
+  COMPLETION(DONE) = '1'B;
+END WORK;
+END CBERR;

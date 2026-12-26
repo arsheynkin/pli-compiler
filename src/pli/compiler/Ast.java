@@ -47,6 +47,8 @@ final class Ast {
         /** OPTIONS(JAVA): the Java method, constructor (EXT '...new') or static field (no arguments) called */
         java.lang.reflect.Member jmethod;
         String jowner;      // the class named in the instruction (internal name)
+        /** for each argument given to Java as a callback: how its procedure's arguments are made (pli.runtime.Callback) */
+        String[] jsigs;
         boolean defaultQual;      // qualifier was taken from the BASED(...) declaration
         boolean parenthesized;    // written (X): passed to a procedure as a dummy argument
         boolean viaHandle;        // H=>X: qualifier is a HANDLE

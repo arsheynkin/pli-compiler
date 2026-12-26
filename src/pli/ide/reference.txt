@@ -303,6 +303,7 @@ BUILT-IN FUNCTIONS
                DCL H HANDLE JAVA('java.util.Map');  a Java object (or NULL())
                EXT('java.util.Map.put'): an instance method, the object first
                EXT('java.util.HashMap.new'): a constructor;  EXT('java.lang.Math.PI'): a field
+               CALL SORT(L, CMP);  a PL/I procedure as a Java interface (a callback)
                plic -cp DIRS:JARS for classes outside the JDK
    SQL:        %INCLUDE PLIDB;   C = DB_CONNECT('jdbc:...', user, pw);   N = DB_EXEC(C, sql);
                S = DB_PREPARE(C, 'SELECT ... WHERE x = ?');  CALL DB_BIND(S, 1, v);  R = DB_QUERY(S);
