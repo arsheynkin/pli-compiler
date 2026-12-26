@@ -27,6 +27,23 @@ final class JavaLink {
     private static ClassLoader loader;
     private static List<Path> loaderPath;
 
+    /**
+     * Start a compilation with this class path: a fresh loader, so classes rebuilt since the last
+     * compilation (in the IDE, which compiles many times) are seen as they are now.
+     */
+    static synchronized void reset(List<Path> path) {
+        if (loader instanceof URLClassLoader) {
+            try {
+                ((URLClassLoader) loader).close();
+            } catch (java.io.IOException e) {
+                // only releases jar files
+            }
+        }
+        loader = null;
+        classPath.clear();
+        for (Path p : path) classPath.add(p.toAbsolutePath().normalize());
+    }
+
     /** a loader for the JDK and the -cp entries (parent: the loader that loaded the compiler) */
     static synchronized ClassLoader loader() {
         if (loader == null || !classPath.equals(loaderPath)) {
@@ -71,7 +88,7 @@ final class JavaLink {
             }
         }
         throw new CompileError(line, entry + ": the Java class " + name + " is not found"
-                + (classPath.isEmpty() ? " (give the directory or jar that holds it with -cp)" : " on the class path " + classPath));
+                + (classPath.isEmpty() ? " (put the jar or folder that holds it on the Java class path: plic -cp, or Dependencies in the IDE)" : " on the class path " + classPath));
     }
 
     /** what a PL/I argument is, for choosing among the Java methods */

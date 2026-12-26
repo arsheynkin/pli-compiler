@@ -46,7 +46,8 @@ public final class Main {
                 "Several sources and object libraries are linked into one program; an external",
                 "procedure that none of them defines is looked for as NAME.pli in the search",
                 "directories. NAME.deps next to NAME.pli lists more: source files, object",
-                "libraries and folders, one per line. With -r, the arguments after the",
+                "libraries and folders, one per line, and java: lines for the Java class",
+                "path (like -cp). With -r, the arguments after the",
                 "sources go to the program.",
                 "",
                 "Run a compiled program with:  java -jar program.jar"));
@@ -195,6 +196,10 @@ public final class Main {
                     List<Path> deps;
                     try {
                         deps = Deps.read(src);
+                        for (Path j : Deps.readClassPath(src)) {
+                            if (!Files.exists(j)) die(Deps.fileFor(src) + ": Java class path entry " + j + " does not exist");
+                            if (!JavaLink.classPath.contains(j)) JavaLink.classPath.add(j);
+                        }
                     } catch (IOException e) {
                         die("cannot read " + Deps.fileFor(src) + ": " + e.getMessage());
                         return;
@@ -235,6 +240,7 @@ public final class Main {
                 if (!linker.searchDirs.contains(parent)) linker.searchDirs.add(parent);
             }
             prog = linker.link(units, !objOnly);
+            prog.classPath.addAll(JavaLink.classPath);
         } catch (CompileError e) {
             System.err.println((e.file != null ? e.file : inputs.get(0)) + (e.line > 0 ? ":" + e.line : "") + ": error: "
                     + e.getMessage());
@@ -273,10 +279,10 @@ public final class Main {
         Manifest mf = new Manifest();
         mf.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
         mf.getMainAttributes().put(Attributes.Name.MAIN_CLASS, prog.main.className);
-        if (!JavaLink.classPath.isEmpty()) {
+        if (!prog.classPath.isEmpty()) {
             // the Java classes the program calls: found where -cp named them (directories end in /)
             StringBuilder cp = new StringBuilder();
-            for (Path e : JavaLink.classPath) {
+            for (Path e : prog.classPath) {
                 String u = e.toUri().toString();
                 if (Files.isDirectory(e) && !u.endsWith("/")) u += "/";
                 cp.append(cp.length() > 0 ? " " : "").append(u);

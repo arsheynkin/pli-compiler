@@ -1,0 +1,6 @@
+/* The Java class path from NAME.deps: its "java: java" line (as the IDE's Dependencies dialog writes it) */
+JAVADEPS: PROC OPTIONS(MAIN);
+  DCL GREET ENTRY(CHAR(*)) RETURNS(CHAR(40) VAR) OPTIONS(JAVA) EXT('plitest.Helpers.greet');
+  DCL WHERE ENTRY RETURNS(CHAR(10) VAR) OPTIONS(JAVA) EXT('plitest.Helpers.Inner.where');
+  PUT SKIP LIST(GREET('deps'), WHERE());
+END JAVADEPS;

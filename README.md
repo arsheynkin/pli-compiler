@@ -92,7 +92,7 @@ The IDE has these features:
     double-clicking a procedure jumps to it.
   * The file being edited is shown in bold. Its outline follows your edits as you type.
   * A **Dependencies of NAME.pli** group lists the program's dependencies, with what
-    each provides.
+    each provides, and its Java class path (`java:` entries).
   * The right-click menu offers New PL/I File (a main program or an external
     procedure), New Folder, Rename (F2), Delete (Del), Run, Add as Dependency / Remove
     from Dependencies, Set as Project Folder and Copy Path.
@@ -194,12 +194,24 @@ The IDE has these features:
   * **object libraries** (`.jar` files made with `plic -c`);
   * **folders**, which are searched for `NAME.pli`, `NAME.jar` and `%INCLUDE` files.
 
-  You can add entries with the buttons or by dropping files on the list, and reorder
-  them. Select an entry to see the external procedures it provides. **Check** compiles
+  Below them is the program's **Java class path**: the jars and folders of `.class`
+  files that hold the Java classes its `OPTIONS(JAVA)` entries call (see
+  [Calling Java methods](#calling-java-methods)). It works like `plic -cp`. Add entries
+  with **Add Java Jar…** and **Add Class Folder…**. A class folder is the one that holds
+  the package folders: for `com.example.Util`, the folder with
+  `com/example/Util.class`. A jar is put in the list it belongs to, whichever button
+  added it, because a jar made with `plic -c` is a PL/I object library. Run and Debug
+  start the program with this class path. **Export Runnable Jar** writes it into the
+  jar's manifest. The IDE compiles with a fresh class loader each time, so a Java
+  class you rebuild is seen at the next compile.
+
+  You can add entries with the buttons or by dropping files on the lists, and reorder
+  them. Select an entry to see the external procedures it provides, or the Java
+  packages it holds. **Check** compiles
   the program and shows where each external procedure was found. The list is saved
   next to the program as `NAME.deps`, so `plic` uses it too (see below). An error in a
   dependency can be clicked to open that file at the line.
-* **Examples** opens 39 bundled programs (see `examples/`), and **Help ▸ Quick
+* **Examples** opens 40 bundled programs (see `examples/`), and **Help ▸ Quick
   Reference** (F1) summarises the language.
 * **File ▸ Export Runnable Jar** writes a stand-alone `.jar`.
 
@@ -242,7 +254,9 @@ the ones that are not nested in another procedure. Exactly one unit of a program
   line is one of:
   * a source file, which is compiled as another unit of the program;
   * an object library (`.jar`);
-  * a folder, which is searched for autocall and for `%INCLUDE` files.
+  * a folder, which is searched for autocall and for `%INCLUDE` files;
+  * `java: PATH`, a jar or folder of Java classes, added to the Java class path as if
+    it were given with `-cp`.
 
   Folders are searched in the order listed, then the `-L` directories, then the
   program's own folder. With `-c`, only the folders are used. The IDE's
@@ -253,6 +267,7 @@ the ones that are not nested in another procedure. Exactly one unit of a program
   ../shared/strutil.pli
   ../lib/mathlib.jar
   ../procs
+  java: ../lib/util.jar
   ```
 * The linker compares each call's `ENTRY` declaration with the `PROCEDURE` statement
   it calls, and reports a mismatch as a compile error that names both. An
@@ -286,7 +301,8 @@ plic -cp classes:lib/util.jar -r prog.pli
 ```
 
 * **Finding the class.** The JDK's classes need nothing. Other classes are found on
-  the `-cp` path. A nested class is written `pkg.Outer.Inner`. A missing class or
+  the Java class path: the `-cp` entries, and the `java:` lines of the program's
+  `NAME.deps`, which the IDE's **Dependencies** dialog writes. A nested class is written `pkg.Outer.Inner`. A missing class or
   method is a compile error.
 * **Choosing the method.** The method is chosen when the program is compiled, among
   the public static methods with that name. It is the one whose parameters suit the
@@ -325,7 +341,19 @@ plic -cp classes:lib/util.jar -r prog.pli
   `List.of`); instance methods (wrap them in a static method); using the entry as an
   `ENTRY` value.
 
-`examples/javacall.pli` uses classes of the JDK.
+`examples/javacall.pli` uses classes of the JDK. `examples/calculator.pli` is a
+desktop calculator. Its Swing window is a small Java class, `examples/CalcWindow.java`,
+and the PL/I program drives it:
+* `open` shows the window;
+* `nextKey` waits for the next button or key;
+* `show` puts a result in the display.
+
+Swing reports events through callbacks, which PL/I cannot receive. So the Java class
+queues each press, and the program takes them in its own loop. This is the usual
+pattern for event-driven Java code. All the arithmetic is PL/I's `FIXED DECIMAL`.
+`build.sh` compiles `CalcWindow` into `plic.jar`, and program jars carry it, so the
+example needs no class path. With no display, the calculator reads keys from SYSIN:
+`echo "0.1+0.2=" | plic -r examples/calculator.pli`.
 
 ### The preprocessor
 

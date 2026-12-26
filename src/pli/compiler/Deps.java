@@ -18,6 +18,8 @@ import java.util.TreeSet;
  * <li>a folder: searched for NAME.pli or NAME.jar for each external procedure not found elsewhere
  * (autocall), and for %INCLUDE files.</li>
  * </ul>
+ * A line "java: PATH" is not one of them: it adds a jar or folder to the Java class path, where
+ * the classes that OPTIONS(JAVA) entries call are found (like plic -cp).
  * Blank lines and lines starting with # are ignored.
  */
 public final class Deps {
@@ -32,8 +34,24 @@ public final class Deps {
         return source.resolveSibling((dot > 0 ? n.substring(0, dot) : n) + ".deps");
     }
 
+    /** the prefix of a Java class path line in NAME.deps */
+    public static final String JAVA = "java:";
+
     /** the dependencies listed for source (absolute paths); empty if it has no NAME.deps */
     public static List<Path> read(Path source) throws IOException {
+        return read(source, false);
+    }
+
+    /** the Java class path listed for source (its java: lines, as absolute paths) */
+    public static List<Path> readClassPath(Path source) throws IOException {
+        return read(source, true);
+    }
+
+    private static boolean isJava(String s) {
+        return s.regionMatches(true, 0, JAVA, 0, JAVA.length());
+    }
+
+    private static List<Path> read(Path source, boolean java) throws IOException {
         Path f = fileFor(source);
         List<Path> out = new ArrayList<>();
         if (!Files.isRegularFile(f)) return out;
@@ -41,6 +59,9 @@ public final class Deps {
         for (String line : Files.readAllLines(f, StandardCharsets.UTF_8)) {
             String s = line.strip();
             if (s.isEmpty() || s.startsWith("#")) continue;
+            if (isJava(s) != java) continue;
+            if (java) s = s.substring(JAVA.length()).strip();
+            if (s.isEmpty()) continue;
             if (s.startsWith("~/") || s.equals("~")) s = System.getProperty("user.home") + s.substring(1);
             out.add(dir.resolve(s).normalize());
         }
@@ -49,8 +70,13 @@ public final class Deps {
 
     /** write NAME.deps for source (paths relative to its folder when inside it); none: remove it */
     public static void write(Path source, List<Path> deps) throws IOException {
+        write(source, deps, List.of());
+    }
+
+    /** the same, with the Java class path (written as java: lines) */
+    public static void write(Path source, List<Path> deps, List<Path> classPath) throws IOException {
         Path f = fileFor(source);
-        if (deps.isEmpty()) {
+        if (deps.isEmpty() && classPath.isEmpty()) {
             Files.deleteIfExists(f);
             return;
         }
@@ -58,6 +84,8 @@ public final class Deps {
         StringBuilder sb = new StringBuilder("# dependencies of " + source.getFileName()
                 + ": where its external procedures are looked for (source files, object libraries, folders)\n");
         for (Path p : deps) sb.append(relative(dir, p).replace('\\', '/')).append('\n');
+        if (!classPath.isEmpty()) sb.append("# the Java class path: where the classes that OPTIONS(JAVA) entries call are\n");
+        for (Path p : classPath) sb.append(JAVA).append(' ').append(relative(dir, p).replace('\\', '/')).append('\n');
         Files.writeString(f, sb.toString(), StandardCharsets.UTF_8);
     }
 
@@ -117,6 +145,56 @@ public final class Deps {
                 break;
         }
         return out;
+    }
+
+    /** a jar made with plic -c (not a jar of Java classes) */
+    public static boolean isObjectLibrary(Path p) {
+        if (!Files.isRegularFile(p) || !p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")) return false;
+        try (java.util.jar.JarFile jf = new java.util.jar.JarFile(p.toFile())) {
+            return jf.getJarEntry(Linker.EXPORTS) != null;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** what a Java class path entry holds, for showing it: how many classes, in which packages */
+    public static String javaInfo(Path p) throws IOException {
+        if (!Files.exists(p)) return "This file or folder does not exist. The program will not compile until it is removed or created.";
+        TreeSet<String> packages = new TreeSet<>();
+        int[] n = {0};
+        java.util.function.Consumer<String> add = name -> {
+            if (!name.endsWith(".class") || name.endsWith("module-info.class") || name.startsWith("META-INF/")) return;
+            n[0]++;
+            int slash = name.lastIndexOf('/');
+            packages.add(slash < 0 ? "(the unnamed package)" : name.substring(0, slash).replace('/', '.'));
+        };
+        if (Files.isDirectory(p)) {
+            try (var s = Files.walk(p, 30)) {
+                s.limit(100_000).filter(Files::isRegularFile).forEach(f -> add.accept(p.relativize(f).toString().replace('\\', '/')));
+            }
+        } else {
+            try (java.util.jar.JarFile jf = new java.util.jar.JarFile(p.toFile())) {
+                if (jf.getJarEntry(Linker.EXPORTS) != null)
+                    return "This is a PL/I object library (made with plic -c), not a jar of Java classes: add it as a"
+                            + " dependency instead.";
+                jf.stream().forEach(e -> add.accept(e.getName()));
+            } catch (java.util.zip.ZipException e) {
+                return "This is not a jar file: " + e.getMessage();
+            }
+        }
+        if (n[0] == 0) return Files.isDirectory(p) ? "The folder has no .class files yet. (Give the folder that holds the"
+                + " package folders: for com.example.Util, the folder that has com/example/Util.class.)" : "The jar has no classes.";
+        StringBuilder sb = new StringBuilder(n[0] + " class" + (n[0] == 1 ? "" : "es") + ", in " + (packages.size() == 1 ? "the package" : "the packages") + ":\n");
+        int shown = 0;
+        for (String pk : packages) {
+            if (shown++ == 40) {
+                sb.append("   ... and ").append(packages.size() - 40).append(" more\n");
+                break;
+            }
+            sb.append("   ").append(pk).append('\n');
+        }
+        return sb.append("\nCall a public static method of one of them with\n"
+                + "   DCL F ENTRY(...) RETURNS(...) OPTIONS(JAVA) EXTERNAL('package.Class.method');").toString();
     }
 
     /**

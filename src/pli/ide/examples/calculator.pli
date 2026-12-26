@@ -1,0 +1,181 @@
+/* A desktop calculator: a Swing window driven by PL/I.
+
+   The window is Java (examples/CalcWindow.java). PL/I calls its public static methods
+   through ENTRY declarations with OPTIONS(JAVA): it opens the window, waits for each key
+   or button press, and puts the result in the display. All the arithmetic is PL/I's own
+   FIXED DECIMAL, with ADD, MULTIPLY and DIVIDE, so 0.1 + 0.2 is exactly 0.3; dividing by
+   zero or overflowing raises a condition, and the display shows Error.
+
+   Use the buttons or the keyboard: digits, + - * / % . and Enter (=), Backspace, Esc (C).
+   With no display (a server, or CI), the keys are read from SYSIN instead, a line at a
+   time, and each line's result is printed: try   echo "12+30=" | plic -r calculator.pli  */
+CALCULATOR: PROC OPTIONS(MAIN);
+  DCL OPEN_WINDOW  ENTRY(CHAR(*) VAR) RETURNS(BIT(1))
+                   OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.open');
+  DCL NEXT_KEY     ENTRY RETURNS(CHAR(1))
+                   OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.nextKey');
+  DCL SHOW         ENTRY(CHAR(*) VAR)
+                   OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.show');
+  DCL SET_TITLE    ENTRY(CHAR(*) VAR)
+                   OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.status');
+  DCL CLOSE_WINDOW ENTRY OPTIONS(JAVA) EXT('pli.ide.examples.CalcWindow.close');
+
+  %REPLACE TITLE BY 'PL/I Calculator';
+  %REPLACE WIDTH BY 16;                    /* characters the display shows */
+
+  DCL ACC      FIXED DEC(31,10) INIT(0);   /* the left operand, or the last result */
+  DCL OP       CHAR(1) INIT(' ');          /* the pending operation: + - * / or blank */
+  DCL SHOWN    CHAR(40) VAR INIT('0');     /* the display: what is typed, or a result */
+  DCL NEW_NUM  BIT(1) INIT('1'B);          /* the next digit starts a new number */
+  DCL HAVE_ARG BIT(1) INIT('0'B);          /* a right operand was entered since OP */
+  DCL ERR      BIT(1) INIT('0'B);          /* showing Error: the next key starts over */
+  DCL KEY      CHAR(1);
+  DCL LINE     CHAR(200) VAR;
+  DCL I        FIXED BIN(31);
+
+  IF OPEN_WINDOW(TITLE) THEN DO;
+    DO WHILE ('1'B);
+      KEY = NEXT_KEY();                    /* waits for a button or a key */
+      IF KEY = 'Q' THEN LEAVE;             /* the window was closed */
+      CALL PRESS(KEY);
+      CALL SHOW(SHOWN);
+      IF OP = ' ' THEN CALL SET_TITLE(TITLE);
+      ELSE CALL SET_TITLE(TITLE || ':  ' || FORMAT(ACC) || ' ' || OP);
+    END;
+    CALL CLOSE_WINDOW;
+    RETURN;
+  END;
+
+  /* no display: each line of SYSIN is a sequence of keys */
+  ON ENDFILE(SYSIN) GO TO FINISHED;
+  DO WHILE ('1'B);
+    GET EDIT(LINE) (L);
+    DO I = 1 TO LENGTH(LINE);
+      IF SUBSTR(LINE, I, 1) ^= ' ' THEN CALL PRESS(SUBSTR(LINE, I, 1));
+    END;
+    PUT SKIP EDIT(LINE, '=> ', SHOWN) (A(28), A, A);
+  END;
+FINISHED:
+  RETURN;
+
+  /* one key: the digits, . + - * / = %, C (clear), B (backspace), N (change sign) */
+  PRESS: PROC(K);
+    DCL K CHAR(1);
+    IF ERR THEN DO;
+      CALL CLEAR;
+      IF K = 'C' THEN RETURN;
+    END;
+    SELECT;
+      WHEN (VERIFY(K, '0123456789') = 0) DO;
+        IF NEW_NUM | SHOWN = '0' THEN SHOWN = '';
+        ELSE IF SHOWN = '-0' THEN SHOWN = '-';
+        IF LENGTH(SHOWN) < WIDTH - 1 THEN SHOWN = SHOWN || K;
+        NEW_NUM = '0'B;
+        HAVE_ARG = '1'B;
+      END;
+      WHEN (K = '.') DO;
+        IF NEW_NUM THEN SHOWN = '0';
+        IF INDEX(SHOWN, '.') = 0 THEN SHOWN = SHOWN || '.';
+        NEW_NUM = '0'B;
+        HAVE_ARG = '1'B;
+      END;
+      WHEN (K = 'B') IF ^NEW_NUM THEN DO;
+        SHOWN = SUBSTR(SHOWN, 1, LENGTH(SHOWN) - 1);
+        IF SHOWN = '' | SHOWN = '-' THEN SHOWN = '0';
+      END;
+      WHEN (K = 'N') DO;
+        IF SUBSTR(SHOWN, 1, 1) = '-' THEN SHOWN = SUBSTR(SHOWN, 2);
+        ELSE IF SHOWN ^= '0' THEN SHOWN = '-' || SHOWN;
+        IF OP ^= ' ' THEN HAVE_ARG = '1'B;
+      END;
+      WHEN (K = '%') DO;
+        /* a percentage: of the left operand after + or -, else of 1 */
+        SHOWN = FORMAT(PERCENT(VALUE(SHOWN)));
+        NEW_NUM = '1'B;
+        HAVE_ARG = '1'B;
+      END;
+      WHEN (K = '+' | K = '-' | K = '*' | K = '/') DO;
+        IF OP = ' ' THEN ACC = VALUE(SHOWN);
+        ELSE IF HAVE_ARG THEN ACC = APPLY(ACC, OP, VALUE(SHOWN));
+        OP = K;
+        IF ^ERR THEN SHOWN = FORMAT(ACC);
+        NEW_NUM = '1'B;
+        HAVE_ARG = '0'B;
+      END;
+      WHEN (K = '=') DO;
+        IF OP ^= ' ' THEN DO;
+          /* with no right operand, the left one is used again: 5 + = is 10 */
+          IF HAVE_ARG THEN ACC = APPLY(ACC, OP, VALUE(SHOWN));
+          ELSE ACC = APPLY(ACC, OP, ACC);
+          OP = ' ';
+          IF ^ERR THEN SHOWN = FORMAT(ACC);
+        END;
+        NEW_NUM = '1'B;
+        HAVE_ARG = '0'B;
+      END;
+      WHEN (K = 'C') CALL CLEAR;
+      OTHERWISE;
+    END;
+    IF ERR THEN SHOWN = 'Error';
+  END PRESS;
+
+  CLEAR: PROC;
+    ACC = 0;
+    OP = ' ';
+    SHOWN = '0';
+    NEW_NUM = '1'B;
+    HAVE_ARG = '0'B;
+    ERR = '0'B;
+  END CLEAR;
+
+  /* A op B, in 31 digits with 10 after the point; a failure sets ERR */
+  (SIZE): APPLY: PROC(A, O, B) RETURNS(FIXED DEC(31,10));
+    DCL (A, B) FIXED DEC(31,10), O CHAR(1);
+    ON ZERODIVIDE GO TO FAILED;
+    ON FIXEDOVERFLOW GO TO FAILED;
+    ON SIZE GO TO FAILED;
+    SELECT (O);
+      WHEN ('+') RETURN(ADD(A, B, 31, 10));
+      WHEN ('-') RETURN(ADD(A, -B, 31, 10));
+      WHEN ('*') RETURN(MULTIPLY(A, B, 31, 10));
+      WHEN ('/') RETURN(DIVIDE(A, B, 31, 10));
+    END;
+  FAILED:
+    ERR = '1'B;
+    RETURN(0);
+  END APPLY;
+
+  PERCENT: PROC(V) RETURNS(FIXED DEC(31,10));
+    DCL V FIXED DEC(31,10);
+    IF OP = '+' | OP = '-' THEN RETURN(APPLY(ACC, '*', DIVIDE(V, 100, 31, 10)));
+    RETURN(DIVIDE(V, 100, 31, 10));
+  END PERCENT;
+
+  /* the display text as a number */
+  VALUE: PROC(S) RETURNS(FIXED DEC(31,10));
+    DCL S CHAR(*) VAR;
+    RETURN(S);
+  END VALUE;
+
+  /* a number for the display: no trailing zeros, cut to WIDTH characters */
+  FORMAT: PROC(V) RETURNS(CHAR(40) VAR);
+    DCL V FIXED DEC(31,10), S CHAR(40) VAR, P FIXED BIN(31);
+    S = TRIM(CHAR(V));
+    P = INDEX(S, '.');
+    IF P > 0 THEN DO;
+      IF LENGTH(S) > WIDTH THEN DO;
+        IF P > WIDTH THEN DO;              /* too many whole digits to show */
+          ERR = '1'B;
+          RETURN('Error');
+        END;
+        S = SUBSTR(S, 1, WIDTH);
+      END;
+      DO WHILE (SUBSTR(S, LENGTH(S)) = '0');
+        S = SUBSTR(S, 1, LENGTH(S) - 1);
+      END;
+      IF SUBSTR(S, LENGTH(S)) = '.' THEN S = SUBSTR(S, 1, LENGTH(S) - 1);
+    END;
+    IF S = '-0' | S = '' THEN S = '0';
+    RETURN(S);
+  END FORMAT;
+END CALCULATOR;

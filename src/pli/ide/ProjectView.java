@@ -31,6 +31,8 @@ final class ProjectView extends JPanel {
         File currentFile();
         String currentText();
         List<Path> deps();
+        /** the Java class path of the current program (java: lines of its NAME.deps) */
+        default List<Path> javaPath() { return List.of(); }
         /** open f in the editor (asking to save the current one first) and go to line (0: none) */
         void open(File f, int line);
         void run(File f);
@@ -54,6 +56,8 @@ final class ProjectView extends JPanel {
         boolean main;
         /** for a DEP: what kind of dependency */
         Kind depKind;
+        /** for a DEP: an entry of the Java class path */
+        boolean java;
 
         Item(Kind kind, File file, String name, int line) {
             this.kind = kind;
@@ -201,8 +205,8 @@ final class ProjectView extends JPanel {
 
     private void rebuild() {
         top.removeAllChildren();
-        List<Path> deps = host.deps();
-        if (!deps.isEmpty()) {
+        List<Path> deps = host.deps(), javaPath = host.javaPath();
+        if (!deps.isEmpty() || !javaPath.isEmpty()) {
             File cf = host.currentFile();
             Item g = new Item(Kind.DEPGROUP, null, "Dependencies" + (cf != null ? " of " + cf.getName() : ""), 0);
             DefaultMutableTreeNode gn = new DefaultMutableTreeNode(g);
@@ -215,6 +219,14 @@ final class ProjectView extends JPanel {
                 DefaultMutableTreeNode dn = new DefaultMutableTreeNode(d);
                 if (d.depKind != Kind.NONE) dn.add(placeholder());
                 gn.add(dn);
+            }
+            for (Path p : javaPath) {
+                // a jar or folder of Java classes: shown, but not opened up
+                Item d = new Item(Kind.DEP, p.toFile(),
+                        "java: " + Deps.relative(cf != null ? cf.getAbsoluteFile().getParentFile().toPath() : null, p), 0);
+                d.java = true;
+                d.depKind = Files.isDirectory(p) ? Kind.DIR : Files.exists(p) ? Kind.JAR : Kind.NONE;
+                gn.add(new DefaultMutableTreeNode(d));
             }
             top.add(gn);
         }
@@ -709,7 +721,7 @@ final class ProjectView extends JPanel {
     private void addDepItem(JPopupMenu menu, File f, File cur) {
         Path p = f.toPath().toAbsolutePath().normalize();
         if (cur != null && p.equals(cur.toPath().toAbsolutePath().normalize())) return;
-        boolean has = host.deps().contains(p);
+        boolean has = host.deps().contains(p) || host.javaPath().contains(p);
         JMenuItem m = mi(has ? "Remove from Dependencies" : "Add as Dependency" + (cur != null ? " of " + cur.getName() : ""),
                 () -> {
                     if (has) host.removeDep(p);
@@ -898,7 +910,8 @@ final class ProjectView extends JPanel {
                     break;
                 case DEP:
                     if (it.depKind == Kind.NONE) fg = Theme.c().bad;
-                    setToolTipText(it.file.getPath() + (it.depKind == Kind.NONE ? " (missing)" : ""));
+                    setToolTipText(it.file.getPath() + (it.depKind == Kind.NONE ? " (missing)" : "")
+                            + (it.java ? " (on the Java class path)" : ""));
                     break;
                 case NONE:
                     fg = Theme.c().textDim;

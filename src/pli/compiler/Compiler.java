@@ -72,6 +72,31 @@ public final class Compiler {
      * null; depsName: the file that lists them, for messages.
      */
     public static Result compile(String source, String fileName, Path dir, List<Path> deps, Path self) {
+        return compile(source, fileName, dir, deps, self, List.of());
+    }
+
+    /**
+     * The same, with a Java class path: the jars and folders of the Java classes the program's
+     * OPTIONS(JAVA) entries call (the JDK's own classes need none).
+     */
+    public static Result compile(String source, String fileName, Path dir, List<Path> deps, Path self, List<Path> classPath) {
+        synchronized (JavaLink.class) { // the class path is the compiler's, for the length of one compilation
+            for (Path p : classPath)
+                if (!java.nio.file.Files.exists(p))
+                    return new Result(null, "Java class path entry " + p + " does not exist", self != null
+                            ? Deps.fileFor(self).getFileName().toString() : fileName, 0);
+            JavaLink.reset(classPath);
+            try {
+                Result r = compileWith(source, fileName, dir, deps, self);
+                if (r.program != null) r.program.classPath.addAll(JavaLink.classPath);
+                return r;
+            } finally {
+                JavaLink.reset(List.of());
+            }
+        }
+    }
+
+    private static Result compileWith(String source, String fileName, Path dir, List<Path> deps, Path self) {
         try {
             Linker l = new Linker();
             List<Linker.Unit> units = new ArrayList<>();

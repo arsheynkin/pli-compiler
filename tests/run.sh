@@ -6,6 +6,8 @@
 #   NAME.args  more compiler arguments, e.g. other source files or -L lib
 # Files the programs create should be named *.tmp; they are removed after each test.
 cd "$(dirname "$0")"
+# no test may open a window (calculator_example reads its keys from SYSIN when there is no display)
+unset DISPLAY WAYLAND_DISPLAY
 PLIC="../plic"
 pass=0; fail=0
 # the Java classes that tests call through OPTIONS(JAVA) (javacall.args: -cp java)

@@ -50,6 +50,8 @@ final class Linker {
         final Map<String, byte[]> classes = new LinkedHashMap<>();
         Unit main;
         final List<String> warnings = new ArrayList<>();
+        /** where the Java classes its OPTIONS(JAVA) entries call are (for a jar's Class-Path) */
+        final List<Path> classPath = new ArrayList<>();
     }
 
     final List<Path> searchDirs = new ArrayList<>();
@@ -187,7 +189,8 @@ final class Linker {
         u.file = jar.getFileName().toString();
         try (JarFile jf = new JarFile(jar.toFile())) {
             JarEntry ex = jf.getJarEntry(EXPORTS);
-            if (ex == null) throw new IOException(jar + " is not a PL/I object library (make one with plic -c)");
+            if (ex == null) throw new IOException(jar + " is not a PL/I object library (make one with plic -c);"
+                    + " a jar of Java classes goes on the Java class path (-cp, or a java: line in NAME.deps)");
             for (String line : text(jf, ex).split("\n")) {
                 if (line.isEmpty()) continue;
                 String[] f = line.split("\t", -1);
@@ -418,6 +421,19 @@ final class Linker {
     // ------------------------------------------------------------ run-time library
 
     /** the classes of package pli.runtime, from the compiler's own jar or class directory */
+    /**
+     * the packages a program's jar carries: the run-time library, and the Java classes the bundled
+     * examples call (calculator.pli's Swing window)
+     */
+    static final String[] RUNTIME_PACKAGES = {"pli/runtime/", "pli/ide/examples/"};
+
+    private static boolean runtimeEntry(String name) {
+        if (!name.endsWith(".class")) return false;
+        for (String pkg : RUNTIME_PACKAGES)
+            if (name.startsWith(pkg) && name.indexOf('/', pkg.length()) < 0) return true;
+        return false;
+    }
+
     static Map<String, byte[]> runtimeClasses() throws IOException {
         Map<String, byte[]> m = new LinkedHashMap<>();
         Path loc;
@@ -427,18 +443,21 @@ final class Linker {
             throw new IOException("cannot locate the PL/I run-time library: " + e);
         }
         if (Files.isDirectory(loc)) {
-            Path dir = loc.resolve("pli/runtime");
-            try (Stream<Path> s = Files.list(dir)) {
-                for (Path p : (Iterable<Path>) s.sorted()::iterator) {
-                    String n = p.getFileName().toString();
-                    if (n.endsWith(".class")) m.put("pli/runtime/" + n, Files.readAllBytes(p));
+            for (String pkg : RUNTIME_PACKAGES) {
+                Path dir = loc.resolve(pkg);
+                if (!Files.isDirectory(dir)) continue;
+                try (Stream<Path> s = Files.list(dir)) {
+                    for (Path p : (Iterable<Path>) s.sorted()::iterator) {
+                        String n = p.getFileName().toString();
+                        if (n.endsWith(".class")) m.put(pkg + n, Files.readAllBytes(p));
+                    }
                 }
             }
         } else {
             try (JarFile jf = new JarFile(loc.toFile())) {
                 for (java.util.Enumeration<JarEntry> en = jf.entries(); en.hasMoreElements(); ) {
                     JarEntry e = en.nextElement();
-                    if (e.getName().startsWith("pli/runtime/") && e.getName().endsWith(".class")) {
+                    if (runtimeEntry(e.getName())) {
                         try (InputStream in = jf.getInputStream(e)) {
                             ByteArrayOutputStream b = new ByteArrayOutputStream();
                             in.transferTo(b);

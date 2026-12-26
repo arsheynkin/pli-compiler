@@ -62,6 +62,8 @@ public final class Ide extends JFrame {
     private File currentFile;
     /** where the external procedures the program calls are looked for (absolute paths; saved as NAME.deps) */
     private List<Path> deps = new ArrayList<>();
+    /** the Java class path: jars and folders of the classes its OPTIONS(JAVA) entries call (java: lines of NAME.deps) */
+    private List<Path> javaPath = new ArrayList<>();
     /** the dependencies changed since NAME.deps was last written */
     private boolean depsChanged;
     private final JButton depsBtn = new JButton("Dependencies");
@@ -87,6 +89,7 @@ public final class Ide extends JFrame {
         StyledDocument doc;
         UndoManager undo = new UndoManager();
         List<Path> deps = new ArrayList<>();
+        List<Path> javaPath = new ArrayList<>();
         boolean depsChanged;
         List<Position> bps = new ArrayList<>();
         Map<Position, Debugger.BpSpec> conds = new java.util.IdentityHashMap<>();
@@ -658,7 +661,7 @@ public final class Ide extends JFrame {
             currentFile = null;
             displayName = file;
             loadBreakpoints();
-            setDeps(List.of(), false);
+            setDeps(List.of(), List.of(), false);
             setModified(false);
             setStatus("Loaded example: " + title + "  (press F5 to run it)");
         } catch (IOException e) {
@@ -907,6 +910,7 @@ public final class Ide extends JFrame {
         doc = t.doc;
         undo = t.undo;
         deps = t.deps;
+        javaPath = t.javaPath;
         depsChanged = t.depsChanged;
         breakpoints = t.bps;
         bpConditions = t.conds;
@@ -1285,7 +1289,7 @@ public final class Ide extends JFrame {
         currentFile = null;
         displayName = name;
         loadBreakpoints();
-        setDeps(List.of(), false);
+        setDeps(List.of(), List.of(), false);
         setModified(false);
         editor.setCaretPosition(editor.getText().indexOf("PUT"));
         editor.requestFocusInWindow();
@@ -1328,9 +1332,9 @@ public final class Ide extends JFrame {
         prefs.put("dir", f.getAbsoluteFile().getParent());
         setModified(false);
         try {
-            setDeps(Deps.read(f.toPath()), false);
+            setDeps(Deps.read(f.toPath()), Deps.readClassPath(f.toPath()), false);
         } catch (IOException e) {
-            setDeps(List.of(), false);
+            setDeps(List.of(), List.of(), false);
             sys("Cannot read " + Deps.fileFor(f.toPath()).getFileName() + ": " + e.getMessage() + "\n", sWarn);
         }
         loadBreakpoints();
@@ -1338,7 +1342,8 @@ public final class Ide extends JFrame {
         saveSession();
         if (dbg != null) dbg.setBreakpoints(displayName, breakpointSpecs());
         if (project != null) project.currentChanged(!openingFromProject);
-        setStatus("Opened " + f + (deps.isEmpty() ? "" : "  (" + deps.size() + " dependenc" + (deps.size() == 1 ? "y" : "ies") + ")"));
+        int nd = deps.size() + javaPath.size();
+        setStatus("Opened " + f + (nd == 0 ? "" : "  (" + nd + " dependenc" + (nd == 1 ? "y" : "ies") + ")"));
     }
 
     private boolean save(boolean as) {
@@ -1366,7 +1371,7 @@ public final class Ide extends JFrame {
         displayName = f.getName();
         prefs.put("dir", f.getAbsoluteFile().getParent());
         setModified(false);
-        if (depsChanged || moved && !deps.isEmpty()) writeDeps();
+        if (depsChanged || moved && !(deps.isEmpty() && javaPath.isEmpty())) writeDeps();
         if (project != null) project.currentChanged(true);
         saveBreakpoints();
         addRecent(f);
@@ -1422,20 +1427,32 @@ public final class Ide extends JFrame {
     // ========================================================== dependencies
 
     private void setDeps(List<Path> list, boolean changed) {
+        setDeps(list, javaPath, changed);
+    }
+
+    private void setDeps(List<Path> list, List<Path> jp, boolean changed) {
+        List<Path> d = new ArrayList<>(list), j = new ArrayList<>(jp); // (they may be deps and javaPath themselves)
         deps.clear();
-        deps.addAll(list);
+        deps.addAll(d);
+        javaPath.clear();
+        javaPath.addAll(j);
         depsChanged = changed;
         updateDepsButton();
     }
 
     private void updateDepsButton() {
-        depsBtn.setText(deps.isEmpty() ? "Dependencies" : "Dependencies (" + deps.size() + ")");
+        int n = deps.size() + javaPath.size();
+        depsBtn.setText(n == 0 ? "Dependencies" : "Dependencies (" + n + ")");
         if (project != null) project.depsChanged();
     }
 
     /** a new list of dependencies, from the project view or the dialog: saved at once for a saved program */
     private void changeDeps(List<Path> list) {
-        setDeps(list, true);
+        changeDeps(list, javaPath);
+    }
+
+    private void changeDeps(List<Path> list, List<Path> jp) {
+        setDeps(list, jp, true);
         if (currentFile != null) {
             writeDeps();
             setStatus("Dependencies saved in " + Deps.fileFor(currentFile.toPath()).getFileName());
@@ -1485,6 +1502,8 @@ public final class Ide extends JFrame {
 
             public List<Path> deps() { return deps; }
 
+            public List<Path> javaPath() { return javaPath; }
+
             public void open(File f, int line) {
                 if (!f.equals(currentFile)) {
                     openingFromProject = true;
@@ -1506,16 +1525,26 @@ public final class Ide extends JFrame {
             public void editDeps() { Ide.this.editDeps(); }
 
             public void addDep(Path p) {
+                if (p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar") && Files.isRegularFile(p)
+                        && !Deps.isObjectLibrary(p)) {
+                    // a jar of Java classes: it goes on the Java class path
+                    List<Path> j = new ArrayList<>(javaPath);
+                    if (!j.contains(p)) j.add(p);
+                    changeDeps(deps, j);
+                    return;
+                }
                 List<Path> l = new ArrayList<>(deps);
                 if (!l.contains(p)) l.add(p);
                 changeDeps(l);
             }
 
             public void removeDep(Path p) {
-                List<Path> l = new ArrayList<>(deps);
-                l.remove(p.toAbsolutePath().normalize());
-                l.remove(p);
-                changeDeps(l);
+                List<Path> l = new ArrayList<>(deps), j = new ArrayList<>(javaPath);
+                for (List<Path> x : List.of(l, j)) {
+                    x.remove(p.toAbsolutePath().normalize());
+                    x.remove(p);
+                }
+                changeDeps(l, j);
             }
 
             public void renamed(File from, File to) {
@@ -1528,13 +1557,18 @@ public final class Ide extends JFrame {
                     }
                 }
                 boolean changed = false;
-                List<Path> l = new ArrayList<>();
+                List<Path> l = new ArrayList<>(), jl = new ArrayList<>();
                 for (Path d : deps) {
                     File n = moved(d.toFile(), from, to);
                     l.add(n != null ? n.toPath() : d);
                     changed |= n != null;
                 }
-                if (changed) changeDeps(l);
+                for (Path d : javaPath) {
+                    File n = moved(d.toFile(), from, to);
+                    jl.add(n != null ? n.toPath() : d);
+                    changed |= n != null;
+                }
+                if (changed) changeDeps(l, jl);
             }
 
             public void deleted(File f) {
@@ -1552,7 +1586,7 @@ public final class Ide extends JFrame {
     private void writeDeps() {
         if (currentFile == null) return;
         try {
-            Deps.write(currentFile.toPath(), deps);
+            Deps.write(currentFile.toPath(), deps, javaPath);
             depsChanged = false;
         } catch (IOException e) {
             error("Cannot save the dependencies: " + e.getMessage());
@@ -1564,16 +1598,16 @@ public final class Ide extends JFrame {
         File start = dir != null ? dir.toFile() : new File(prefs.get("dir", System.getProperty("user.home")));
         String text = editor.getText().replace("\r", "");
         Path self = currentFile != null ? currentFile.toPath() : null;
-        DepsDialog d = new DepsDialog(this, displayName, deps, dir, start, list -> {
-            Compiler.Result r = Compiler.compile(text, displayName, dir, list, self);
+        DepsDialog d = new DepsDialog(this, displayName, deps, javaPath, dir, start, (list, jp) -> {
+            Compiler.Result r = Compiler.compile(text, displayName, dir, list, self, jp);
             if (!r.ok) throw new IllegalStateException((r.errorFile != null ? r.errorFile : displayName)
                     + (r.errorLine > 0 ? ":" + r.errorLine : "") + ": " + r.error);
             return r.externals;
         });
         d.setVisible(true);
         List<Path> res = d.result();
-        if (res == null || res.equals(deps)) return;
-        changeDeps(res);
+        if (res == null || res.equals(deps) && d.javaResult().equals(javaPath)) return;
+        changeDeps(res, d.javaResult());
     }
 
     /** a source file named in a message (a dependency, or a file in a dependency folder or the program's folder) */
@@ -2176,7 +2210,7 @@ public final class Ide extends JFrame {
         // external procedures this file calls but does not define are looked for as NAME.pli next to it
         Path dir = currentFile != null ? currentFile.getAbsoluteFile().getParentFile().toPath() : null;
         Compiler.Result r = Compiler.compile(editor.getText().replace("\r", ""), displayName, dir, deps,
-                currentFile != null ? currentFile.toPath() : null);
+                currentFile != null ? currentFile.toPath() : null, javaPath);
         long ms = (System.nanoTime() - t0) / 1_000_000;
         for (String w : r.warnings) sys(w + "\n", sWarn);
         if (!r.ok) {
@@ -2281,7 +2315,10 @@ public final class Ide extends JFrame {
             }
             applyConditionBreakpoints();
         }
-        cmd.addAll(List.of("-cp", dir + File.pathSeparator + runtimeClasspath(), r.className));
+        // the program's classes, the run-time library, then the Java classes it calls (its Java class path)
+        StringBuilder cp = new StringBuilder(dir + File.pathSeparator + runtimeClasspath());
+        for (Path j : javaPath) cp.append(File.pathSeparator).append(j);
+        cmd.addAll(List.of("-cp", cp.toString(), r.className));
         ProcessBuilder pb = new ProcessBuilder(cmd);
         // files the program opens are relative to the source file's folder (or ~/pli-work for an unsaved one)
         File cwd = currentFile != null ? currentFile.getAbsoluteFile().getParentFile() : workDir();
