@@ -2,6 +2,10 @@ package pli.compiler;
 
 import pli.compiler.Type.Kind;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
+import java.lang.reflect.Field;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
@@ -15,8 +19,10 @@ import java.util.List;
 
 /**
  * Calls of Java methods: DCL F ENTRY(...) RETURNS(...) OPTIONS(JAVA) EXTERNAL('pkg.Class.method').
- * The class is found on the class path (the JDK, plus the -cp entries); the public static method
- * whose parameters suit the arguments best is chosen when the program is compiled.
+ * The class is found on the class path (the JDK, plus the -cp entries); the public method whose
+ * parameters suit the arguments best is chosen when the program is compiled. An instance method takes
+ * the object it is called on as its first argument (a HANDLE JAVA); EXTERNAL('pkg.Class.new') is a
+ * constructor; a name with no method is a public static field, read by a call with no arguments.
  */
 final class JavaLink {
     private JavaLink() {}
@@ -76,19 +82,101 @@ final class JavaLink {
     }
 
     static Class<?> findClass(String name, String entry, int line) {
+        Class<?> c = tryClass(name);
+        if (c != null) return c;
+        throw new CompileError(line, entry + ": the Java class " + name + " is not found" + notFoundHint());
+    }
+
+    private static String notFoundHint() {
+        return classPath.isEmpty() ? " (put the jar or folder that holds it on the Java class path: plic -cp, or Dependencies in the IDE)"
+                : " on the class path " + classPath;
+    }
+
+    /** the class of this name (pkg.Outer.Inner is pkg.Outer$Inner), or null */
+    private static Class<?> tryClass(String name) {
         String n = name;
         while (true) {
             try {
                 return Class.forName(n, false, loader());
             } catch (ClassNotFoundException | LinkageError e) {
-                // pkg.Outer.Inner is the class pkg.Outer$Inner
                 int d = n.lastIndexOf('.');
-                if (d <= 0) break;
+                if (d <= 0) return null;
                 n = n.substring(0, d) + "$" + n.substring(d + 1);
             }
         }
-        throw new CompileError(line, entry + ": the Java class " + name + " is not found"
-                + (classPath.isEmpty() ? " (put the jar or folder that holds it on the Java class path: plic -cp, or Dependencies in the IDE)" : " on the class path " + classPath));
+    }
+
+    // ------------------------------------------------------------------ HANDLE JAVA('class')
+
+    /** HANDLE JAVA('name'): the class's binary name (a class of java.lang may be named without its package) */
+    static String handleClass(String written, int line) {
+        Class<?> c = tryClass(written);
+        if (c == null && !written.contains(".")) c = tryClass("java.lang." + written);
+        if (c == null) throw new CompileError(line, "HANDLE JAVA('" + written + "'): the Java class " + written + " is not found" + notFoundHint());
+        if (c.isPrimitive() || c.isArray())
+            throw new CompileError(line, "HANDLE JAVA('" + written + "') must name a class or an interface");
+        if (!Modifier.isPublic(c.getModifiers()))
+            throw new CompileError(line, "HANDLE JAVA('" + written + "'): the Java class " + c.getName() + " is not public");
+        return c.getName();
+    }
+
+    /** the class of a HANDLE JAVA type (found when it was declared) */
+    static Class<?> cls(String binaryName) {
+        try {
+            return Class.forName(binaryName, false, loader());
+        } catch (ClassNotFoundException | LinkageError e) {
+            throw new IllegalStateException("internal: the Java class " + binaryName + " is no longer found");
+        }
+    }
+
+    /** every object of class from is a to: assigning needs no check */
+    static boolean fits(String to, String from) {
+        return cls(to).isAssignableFrom(cls(from));
+    }
+
+    /** an object of class from may be a to: assigning it is checked when the program runs */
+    static boolean mayHold(String to, String from) {
+        Class<?> t = cls(to), f = cls(from);
+        if (t.isAssignableFrom(f) || f.isAssignableFrom(t)) return true;
+        if (t.isInterface() && f.isInterface()) return true;
+        if (t.isInterface()) return !Modifier.isFinal(f.getModifiers());
+        if (f.isInterface()) return !Modifier.isFinal(t.getModifiers());
+        return false;
+    }
+
+    /**
+     * A PL/I value assigned to a HANDLE JAVA(cls): the object it becomes. S: a CHARACTER value, as a String;
+     * L: FIXED as a Long; I: as an Integer; B: FIXED DECIMAL as a BigDecimal; D: FLOAT as a Double; Z: a bit
+     * as a Boolean. null: it cannot be.
+     */
+    static String dataToObject(Type from, String clsName) {
+        Class<?> c = cls(clsName);
+        switch (from.kind) {
+            case CHAR: return from.numericPic() ? null : c.isAssignableFrom(String.class) ? "S" : null;
+            case BIN:
+                if (from.numericPic()) return null;
+                if (c == Integer.class) return "I";
+                if (c.isAssignableFrom(Long.class)) return "L";
+                return c.isAssignableFrom(BigDecimal.class) ? "B" : null;
+            case DEC: return c.isAssignableFrom(BigDecimal.class) ? "B" : null;
+            case FLT: return c.isAssignableFrom(Double.class) ? "D" : null;
+            case BOOL: return c.isAssignableFrom(Boolean.class) ? "Z" : null;
+            case BIT: return from.len == 1 && !from.varying && c.isAssignableFrom(Boolean.class) ? "Z" : null;
+            default: return null;
+        }
+    }
+
+    /** a HANDLE JAVA(cls) assigned to PL/I data: CHARACTER takes its toString(); numbers and bits, a Number or Boolean */
+    static boolean objectToData(String clsName, Type to) {
+        Class<?> c = cls(clsName);
+        switch (to.kind) {
+            case CHAR: return true;
+            case BIN: case DEC: case FLT:
+                return Number.class.isAssignableFrom(c) || c.isAssignableFrom(Number.class) || c == Boolean.class && to.kind == Kind.BIN;
+            case BIT: case BOOL:
+                return c == Boolean.class || c.isAssignableFrom(Boolean.class);
+            default: return false;
+        }
     }
 
     /** what a PL/I argument is, for choosing among the Java methods */
@@ -102,21 +190,53 @@ final class JavaLink {
         }
     }
 
-    /** the public static method name of cls that fits the arguments best */
-    static Method choose(Class<?> cls, String name, List<ArgShape> args, String entry, int line) {
-        List<Method> named = new ArrayList<>();
-        for (Method m : cls.getMethods()) if (m.getName().equals(name) && Modifier.isStatic(m.getModifiers())) named.add(m);
-        if (named.isEmpty())
-            throw new CompileError(line, entry + ": the Java class " + cls.getName() + " has no public static method " + name);
-        Method best = null;
+    /**
+     * What EXTERNAL('pkg.Class.name') calls with these arguments: the public method that fits them best
+     * (an instance method takes the object as its first argument), a constructor (name "new"), or, with
+     * no arguments and no method of that name, a public static field.
+     */
+    static Member choose(Class<?> cls, String name, List<ArgShape> args, String entry, int line) {
+        if (!Modifier.isPublic(cls.getModifiers()))
+            throw new CompileError(line, entry + ": the Java class " + cls.getName() + " is not public");
+        List<Executable> named = new ArrayList<>();
+        boolean ctor = name.equals("new");
+        if (ctor) {
+            if (cls.isInterface() || Modifier.isAbstract(cls.getModifiers()))
+                throw new CompileError(line, entry + ": " + cls.getName() + " is " + (cls.isInterface() ? "an interface" : "abstract")
+                        + ", so it has no objects of its own to make");
+            for (Constructor<?> k : cls.getConstructors()) named.add(k);
+            if (named.isEmpty()) throw new CompileError(line, entry + ": the Java class " + cls.getName() + " has no public constructor");
+        } else {
+            for (Method m : cls.getMethods()) if (m.getName().equals(name)) named.add(m);
+            if (cls.isInterface()) {
+                // the methods of Object (toString, equals, ...) are methods of every interface's objects
+                for (Method m : Object.class.getMethods())
+                    if (m.getName().equals(name) && !Modifier.isStatic(m.getModifiers())) named.add(m);
+            }
+        }
+        if (named.isEmpty()) {
+            Field f = staticField(cls, name);
+            if (f != null) {
+                if (!args.isEmpty())
+                    throw new CompileError(line, entry + ": " + cls.getName() + "." + name + " is a field, not a method: call it with no arguments");
+                if (f.getType().isArray())
+                    throw new CompileError(line, entry + ": the field " + cls.getName() + "." + name + " is an array, which cannot be given to PL/I");
+                return f;
+            }
+            throw new CompileError(line, entry + ": the Java class " + cls.getName() + " has no public method or static field " + name);
+        }
+        Executable best = null;
         int bestScore = -1;
         boolean tie = false;
-        for (Method m : named) {
+        for (Executable m : named) {
             Class<?>[] ps = m.getParameterTypes();
-            if (ps.length != args.size()) continue; // (a varargs method needs its array given whole)
+            boolean inst = m instanceof Method && !Modifier.isStatic(m.getModifiers());
+            int first = inst ? 1 : 0;
+            if (ps.length + first != args.size()) continue; // (a varargs method needs its array given whole)
             int score = 0;
+            if (inst) score = receiverScore(cls, args.get(0));
             for (int i = 0; i < ps.length && score >= 0; i++) {
-                int s = score(ps[i], args.get(i));
+                int s = score(ps[i], args.get(first + i));
                 score = s < 0 ? -1 : score + s;
             }
             if (score < 0) continue;
@@ -124,27 +244,54 @@ final class JavaLink {
                 best = m;
                 bestScore = score;
                 tie = false;
-            } else if (score == bestScore) {
+            } else if (score == bestScore && !sameSignature(best, m)) {
                 tie = true;
             }
         }
         if (best == null) {
             StringBuilder sb = new StringBuilder();
-            for (Method m : named) sb.append("\n    ").append(signature(m));
-            throw new CompileError(line, entry + ": no method " + cls.getName() + "." + name + " can take "
-                    + describe(args) + "; there are:" + sb);
+            for (Executable m : named) sb.append("\n    ").append(signature(m));
+            throw new CompileError(line, entry + ": no " + (ctor ? "constructor of " + cls.getName() : "method " + cls.getName() + "." + name)
+                    + " can take " + describe(args) + "; there are:" + sb
+                    + (!ctor && (args.isEmpty() || args.get(0).type.kind != Kind.JOBJ) && hasInstance(named)
+                            ? "\n  (an instance method takes the object it is called on, a HANDLE JAVA, as its first argument)" : ""));
         }
         if (tie)
-            throw new CompileError(line, entry + ": more than one method " + cls.getName() + "." + name + " fits "
-                    + describe(args) + "; give ENTRY(...) parameter descriptors to choose one");
-        if (best.getDeclaringClass().isInterface())
+            throw new CompileError(line, entry + ": more than one " + (ctor ? "constructor of " + cls.getName() : "method " + cls.getName() + "." + name)
+                    + " fits " + describe(args) + "; give ENTRY(...) parameter descriptors to choose one");
+        if (best instanceof Method && Modifier.isStatic(best.getModifiers()) && best.getDeclaringClass().isInterface())
             throw new CompileError(line, entry + ": " + signature(best) + " is a static method of an interface, which cannot be"
                     + " called (call it from a static method of a class)");
-        if (!Modifier.isPublic(cls.getModifiers()))
-            throw new CompileError(line, entry + ": the Java class " + cls.getName() + " is not public");
-        if (best.getReturnType().isArray())
+        if (best instanceof Method && ((Method) best).getReturnType().isArray())
             throw new CompileError(line, entry + ": " + signature(best) + " returns an array, which cannot be returned to PL/I");
         return best;
+    }
+
+    private static boolean hasInstance(List<Executable> l) {
+        for (Executable m : l) if (m instanceof Method && !Modifier.isStatic(m.getModifiers())) return true;
+        return false;
+    }
+
+    /** a method of an interface seen twice (declared in it and in Object): one method */
+    private static boolean sameSignature(Executable a, Executable b) {
+        return a.getName().equals(b.getName()) && java.util.Arrays.equals(a.getParameterTypes(), b.getParameterTypes());
+    }
+
+    private static Field staticField(Class<?> cls, String name) {
+        try {
+            Field f = cls.getField(name);
+            return Modifier.isStatic(f.getModifiers()) ? f : null;
+        } catch (NoSuchFieldException e) {
+            return null;
+        }
+    }
+
+    /** the object an instance method of cls is called on: a HANDLE JAVA whose class is (or may be) cls */
+    private static int receiverScore(Class<?> cls, ArgShape a) {
+        if (a.array || a.type.kind != Kind.JOBJ) return -1;
+        Class<?> r = cls(a.type.javaClass());
+        if (cls.isAssignableFrom(r)) return 20;
+        return mayHold(cls.getName(), r.getName()) ? 10 : -1;
     }
 
     /**
@@ -155,6 +302,14 @@ final class JavaLink {
     static int score(Class<?> c, ArgShape a) {
         Type t = a.type;
         Kind k = t.kind;
+        if (!a.array && k == Kind.JOBJ) {
+            // an object: a parameter of its class scores best, one of a superclass or interface less
+            if (c.isPrimitive()) return -1;
+            Class<?> o = cls(t.javaClass());
+            if (c == o) return 20;
+            return c.isAssignableFrom(o) ? 20 - Math.min(10, distance(o, c)) : -1;
+        }
+        if (!a.array && t.isNullPtr()) return c.isPrimitive() ? -1 : 1;
         boolean picNum = t.numericPic();
         if (a.array) {
             if (c == long[].class) return k == Kind.BIN && t.arrKind() == 0 && !picNum ? 20 : -1;
@@ -198,8 +353,23 @@ final class JavaLink {
         if (c == char.class) return k == Kind.CHAR && !t.varying && t.len == 1 ? 9 : -1;
         if (c == String.class) return k == Kind.CHAR ? 10 : -1;
         if (c == CharSequence.class) return k == Kind.CHAR ? 9 : -1;
-        if (c == Object.class) return k == Kind.CHAR ? 3 : -1;
+        if (c == Object.class && k == Kind.CHAR) return 3;
+        // other classes (Object, Number, Comparable, ...): a number or bit boxed, if the box is one
+        if (!c.isPrimitive() && !t.numericPic()) {
+            if (k == Kind.BIN && c.isAssignableFrom(Long.class)) return 2;
+            if (k == Kind.DEC && c.isAssignableFrom(BigDecimal.class)) return 2;
+            if (k == Kind.FLT && c.isAssignableFrom(Double.class)) return 2;
+            if (k == Kind.BIT && t.len == 1 && c.isAssignableFrom(Boolean.class)) return 2;
+        }
         return -1;
+    }
+
+    /** how many steps up from class o its superclass or interface c is */
+    private static int distance(Class<?> o, Class<?> c) {
+        if (c.isInterface()) return 5;
+        int n = 0;
+        for (Class<?> k = o; k != null && k != c; k = k.getSuperclass()) n++;
+        return n;
     }
 
     static String describe(List<ArgShape> args) {
@@ -212,16 +382,24 @@ final class JavaLink {
         return sb.append(")").toString();
     }
 
-    static String signature(Method m) {
-        StringBuilder sb = new StringBuilder(m.getReturnType().getSimpleName()).append(' ')
-                .append(m.getDeclaringClass().getName()).append('.').append(m.getName()).append('(');
+    static String signature(Member mem) {
+        if (mem instanceof Field) {
+            Field f = (Field) mem;
+            return "static " + f.getType().getSimpleName() + " " + f.getDeclaringClass().getName() + "." + f.getName();
+        }
+        Executable m = (Executable) mem;
+        boolean ctor = m instanceof Constructor;
+        StringBuilder sb = new StringBuilder();
+        if (!ctor) sb.append(Modifier.isStatic(m.getModifiers()) ? "static " : "")
+                .append(((Method) m).getReturnType().getSimpleName()).append(' ');
+        sb.append(m.getDeclaringClass().getName()).append('.').append(ctor ? "new" : m.getName()).append('(');
         Class<?>[] ps = m.getParameterTypes();
         for (int i = 0; i < ps.length; i++) sb.append(i > 0 ? ", " : "").append(ps[i].getSimpleName());
         return sb.append(')').toString();
     }
 
-    /** the class to name in the call: the one that declares the method, if it is public */
-    static String owner(Class<?> named, Method m) {
+    /** the class to name in the call: the one that declares the method (or field), if it is public */
+    static String owner(Class<?> named, Member m) {
         Class<?> d = m.getDeclaringClass();
         return internalName(Modifier.isPublic(d.getModifiers()) ? d : named);
     }
@@ -244,19 +422,38 @@ final class JavaLink {
         return "L" + internalName(c) + ";";
     }
 
-    static String desc(Method m) {
+    static String desc(Executable m) {
         StringBuilder sb = new StringBuilder("(");
         for (Class<?> p : m.getParameterTypes()) sb.append(desc(p));
-        return sb.append(')').append(desc(m.getReturnType())).toString();
+        return sb.append(')').append(m instanceof Method ? desc(((Method) m).getReturnType()) : "V").toString();
+    }
+
+    /** the type of what the member gives: a method's result, the object a constructor makes, a field's value */
+    static Class<?> valueClass(Member m) {
+        if (m instanceof Method) return ((Method) m).getReturnType();
+        if (m instanceof Field) return ((Field) m).getType();
+        return m.getDeclaringClass();
+    }
+
+    /** an instance method: called on its first argument */
+    static boolean isInstance(Member m) {
+        return m instanceof Method && !Modifier.isStatic(m.getModifiers());
     }
 
     /** the PL/I type the Java result is converted from (before it becomes the RETURNS type) */
+    static Type resultType(Class<?> r, Type ret) {
+        // RETURNS(HANDLE JAVA(...)): any object result (a String, a Long, ...) is kept as the object it is
+        if (ret.kind == Kind.JOBJ && !r.isPrimitive()) return Type.jobj(r.getName());
+        return resultType(r);
+    }
+
     static Type resultType(Class<?> r) {
         if (r == long.class || r == int.class || r == short.class || r == byte.class
                 || r == Long.class || r == Integer.class || r == Short.class || r == Byte.class) return Type.bin(63);
         if (r == double.class || r == float.class || r == Double.class || r == Float.class) return Type.FLT16;
         if (r == boolean.class || r == Boolean.class) return Type.BOOL;
         if (r == BigDecimal.class || r == BigInteger.class) return Type.DECDYN;
-        return Type.CHARVAR; // char, String and any other object (its toString())
+        if (r == char.class || r == Character.class || r == String.class) return Type.CHARVAR;
+        return Type.jobj(r.getName()); // any other object: a HANDLE JAVA (assigned to CHARACTER: its toString())
     }
 }

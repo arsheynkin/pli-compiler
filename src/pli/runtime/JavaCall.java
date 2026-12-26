@@ -70,6 +70,76 @@ public final class JavaCall {
         }
     }
 
+    // ------------------------------------------------------------------ HANDLE JAVA values
+
+    /** = and ^= of two Java objects: 0 when they are the same object (or both null) */
+    public static int same(Object a, Object b) {
+        return a == b ? 0 : 1;
+    }
+
+    /** o did not pass the class check of an assignment to HANDLE JAVA(cls): fine if it is null, else ERROR */
+    public static void castFail(Object o, String cls) {
+        if (o == null) return;
+        throw RT.signal("ERROR", "a " + o.getClass().getName() + " cannot be assigned to a HANDLE JAVA('" + cls + "')");
+    }
+
+    /** the object an instance method is called on is not of the method's class */
+    public static void notReceiver(Object o, String cls, String entry) {
+        if (o == null) return; // recv reports it
+        throw RT.signal("ERROR", entry + " was called on a " + o.getClass().getName() + ", which is not a " + cls);
+    }
+
+    /** the object an instance method is called on: ERROR if it is null */
+    public static Object recv(Object o, String entry) {
+        if (o == null) throw RT.signal("ERROR", entry + " was called on a null object (SYSNULL)");
+        return o;
+    }
+
+    private static RuntimeException notA(Object o, String what) {
+        return RT.signal("ERROR", o == null ? "a null HANDLE JAVA (SYSNULL) has no " + what + " value"
+                : "a " + o.getClass().getName() + " has no " + what + " value");
+    }
+
+    /** a Java object assigned to FIXED: a Number (or a Character, as its code) */
+    public static long numL(Object o) {
+        if (o instanceof BigDecimal) return ((BigDecimal) o).longValue();
+        if (o instanceof Number) return ((Number) o).longValue();
+        if (o instanceof Boolean) return (Boolean) o ? 1 : 0;
+        throw notA(o, "numeric");
+    }
+
+    public static double numD(Object o) {
+        if (o instanceof Number) return ((Number) o).doubleValue();
+        throw notA(o, "numeric");
+    }
+
+    public static BigDecimal numB(Object o) {
+        if (o instanceof BigDecimal) return (BigDecimal) o;
+        if (o instanceof BigInteger) return new BigDecimal((BigInteger) o);
+        if (o instanceof Long || o instanceof Integer || o instanceof Short || o instanceof Byte) return BigDecimal.valueOf(((Number) o).longValue());
+        if (o instanceof Number) return BigDecimal.valueOf(((Number) o).doubleValue());
+        throw notA(o, "numeric");
+    }
+
+    /** a Java object assigned to BIT(1): a Boolean */
+    public static int bool(Object o) {
+        if (o instanceof Boolean) return (Boolean) o ? 1 : 0;
+        throw notA(o, "BIT");
+    }
+
+    /** a PL/I value boxed for a HANDLE JAVA, or for a parameter of class Object, Number, ... */
+    public static Object boxL(long v) {
+        return v;
+    }
+
+    public static Object boxD(double v) {
+        return v;
+    }
+
+    public static Object boxZ(int v) {
+        return v != 0;
+    }
+
     /**
      * An exception thrown by a Java method: PL/I's own signals pass through; anything else raises
      * ERROR (an ON ERROR unit runs; ONCODE is 1000), naming the entry and the Java exception.

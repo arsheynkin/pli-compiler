@@ -1,0 +1,6 @@
+/* HANDLE JAVA: a String can never be a List */
+ERRJOBJ: PROC OPTIONS(MAIN);
+  DCL L HANDLE JAVA('java.util.List'), S HANDLE JAVA('String');
+  S = 'abc';
+  L = S;
+END ERRJOBJ;

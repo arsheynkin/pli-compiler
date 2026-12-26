@@ -1,0 +1,11 @@
+/* HANDLE JAVA: an object of the wrong class is caught when it is assigned (with no ON-unit: the message) */
+JCAST: PROC OPTIONS(MAIN);
+  DCL VALUEOF ENTRY RETURNS(HANDLE JAVA('Object')) OPTIONS(JAVA) EXT('java.lang.Integer.valueOf');
+  DCL O HANDLE JAVA('Object'), S HANDLE JAVA('CharSequence');
+  O = 'text';
+  S = O;
+  PUT SKIP LIST(S);
+  O = VALUEOF(7);
+  S = O;
+  PUT SKIP LIST('not reached');
+END JCAST;

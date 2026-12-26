@@ -44,8 +44,9 @@ final class Ast {
         /** PUT DATA of a member of a UNION (rewritten to PLI$UNION): the member's name */
         String dataName;
         /** a call of an OPTIONS(JAVA) entry: the Java method chosen for it */
-        java.lang.reflect.Method jmethod;
-        String jowner;      // the class named in the invokestatic (internal name)
+        /** OPTIONS(JAVA): the Java method, constructor (EXT '...new') or static field (no arguments) called */
+        java.lang.reflect.Member jmethod;
+        String jowner;      // the class named in the instruction (internal name)
         boolean defaultQual;      // qualifier was taken from the BASED(...) declaration
         boolean parenthesized;    // written (X): passed to a procedure as a dummy argument
         boolean viaHandle;        // H=>X: qualifier is a HANDLE
@@ -155,6 +156,7 @@ final class Ast {
         String typeName;    // TYPE t: a DEFINE STRUCTURE, ALIAS or ORDINAL
         String ordType;     // ORDINAL t
         String handleType;  // HANDLE t
+        String javaType;    // HANDLE JAVA('class'): a Java object (the class name as written)
         boolean union;      // UNION (CELL): the members overlay each other
         int align;          // 1: ALIGNED, 2: UNALIGNED, 0: the default
         int strFlags;       // Type.WIDE / GRAPHIC / VARZ
@@ -178,7 +180,7 @@ final class Ast {
 
         boolean any() {
             return scale != null || base != null || isChar || isBit || isPtr || isEvent || isTask || isArea || isFile || pic != null || complex || isLabel
-                    || ordinal != null || ordType != null;
+                    || ordinal != null || ordType != null || javaType != null;
         }
     }
 

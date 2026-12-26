@@ -75,6 +75,11 @@ final class TypeRules {
     static Type compare(Type a, Type b, int line) {
         if (a.kind == Kind.VOID || b.kind == Kind.VOID)
             throw new CompileError(line, "a procedure without RETURNS has no value");
+        if (a.kind == Kind.JOBJ || b.kind == Kind.JOBJ) {
+            if (!(a.kind == Kind.JOBJ || a.isNullPtr()) || !(b.kind == Kind.JOBJ || b.isNullPtr()))
+                throw new CompileError(line, "a HANDLE JAVA can be compared only with another HANDLE JAVA, or with NULL()");
+            return Type.JOBJECT;
+        }
         if (a.kind == Kind.PTR || b.kind == Kind.PTR) {
             if (a.kind != b.kind) throw new CompileError(line, "a POINTER can be compared only with another POINTER");
             return Type.PTR;

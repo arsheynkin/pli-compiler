@@ -13,10 +13,11 @@ package pli.compiler;
  *   <li>PTR  - POINTER and OFFSET: a reference to a pli.runtime.Rec (or to a variable's storage)</li>
  *   <li>EVENT, TASK, AREA - references to pli.runtime.Event / Task / Area</li>
  *   <li>FILE - a reference to a pli.runtime.PFile; ENTRY - a reference to a pli.runtime.Entry</li>
+ *   <li>JOBJ - HANDLE JAVA('class'): a reference to a Java object of that class (or null)</li>
  * </ul>
  */
 final class Type {
-    enum Kind { BIN, DEC, FLT, CPLX, CHAR, BIT, BOOL, PTR, EVENT, TASK, AREA, FILE, ENTRY, LABEL, VOID }
+    enum Kind { BIN, DEC, FLT, CPLX, CHAR, BIT, BOOL, PTR, EVENT, TASK, AREA, FILE, ENTRY, LABEL, JOBJ, VOID }
 
     final Kind kind;
     /** precision: digits for DEC/FLT-decimal display, bits for BIN */
@@ -137,6 +138,22 @@ final class Type {
 
     String handleOf() { return kind == Kind.PTR && tag instanceof String ? (String) tag : null; }
 
+    /** HANDLE JAVA('class'): a Java object; cls is the class's binary name (java.util.Map$Entry) */
+    static Type jobj(String cls) { return new Type(Kind.JOBJ, 0, 0, 0, false, false, null, 0, cls); }
+
+    static final Type JOBJECT = jobj("java.lang.Object");
+
+    /** the type of NULL() and SYSNULL(): a POINTER that may also be assigned to a HANDLE JAVA */
+    static final Type NULL_PTR = new Type(Kind.PTR, 0, 0, 0, false, false, null, 0, new Object() {
+        @Override
+        public String toString() { return "NULL"; }
+    });
+
+    boolean isNullPtr() { return this == NULL_PTR; }
+
+    /** the Java class of a HANDLE JAVA type, or null */
+    String javaClass() { return kind == Kind.JOBJ ? (String) tag : null; }
+
     /** the type of a PICTURE: FIXED DEC(p,q), FLOAT DEC(p) or CHAR(n), held with the picture */
     static Type picture(pli.runtime.Pic p) {
         switch (p.kind) {
@@ -150,7 +167,7 @@ final class Type {
     boolean numericPic() { return pic != null && kind != Kind.CHAR; }
 
     /** the same type without a picture */
-    Type unpictured() { return pic == null && tag == null ? this : new Type(kind, prec, scale, len, varying, decimalBase, null, flags, null); }
+    Type unpictured() { return pic == null && tag == null || kind == Kind.JOBJ ? this : new Type(kind, prec, scale, len, varying, decimalBase, null, flags, null); }
 
     static Type bit(int len) { return new Type(Kind.BIT, 0, 0, len, false, false); }
 
@@ -218,7 +235,7 @@ final class Type {
     /** Held as a reference to a run-time object (POINTER, EVENT, TASK, AREA). */
     boolean isObject() {
         return kind == Kind.PTR || kind == Kind.EVENT || kind == Kind.TASK || kind == Kind.AREA || kind == Kind.FILE
-                || kind == Kind.ENTRY || kind == Kind.LABEL;
+                || kind == Kind.ENTRY || kind == Kind.LABEL || kind == Kind.JOBJ;
     }
 
     /** Approximate storage size in bytes of one value of this type (used for AREA accounting). */
@@ -252,7 +269,7 @@ final class Type {
             case CHAR:
             case BIT: return "Ljava/lang/String;";
             case BOOL: return "I";
-            case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL: return "Ljava/lang/Object;";
+            case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL: case JOBJ: return "Ljava/lang/Object;";
             default: return "V";
         }
     }
@@ -263,7 +280,7 @@ final class Type {
             case BIN: return "[J";
             case FLT: return "[D";
             case DEC: return "[Ljava/math/BigDecimal;";
-            case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL: return "[Ljava/lang/Object;";
+            case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL: case JOBJ: return "[Ljava/lang/Object;";
             default: return "[Ljava/lang/String;";
         }
     }
@@ -277,7 +294,7 @@ final class Type {
             case FLT: return 1;
             case DEC: return 3;
             case BIT: return 4;
-            case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL: return 5;
+            case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL: case JOBJ: return 5;
             default: return 2;
         }
     }
@@ -315,6 +332,7 @@ final class Type {
             case FILE: return "FI";
             case ENTRY: return "EN";
             case LABEL: return "LB";
+            case JOBJ: return "J" + tag;
             default: return "?";
         }
     }
@@ -343,6 +361,7 @@ final class Type {
             case FILE: return "FILE";
             case ENTRY: return "ENTRY";
             case LABEL: return "LABEL";
+            case JOBJ: return "HANDLE JAVA('" + tag + "')";
             default: return "no value";
         }
     }

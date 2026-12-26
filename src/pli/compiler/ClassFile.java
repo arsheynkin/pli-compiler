@@ -126,6 +126,15 @@ final class ClassFile {
         });
     }
 
+    int interfaceMethodRef(String owner, String n, String desc) {
+        int c = classRef(owner), nt = nameAndType(n, desc);
+        return entry("I" + owner + "." + n + ":" + desc, 1, d -> {
+            d.writeByte(11);
+            d.writeShort(c);
+            d.writeShort(nt);
+        });
+    }
+
     // ------------------------------------------------------------- members
 
     void addField(String n, String desc) {

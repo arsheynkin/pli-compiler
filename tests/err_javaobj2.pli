@@ -1,0 +1,5 @@
+/* an instance method needs the object it is called on as its first argument */
+ERRJOBJ2: PROC OPTIONS(MAIN);
+  DCL SIZE ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.util.List.size');
+  PUT LIST(SIZE());
+END ERRJOBJ2;

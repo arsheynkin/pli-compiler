@@ -261,6 +261,34 @@ final class Code {
         u2(cf.methodRef(owner, name, desc));
     }
 
+    void invokeinterface(String owner, String name, String desc) {
+        int n = argSlots(desc) + 1;
+        adjust(-n + retSlots(desc));
+        u1(185); // INVOKEINTERFACE
+        u2(cf.interfaceMethodRef(owner, name, desc));
+        u1(n);
+        u1(0);
+    }
+
+    /** invokespecial of a constructor (the uninitialized reference and the arguments are popped) */
+    void invokeInit(String owner, String desc) {
+        adjust(-argSlots(desc) - 1);
+        u1(INVOKESPECIAL);
+        u2(cf.methodRef(owner, "<init>", desc));
+    }
+
+    void newObject(String cls) {
+        adjust(1);
+        u1(NEW);
+        u2(cf.classRef(cls));
+    }
+
+    void instanceOf(String cls) {
+        adjust(0);
+        u1(193); // INSTANCEOF
+        u2(cf.classRef(cls));
+    }
+
     void getstatic(String owner, String name, String desc) {
         adjust(slots(desc));
         u1(GETSTATIC);

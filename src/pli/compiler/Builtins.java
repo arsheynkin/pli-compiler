@@ -377,7 +377,7 @@ final class Builtins {
         List<Expr> a = r.args;
         int line = r.line;
         switch (n) {
-            case "NULL": return Type.PTR;
+            case "NULL": return Type.NULL_PTR;
             case "EMPTY": return Type.EMPTY_AREA;
             case "ONFILE":
             case "ONKEY":

@@ -586,6 +586,7 @@ final class CodeGen {
                 case LABEL:
                 case ENTRY:
                 case FILE:
+                case JOBJ:
                     code.iconst(t.kind == Kind.EVENT ? 1 : t.kind == Kind.TASK ? 2 : t.kind == Kind.CPLX ? 3 : 0);
                     code.invokestatic(PARR, "mkO", "([II)" + PARRD);
                     break;
@@ -645,7 +646,7 @@ final class CodeGen {
                     case BIN: m = "fillL"; d = "(IIJ)V"; break;
                     case FLT: m = "fillD"; d = "(IID)V"; break;
                     case DEC: m = "fillB"; d = "(II" + BDD + ")V"; break;
-                    case CPLX: case PTR: case LABEL: case ENTRY: case FILE: m = "fillO"; d = "(IILjava/lang/Object;)V"; break;
+                    case CPLX: case PTR: case LABEL: case ENTRY: case FILE: case JOBJ: m = "fillO"; d = "(IILjava/lang/Object;)V"; break;
                     default: m = "fillS"; d = "(II" + S + ")V";
                 }
                 code.invokevirtual(PARR, m, d);
@@ -673,7 +674,7 @@ final class CodeGen {
                     code.iconst(t.varying ? 0 : Math.max(t.len, 0));
                     code.invokestatic(RT, "zeros", "(I)" + S);
                     break;
-                case PTR: case FILE: case ENTRY: case LABEL: code.aconstNull(); break;
+                case PTR: case FILE: case ENTRY: case LABEL: case JOBJ: code.aconstNull(); break;
                 case CPLX: code.invokestatic(RT, "cplxZero", "()Ljava/lang/Object;"); break;
                 case EVENT: code.invokestatic(RT, "newEvent", "()Ljava/lang/Object;"); break;
                 case TASK: code.invokestatic(RT, "newTask", "()Ljava/lang/Object;"); break;
@@ -691,7 +692,7 @@ final class CodeGen {
                 case BIN: code.invokestatic(RT, "cellL", "(J)[J"); break;
                 case FLT: code.invokestatic(RT, "cellD", "(D)[D"); break;
                 case DEC: code.invokestatic(RT, "cellB", "(" + BDD + ")[" + BDD); break;
-                case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL:
+                case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL: case JOBJ:
                     code.invokestatic(RT, "cellO", "(Ljava/lang/Object;)[Ljava/lang/Object;");
                     break;
                 default: code.invokestatic(RT, "cellS", "(" + S + ")[" + S);
@@ -906,7 +907,7 @@ final class CodeGen {
                 case BIN: return "l";
                 case FLT: return "d";
                 case DEC: return "b";
-                case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL: return "o";
+                case CPLX: case PTR: case EVENT: case TASK: case AREA: case FILE: case ENTRY: case LABEL: case JOBJ: return "o";
                 default: return "s";
             }
         }
@@ -1010,6 +1011,10 @@ final class CodeGen {
 
         void convert(Type from, Type to) {
             Kind f = from.kind, t = to.kind;
+            if (f == Kind.JOBJ || t == Kind.JOBJ) {
+                convertJava(from, to);
+                return;
+            }
             if (t == Kind.CPLX && f != Kind.CPLX) {
                 if (f == Kind.CHAR) {
                     bi("strToCplx", "(" + S + ")Ljava/lang/Object;");
@@ -1425,6 +1430,7 @@ final class CodeGen {
                         case FLT: code.op(DCMPL, -3); break;
                         case PTR: code.invokestatic(RT, "ptrCmp", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
                         case LABEL: code.invokestatic(RT, "labelCmp", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
+                        case JOBJ: bj("same", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
                         case CPLX: code.invokestatic(RT, "cCmp", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
                         case DEC: code.invokevirtual(BD, "compareTo", "(" + BDD + ")I"); break;
                         case CHAR: code.invokestatic(RT, "cmpStr", "(" + S + S + ")I"); break;
@@ -1474,13 +1480,112 @@ final class CodeGen {
 
         // ---------------------------------------------------------- calls
 
-        /** a call of an OPTIONS(JAVA) entry: invokestatic of the Java method, its exceptions raising ERROR */
+        /** conversions to and from HANDLE JAVA (Resolver.checkAssignable allowed them) */
+        private void convertJava(Type from, Type to) {
+            if (to.kind == Kind.JOBJ) {
+                if (from.kind == Kind.JOBJ) {
+                    if (!JavaLink.fits(to.javaClass(), from.javaClass())) castCheck(to.javaClass());
+                    return;
+                }
+                if (from.kind == Kind.PTR) return; // NULL(): null
+                switch (JavaLink.dataToObject(from, to.javaClass())) {
+                    case "S": return;
+                    case "L":
+                        convert(from, Type.bin(63));
+                        bj("boxL", "(J)" + OBJ);
+                        return;
+                    case "I":
+                        convert(from, Type.bin(63));
+                        code.op(L2I, -1);
+                        code.invokestatic("java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;");
+                        return;
+                    case "B":
+                        convert(from, Type.DECDYN);
+                        return;
+                    case "D":
+                        convert(from, Type.FLT16);
+                        bj("boxD", "(D)" + OBJ);
+                        return;
+                    default:
+                        convert(from, Type.BOOL);
+                        bj("boxZ", "(I)" + OBJ);
+                        return;
+                }
+            }
+            switch (to.kind) {
+                case CHAR:
+                    bj("str", "(" + OBJ + ")" + S);
+                    return;
+                case BIN:
+                    bj("numL", "(" + OBJ + ")J");
+                    convert(Type.bin(63), to);
+                    return;
+                case FLT:
+                    bj("numD", "(" + OBJ + ")D");
+                    return;
+                case DEC:
+                    bj("numB", "(" + OBJ + ")" + BDD);
+                    return;
+                case BOOL: case BIT:
+                    bj("bool", "(" + OBJ + ")I");
+                    convert(Type.BOOL, to);
+                    return;
+                default:
+                    throw new IllegalStateException("internal: convert " + from + " to " + to);
+            }
+        }
+
+        /** the object on the stack must be a cls (or null): ERROR if it is not */
+        private void castCheck(String cls) {
+            castCheck(cls, null);
+        }
+
+        /** the same, for the object an instance method (entry) is called on */
+        private void castCheck(String cls, String entry) {
+            Label ok = code.label();
+            code.op(DUP, 1);
+            code.instanceOf(cls.replace('.', '/'));
+            code.jump(IFNE, ok);
+            code.op(DUP, 1);
+            code.sconst(cls);
+            if (entry == null) {
+                bj("castFail", "(" + OBJ + S + ")V");
+            } else {
+                code.sconst(entry);
+                bj("notReceiver", "(" + OBJ + S + S + ")V");
+            }
+            code.place(ok);
+        }
+
+        /**
+         * A call of an OPTIONS(JAVA) entry: invokestatic, invokevirtual or invokeinterface of the Java method
+         * (an instance method is called on the first argument), a constructor, or getstatic of a field; its
+         * exceptions raise ERROR.
+         */
         void genJavaCall(Ref r) {
             Proc p = r.proc;
-            java.lang.reflect.Method m = r.jmethod;
-            Class<?>[] pts = m.getParameterTypes();
+            java.lang.reflect.Member mem = r.jmethod;
+            String what = p.name + " (" + mem.getDeclaringClass().getName() + "." + (mem instanceof java.lang.reflect.Constructor ? "new" : mem.getName()) + ")";
+            boolean inst = JavaLink.isInstance(mem), ctor = mem instanceof java.lang.reflect.Constructor;
+            Class<?>[] pts = mem instanceof java.lang.reflect.Executable ? ((java.lang.reflect.Executable) mem).getParameterTypes() : new Class<?>[0];
+            int first = inst ? 1 : 0;
+            if (ctor) {
+                code.newObject(r.jowner);
+                code.op(DUP, 1);
+            }
+            if (inst) {
+                // the object the method is called on: it must be of the method's class, and not null
+                Expr a = r.args.get(0);
+                Type decl = p.checked ? p.params.get(0).type : a.type;
+                genAs(a, decl);
+                String owner = r.jowner.replace('/', '.');
+                if (!JavaLink.fits(owner, decl.javaClass())) castCheck(owner, what);
+                code.sconst(what);
+                bj("recv", "(" + OBJ + S + ")" + OBJ);
+                if (!owner.equals("java.lang.Object")) code.checkcast(r.jowner);
+            }
             for (int i = 0; i < pts.length; i++) {
-                Expr a = r.args.get(i);
+                Expr a = r.args.get(first + i);
                 Class<?> c = pts[i];
                 if (c.isArray()) {
                     storage((Ref) a);
@@ -1488,19 +1593,28 @@ final class CodeGen {
                     code.getfield("pli/runtime/PArr", f, f.equals("s") ? "[" + S : JavaLink.desc(c));
                     continue;
                 }
-                Type decl = p.checked ? p.params.get(i).type : a.type;
+                Type decl = p.checked ? p.params.get(first + i).type : a.type;
                 genAs(a, decl);
                 javaArg(decl, c);
             }
             Label start = code.label(), end = code.label(), after = code.label(), h = code.label();
             code.place(start);
-            code.invokestatic(r.jowner, m.getName(), JavaLink.desc(m));
-            Class<?> rc = m.getReturnType();
-            Type from = javaResult(rc);
+            Class<?> rc = JavaLink.valueClass(mem);
+            if (mem instanceof java.lang.reflect.Field) {
+                code.getstatic(r.jowner, mem.getName(), JavaLink.desc(rc));
+            } else if (ctor) {
+                code.invokeInit(r.jowner, JavaLink.desc((java.lang.reflect.Executable) mem));
+            } else {
+                String d = JavaLink.desc((java.lang.reflect.Executable) mem);
+                if (!inst) code.invokestatic(r.jowner, mem.getName(), d);
+                else if (JavaLink.cls(r.jowner.replace('/', '.')).isInterface()) code.invokeinterface(r.jowner, mem.getName(), d);
+                else code.invokevirtual(r.jowner, mem.getName(), d);
+            }
+            Type from = p.ret.kind == Kind.JOBJ && !rc.isPrimitive() ? Type.jobj(rc.getName()) : javaResult(rc);
             code.place(end);
             code.jump(GOTO, after);
             code.placeHandler(h);
-            code.sconst(p.name + " (" + m.getDeclaringClass().getName() + "." + m.getName() + ")");
+            code.sconst(what);
             bj("error", "(Ljava/lang/Throwable;" + S + ")Ljava/lang/Throwable;");
             code.op(ATHROW, -1);
             code.addHandler(start, end, h, "java/lang/Throwable");
@@ -1513,8 +1627,8 @@ final class CodeGen {
             // CHARACTER arrays: the method may have stored strings of other lengths (or null)
             for (int i = 0; i < pts.length; i++) {
                 if (!pts[i].isArray() || pts[i].getComponentType().isPrimitive() || pts[i] == java.math.BigDecimal[].class) continue;
-                Var av = ((Ref) r.args.get(i)).var;
-                storage((Ref) r.args.get(i));
+                Var av = ((Ref) r.args.get(first + i)).var;
+                storage((Ref) r.args.get(first + i));
                 code.iconst(av.type.len);
                 bj(av.type.varying ? "fitV" : "fitS", "(Lpli/runtime/PArr;I)V");
             }
@@ -1526,6 +1640,21 @@ final class CodeGen {
 
         /** a PL/I value of type t on the stack, as the Java parameter type c */
         private void javaArg(Type t, Class<?> c) {
+            if (t.kind == Kind.JOBJ) {
+                if (c != Object.class) code.checkcast(JavaLink.internalName(c));
+                return;
+            }
+            if (t.kind == Kind.PTR) return; // NULL(): null
+            if (!c.isPrimitive() && !t.numericPic() && c != String.class && c != CharSequence.class && c != Object.class
+                    && JavaLink.score(c, new JavaLink.ArgShape(t, false)) == 2) {
+                // a number or bit for a parameter of class Number, Comparable, ...: boxed
+                boxFor(t);
+                return;
+            }
+            if (c == Object.class && t.kind != Kind.CHAR) {
+                boxFor(t);
+                return;
+            }
             if (c == long.class || c == Long.class || c == int.class || c == Integer.class || c == short.class || c == Short.class
                     || c == byte.class || c == Byte.class) {
                 convert(t, Type.bin(63));
@@ -1556,6 +1685,18 @@ final class CodeGen {
                 if (c == Character.class) code.invokestatic("java/lang/Character", "valueOf", "(C)Ljava/lang/Character;");
             }
             // String, CharSequence, Object: the CHARACTER value (a String) as it is
+        }
+
+        /** a PL/I number or bit on the stack as the object it is given to Java as */
+        private void boxFor(Type t) {
+            switch (t.kind) {
+                case BIN: bj("boxL", "(J)" + OBJ); return;
+                case FLT: bj("boxD", "(D)" + OBJ); return;
+                case DEC: return;
+                default:
+                    convert(t, Type.BOOL);
+                    bj("boxZ", "(I)" + OBJ);
+            }
         }
 
         /** the Java result on the stack made a PL/I value; its PL/I type (null: none) */
@@ -1592,8 +1733,11 @@ final class CodeGen {
                 bj("strC", "(C)" + S);
                 return Type.CHARVAR;
             }
-            bj("str", "(" + OBJ + ")" + S);
-            return Type.CHARVAR;
+            if (c == String.class || c == Character.class) {
+                bj("str", "(" + OBJ + ")" + S);
+                return Type.CHARVAR;
+            }
+            return Type.jobj(c.getName()); // any other object, as it is
         }
 
         void genCall(Ref r) {
@@ -2782,7 +2926,7 @@ final class CodeGen {
                     case BIN: code.invokevirtual(PARR, "fillL", "(IIJ)V"); break;
                     case FLT: code.invokevirtual(PARR, "fillD", "(IID)V"); break;
                     case DEC: code.invokevirtual(PARR, "fillB", "(II" + BDD + ")V"); break;
-                    case CPLX: case PTR: case LABEL: case ENTRY: case FILE: code.invokevirtual(PARR, "fillO", "(IILjava/lang/Object;)V"); break;
+                    case CPLX: case PTR: case LABEL: case ENTRY: case FILE: case JOBJ: code.invokevirtual(PARR, "fillO", "(IILjava/lang/Object;)V"); break;
                     default: code.invokevirtual(PARR, v.type.kind == Kind.CHAR && v.type.len < 0 && !v.type.varying ? "fillSFit" : "fillS", "(II" + S + ")V");
                 }
                 return;
@@ -3583,6 +3727,11 @@ final class CodeGen {
                 return;
             }
             genExpr(e);
+            if (t.kind == Kind.JOBJ) {
+                // a Java object is written as its toString()
+                convert(t, Type.CHARVAR);
+                t = Type.CHARVAR;
+            }
             switch (t.kind) {
                 case BIN: bi(edit ? "editL" : "putL", "(" + OBJ + "J)V"); break;
                 case FLT:

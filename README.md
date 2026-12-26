@@ -282,8 +282,8 @@ the ones that are not nested in another procedure. Exactly one unit of a program
 
 ### Calling Java methods
 
-An `ENTRY` declared with `OPTIONS(JAVA)` is a public static method of a Java class.
-`EXTERNAL('package.Class.method')` names it, case and all:
+An `ENTRY` declared with `OPTIONS(JAVA)` is a public method, constructor or static
+field of a Java class. `EXTERNAL('package.Class.method')` names it, case and all:
 
 ```pli
 DCL JSQRT ENTRY(FLOAT BIN(53)) RETURNS(FLOAT BIN(53))
@@ -305,7 +305,7 @@ plic -cp classes:lib/util.jar -r prog.pli
   `NAME.deps`, which the IDE's **Dependencies** dialog writes. A nested class is written `pkg.Outer.Inner`. A missing class or
   method is a compile error.
 * **Choosing the method.** The method is chosen when the program is compiled, among
-  the public static methods with that name. It is the one whose parameters suit the
+  the public methods with that name. It is the one whose parameters suit the
   arguments best. When the `ENTRY` gives parameter descriptors, each argument is
   first converted to its descriptor, as for a PL/I procedure. Without descriptors,
   the arguments' own types choose the method. If two methods fit equally well, the
@@ -321,9 +321,10 @@ plic -cp classes:lib/util.jar -r prog.pli
   | `CHARACTER` | `String`, `CharSequence`, `Object`; `CHAR(1)` also `char` |
 
   `RETURNS(...)` takes the Java result: a number, `boolean`, `BigDecimal`,
-  `BigInteger`, `char`, or any object as its `toString()` (`null` gives the null
-  string). Without `RETURNS`, the entry can only be `CALL`ed, and a result is
-  ignored.
+  `BigInteger`, `char`, a `String`, or any other object. An object can be kept as
+  a `HANDLE JAVA` (see [Java objects](#java-objects)), or taken as its `toString()`
+  by a `CHARACTER` result (`null` gives the null string). Without `RETURNS`, the
+  entry can only be `CALL`ed, and a result is ignored.
 * **Arrays** are passed by reference, so changes the method makes are seen by the
   program. A `FIXED BINARY` array is a `long[]`, `FLOAT` is `double[]`,
   `FIXED DECIMAL` is `BigDecimal[]`, and `CHARACTER` is `String[]` (or `Object[]`).
@@ -338,8 +339,68 @@ plic -cp classes:lib/util.jar -r prog.pli
   there.
 * **Not supported:** passing structures, entries, pointers or areas; varargs methods
   (unless the varargs array is passed whole); static methods of interfaces (such as
-  `List.of`); instance methods (wrap them in a static method); using the entry as an
-  `ENTRY` value.
+  `List.of`: wrap them in a static method of a class); instance fields, and
+  assigning to fields; using the entry as an `ENTRY` value; callbacks (Java calling
+  PL/I).
+
+#### Java objects
+
+`HANDLE JAVA('class')` declares a variable that holds a Java object, or `NULL()`. A
+class of `java.lang` can be named without its package: `HANDLE JAVA('String')`.
+
+```pli
+DCL NEWMAP ENTRY RETURNS(HANDLE JAVA('java.util.TreeMap'))
+           OPTIONS(JAVA) EXT('java.util.TreeMap.new');            /* a constructor */
+DCL MPUT   ENTRY OPTIONS(JAVA) EXT('java.util.Map.put');           /* instance methods */
+DCL MGET   ENTRY RETURNS(HANDLE JAVA('Object')) OPTIONS(JAVA) EXT('java.util.Map.get');
+DCL SIZE   ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.util.Map.size');
+DCL MAXINT ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.lang.Integer.MAX_VALUE');
+DCL M HANDLE JAVA('java.util.Map'), N FIXED BIN(31);
+
+M = NEWMAP();
+CALL MPUT(M, 'one', 1);          /* the object is the first argument */
+N = MGET(M, 'one');              /* an Integer object, unboxed */
+PUT LIST(SIZE(M), M, MAXINT());  /* 1  {one=1}  2147483647 */
+```
+
+* **Instance methods** take the object they are called on as their first argument.
+  It must be a `HANDLE JAVA` of the method's class or of one it may be: a
+  `HANDLE JAVA('Object')` holding a map can call `java.util.Map.size`, and is checked
+  when the program runs. Calling a method on `NULL()` raises `ERROR`.
+* **Constructors** are named `new`: `EXT('java.util.ArrayList.new')`. Overloaded
+  constructors are chosen from the arguments, as methods are.
+* **Static fields** are read by a call with no arguments:
+  `EXT('java.lang.Integer.MAX_VALUE')`, or an enum constant such as
+  `EXT('java.util.concurrent.TimeUnit.SECONDS')`.
+* **Assignment.** A handle takes:
+  * another handle whose class fits. One whose class may fit, such as an `Object`
+    assigned to a `String` handle, is checked when the program runs, and a mismatch
+    raises `ERROR`. One that can never fit is a compile error.
+  * `NULL()` or `SYSNULL()`.
+  * a PL/I value, as an object: `CHARACTER` as a `String`, `FIXED BINARY` as a
+    `Long`, `FIXED DECIMAL` as a `BigDecimal`, `FLOAT` as a `Double`, `BIT(1)` as a
+    `Boolean`, when the handle's class can hold it.
+
+  The other way, `CHARACTER` takes any object, by its `toString()`. A number takes a
+  `Number`, and a bit a `Boolean`. `PUT LIST`, `PUT EDIT` and `||` also use
+  `toString()`.
+* **Comparison.** `=` and `^=` say whether two handles hold the same object. To
+  compare contents, call `equals` or `compareTo`.
+* Handles can be parameters and `RETURNS` of PL/I procedures, `STATIC`, elements of
+  arrays and members of structures, `BASED` and `CONTROLLED`. The garbage collector
+  frees objects, so handles need no `FREE`. Things such as files and connections
+  still need their `close` method called.
+* **Not allowed** on handles: arithmetic, `<` and `>`, `UNSPEC`, overlays (`DEFINED`
+  or `UNION`), `GET` and `PUT DATA`.
+* **Threads.** Swing objects should be used only on Swing's event thread. A PL/I
+  program that builds a window directly runs on its own thread, so it may work, but
+  it is not safe. Keep Swing behind a small Java class, as the calculator example
+  does.
+
+`tests/javaobjects.pli` shows each of these. `tests/jdbc_direct.pli` uses JDBC with
+no wrapper: `DriverManager.getConnection`, then `Connection`, `PreparedStatement`
+and `ResultSet` methods. The [PLIDB](#databases-plidb) library is still the
+shorter way to use a database.
 
 `examples/javacall.pli` uses classes of the JDK. `examples/calculator.pli` is a
 desktop calculator. Its Swing window is a small Java class, `examples/CalcWindow.java`,

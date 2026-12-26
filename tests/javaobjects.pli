@@ -1,0 +1,109 @@
+/* Java objects in PL/I: HANDLE JAVA('class'), instance methods, constructors (EXT '...new') and static fields */
+JAVAOBJ: PROC OPTIONS(MAIN);
+  DCL NEWLIST ENTRY RETURNS(HANDLE JAVA('java.util.ArrayList')) OPTIONS(JAVA) EXT('java.util.ArrayList.new');
+  DCL ADD     ENTRY RETURNS(BIT(1)) OPTIONS(JAVA) EXT('java.util.List.add');
+  DCL GET     ENTRY RETURNS(HANDLE JAVA('Object')) OPTIONS(JAVA) EXT('java.util.List.get');
+  DCL LSIZE   ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.util.List.size');
+  DCL TOSTR   ENTRY RETURNS(CHAR(200) VAR) OPTIONS(JAVA) EXT('java.lang.Object.toString');
+  DCL MAXINT  ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.lang.Integer.MAX_VALUE');
+  DCL PI      ENTRY RETURNS(FLOAT BIN(53)) OPTIONS(JAVA) EXT('java.lang.Math.PI');
+  DCL NEWSB   ENTRY RETURNS(HANDLE JAVA('java.lang.StringBuilder')) OPTIONS(JAVA) EXT('java.lang.StringBuilder.new');
+  DCL APPEND  ENTRY RETURNS(HANDLE JAVA('java.lang.StringBuilder')) OPTIONS(JAVA) EXT('java.lang.StringBuilder.append');
+  DCL REVERSE ENTRY RETURNS(HANDLE JAVA('java.lang.StringBuilder')) OPTIONS(JAVA) EXT('java.lang.StringBuilder.reverse');
+  DCL NEWMAP  ENTRY RETURNS(HANDLE JAVA('java.util.TreeMap')) OPTIONS(JAVA) EXT('java.util.TreeMap.new');
+  DCL PUTM    ENTRY OPTIONS(JAVA) EXT('java.util.Map.put');
+  DCL GETM    ENTRY RETURNS(HANDLE JAVA('Object')) OPTIONS(JAVA) EXT('java.util.Map.get');
+  DCL MSIZE   ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.util.Map.size');
+  DCL SECONDS ENTRY RETURNS(HANDLE JAVA('java.util.concurrent.TimeUnit')) OPTIONS(JAVA) EXT('java.util.concurrent.TimeUnit.SECONDS');
+  DCL TOMILLIS ENTRY RETURNS(FIXED BIN(63)) OPTIONS(JAVA) EXT('java.util.concurrent.TimeUnit.toMillis');
+  DCL EXITCLOSE ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('javax.swing.JFrame.EXIT_ON_CLOSE');
+  DCL NEWINT  ENTRY RETURNS(HANDLE JAVA('java.math.BigInteger')) OPTIONS(JAVA) EXT('java.math.BigInteger.new');
+  DCL POW     ENTRY RETURNS(HANDLE JAVA('java.math.BigInteger')) OPTIONS(JAVA) EXT('java.math.BigInteger.pow');
+  DCL L HANDLE JAVA('java.util.List'), O HANDLE JAVA('Object'), S HANDLE JAVA('String');
+  DCL SB HANDLE JAVA('java.lang.StringBuilder'), N FIXED BIN(31), C CHAR(20) VAR;
+  DCL M HANDLE JAVA('java.util.Map'), OS HANDLE JAVA('Object') STATIC, T HANDLE JAVA('java.util.concurrent.TimeUnit');
+  DCL B HANDLE JAVA('java.math.BigInteger');
+  DCL A(3) HANDLE JAVA('java.lang.StringBuilder'), I FIXED BIN;
+  DCL 1 ST(2), 2 H HANDLE JAVA('Object'), 2 K FIXED BIN;
+  DCL BH HANDLE JAVA('Object') BASED(P), P POINTER;
+  DCL CH HANDLE JAVA('Object') CONTROLLED;
+
+  /* a list: PL/I values go in as String, Long, Double and BigDecimal objects */
+  L = NEWLIST();
+  IF ADD(L, 'apple') THEN PUT SKIP LIST('added');
+  N = ADD(L, 42);
+  N = ADD(L, 2.5E0);
+  N = ADD(L, 1.25);
+  PUT SKIP LIST(LSIZE(L), TOSTR(L), L);
+  O = GET(L, 0);
+  C = O;
+  S = GET(L, 0);
+  N = GET(L, 1);
+  PUT SKIP LIST(C, 'string: ' || S, N + 1);
+
+  /* static fields, a StringBuilder (each append returns the builder) */
+  PUT SKIP LIST(MAXINT(), PI(), EXITCLOSE());
+  SB = NEWSB();
+  SB = APPEND(SB, 'abc');
+  SB = APPEND(APPEND(SB, 123), '!');
+  C = REVERSE(SB);
+  PUT SKIP LIST(C);
+
+  /* NULL(), and = compares identity */
+  O = SYSNULL();
+  IF O = NULL() THEN PUT SKIP LIST('null');
+  O = L;
+  IF O = L & O ^= SB THEN PUT SKIP LIST('same');
+
+  /* a map passed to a PL/I procedure (by reference) and a procedure returning an object */
+  M = NEWMAP();
+  CALL FILL(M, 3);
+  PUT SKIP LIST(MSIZE(M), M, GETM(M, 'only'));
+  OS = M;
+  PUT SKIP LIST(MSIZE(OS), MAKE('x') || '!');
+
+  /* an enum constant, BigInteger */
+  T = SECONDS();
+  PUT SKIP LIST(T, TOMILLIS(T, 5));
+  B = NEWINT('2');
+  PUT SKIP LIST(POW(B, 100));
+
+  /* arrays and structures of objects; BASED and CONTROLLED */
+  DO I = 1 TO 3; A(I) = NEWSB('s' || TRIM(CHAR(I))); END;
+  A(2) = APPEND(A(2), '!');
+  PUT SKIP LIST(A(1), A(2), A(3));
+  ST(1).H = A(3); ST(2).H = 'two'; ST.K = 5;
+  PUT SKIP LIST(ST(1).H, ST(2).H, ST(2).K);
+  ALLOCATE BH; BH = A(1); PUT SKIP LIST(BH); FREE BH;
+  ALLOCATE CH; CH = 3.5E0; PUT SKIP LIST(CH); FREE CH;
+  CALL SHOW(A);
+
+  /* errors: a constructor that throws, a value of the wrong class, a call on null */
+  ON ERROR BEGIN; PUT SKIP LIST('ERROR', ONCODE()); GO TO E2; END;
+  B = NEWINT('12x');
+E2: ON ERROR BEGIN; PUT SKIP LIST('ERROR', ONCODE()); GO TO E3; END;
+  S = GET(L, 1);
+E3: ON ERROR SYSTEM;
+  O = SYSNULL();
+  PUT SKIP LIST(MSIZE(O));
+
+FILL: PROC(MAP, N);
+  DCL MAP HANDLE JAVA('java.util.Map'), N FIXED BIN(31), I FIXED BIN(31);
+  DO I = 1 TO N;
+    CALL PUTM(MAP, 'k' || TRIM(CHAR(I)), I * 10);
+  END;
+  PUT SKIP LIST(MAP);
+  MAP = NEWMAP();
+  CALL PUTM(MAP, 'only', 1);
+END FILL;
+
+MAKE: PROC(S) RETURNS(HANDLE JAVA('String'));
+  DCL S CHAR(*);
+  RETURN(S || S);
+END MAKE;
+
+SHOW: PROC(X);
+  DCL X(*) HANDLE JAVA('java.lang.StringBuilder');
+  PUT SKIP LIST(HBOUND(X, 1), X(2));
+END SHOW;
+END JAVAOBJ;

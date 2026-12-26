@@ -1,0 +1,4 @@
+err_javaobj2.pli:4: error: SIZE: no method java.util.List.size can take no arguments; there are:
+    int java.util.List.size()
+  (an instance method takes the object it is called on, a HANDLE JAVA, as its first argument)
+[exit 1]

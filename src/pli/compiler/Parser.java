@@ -516,6 +516,7 @@ final class Parser {
         if (into.typeName == null) into.typeName = from.typeName;
         if (into.ordType == null) into.ordType = from.ordType;
         if (into.handleType == null) into.handleType = from.handleType;
+        if (into.javaType == null) into.javaType = from.javaType;
         into.union |= from.union;
         if (into.align == 0) into.align = from.align;
         into.strFlags |= from.strFlags;
@@ -835,6 +836,16 @@ final class Parser {
                     a.ordType = typeRef();
                     break;
                 case "HANDLE":
+                    if (atKw("JAVA") && peek(1).is("(")) {
+                        // HANDLE JAVA('java.util.ArrayList'): a Java object
+                        next();
+                        expect("(");
+                        Token jn = next();
+                        if (jn.type != T.STRING) throw err("expected the Java class name as a string in HANDLE JAVA('...')");
+                        a.javaType = jn.text.trim();
+                        expect(")");
+                        break;
+                    }
                     a.handleType = typeRef();
                     a.isPtr = true;
                     break;

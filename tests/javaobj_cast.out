@@ -1,0 +1,3 @@
+text
+PL/I: ERROR condition raised at line 9 in procedure JCAST: a java.lang.Integer cannot be assigned to a HANDLE JAVA('java.lang.CharSequence')
+[exit 3]

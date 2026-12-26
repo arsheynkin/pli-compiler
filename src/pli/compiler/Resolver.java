@@ -1525,6 +1525,12 @@ final class Resolver {
         }
         if (a.handleType != null && special == 1 && a.scale == null && a.base == null && !a.isChar && !a.isBit)
             return Type.handle(a.handleType);
+        if (a.javaType != null) {
+            if (special > 0 || a.scale != null || a.base != null || a.prec != null || a.isChar || a.isBit || a.varying
+                    || a.pic != null || a.complex)
+                throw new CompileError(line, "HANDLE JAVA gives the whole type" + (name != null ? " of " + name : ""));
+            return Type.jobj(JavaLink.handleClass(a.javaType, line));
+        }
         if (a.pic != null) {
             if (special > 0 || a.scale != null || a.base != null || a.prec != null || a.isChar || a.isBit || a.varying)
                 throw new CompileError(line, "PICTURE gives the whole type" + (name != null ? " of " + name : "")
@@ -2691,6 +2697,21 @@ final class Resolver {
     /** forArg: an argument passed to a parameter of type to (EVENT, TASK and AREA may be passed). */
     static void checkAssignable(Type from, Type to, int line, boolean forArg) {
         if (from.kind == Kind.VOID) throw new CompileError(line, "a procedure without RETURNS has no value");
+        if (to.kind == Kind.JOBJ) {
+            if (from.kind == Kind.JOBJ) {
+                if (!JavaLink.mayHold(to.javaClass(), from.javaClass()))
+                    throw new CompileError(line, "a " + to + " can never hold a " + from.javaClass() + " object");
+                return;
+            }
+            if (from.isNullPtr()) return;
+            if (from.isData() && JavaLink.dataToObject(from, to.javaClass()) != null) return;
+            throw new CompileError(line, "cannot assign " + (from.isData() ? "a value of type " : "a ") + from + " to a " + to);
+        }
+        if (from.kind == Kind.JOBJ) {
+            if (to.isData() && JavaLink.objectToData(from.javaClass(), to)) return;
+            throw new CompileError(line, "cannot assign a " + from + " to a " + to
+                    + (to.isData() ? " (only CHARACTER takes any object, by its toString())" : ""));
+        }
         if (to.isData()) {
             if (!from.isData()) throw new CompileError(line, "cannot assign a " + from + " value to a " + to + " variable");
             if (from.ord() != to.ord())
@@ -3362,7 +3383,8 @@ final class Resolver {
             } else {
                 Type t = resolveExpr(di.expr, b, ctx, true);
                 if (t.kind == Kind.VOID) throw new CompileError(di.line, "data item has no value");
-                if (!t.isData()) throw new CompileError(di.line, "a " + t + " cannot be written by PUT");
+                if (!t.isData() && !(t.kind == Kind.JOBJ && !(di.expr instanceof Ref && ((Ref) di.expr).kind == RefKind.ARRAY)))
+                    throw new CompileError(di.line, "a " + t + " cannot be written by PUT");
             }
         }
     }
@@ -3444,6 +3466,9 @@ final class Resolver {
                     x.operandType = TypeRules.compare(l, r, x.line);
                     if (x.operandType.kind == Kind.PTR && !x.op.equals("=") && !x.op.equals("^="))
                         throw new CompileError(x.line, "pointers can only be compared with = and ^=");
+                    if (x.operandType.kind == Kind.JOBJ && !x.op.equals("=") && !x.op.equals("^="))
+                        throw new CompileError(x.line, "HANDLE JAVA values can only be compared with = and ^= (the same object, or not);"
+                                + " call compareTo or equals to compare their contents");
                     if (x.operandType.kind == Kind.CPLX && !x.op.equals("=") && !x.op.equals("^="))
                         throw new CompileError(x.line, "complex values can only be compared with = and ^= (compare ABS(z) or REAL(z))");
                     return Type.BOOL;
@@ -3461,8 +3486,9 @@ final class Resolver {
                     return x.operandType;
                 case "||":
                     if (l.kind == Kind.VOID || r.kind == Kind.VOID) throw new CompileError(x.line, "operand has no value");
-                    if (!l.isData() || !r.isData()) throw new CompileError(x.line, "'||' cannot be applied to a "
-                            + (l.isData() ? r : l));
+                    // a Java object is concatenated as its toString()
+                    if (!(l.isData() || l.kind == Kind.JOBJ) || !(r.isData() || r.kind == Kind.JOBJ))
+                        throw new CompileError(x.line, "'||' cannot be applied to a " + (l.isData() || l.kind == Kind.JOBJ ? r : l));
                     if (l.isBitLike() && r.isBitLike()) x.operandType = Type.bit(l.len + r.len);
                     else x.operandType = Type.CHARVAR;
                     return x.operandType;
@@ -4072,20 +4098,21 @@ final class Resolver {
                             + param.type + " (it has " + av.type + ")");
                 shapes.add(new JavaLink.ArgShape(av.type, true));
             } else {
-                if (!at.isData()) throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " is a " + at
+                if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr())
+                    throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " is a " + at
                         + ", which cannot be passed to a Java method");
                 if (param != null) checkAssignable(at, param.type, r.line, true);
                 shapes.add(new JavaLink.ArgShape(param != null ? param.type : at, false));
             }
         }
         Class<?> cls = JavaLink.findClass(p.javaClass, p.name, r.line);
-        java.lang.reflect.Method m = JavaLink.choose(cls, p.javaMethod, shapes, p.name, r.line);
+        java.lang.reflect.Member m = JavaLink.choose(cls, p.javaMethod, shapes, p.name, r.line);
         r.jmethod = m;
         r.jowner = JavaLink.owner(cls, m);
         if (p.ret.kind != Kind.VOID) {
-            if (m.getReturnType() == void.class)
+            if (JavaLink.valueClass(m) == void.class)
                 throw new CompileError(r.line, p.name + " has RETURNS(" + p.ret + "), but " + JavaLink.signature(m) + " returns nothing");
-            checkAssignable(JavaLink.resultType(m.getReturnType()), p.ret, r.line, false);
+            checkAssignable(JavaLink.resultType(JavaLink.valueClass(m), p.ret), p.ret, r.line, false);
         } else if (!allowVoid) {
             throw new CompileError(r.line, "OPTIONS(JAVA) entry " + p.name + " has no RETURNS attribute and cannot be used as a"
                     + " function (declare RETURNS(...) for the result of " + JavaLink.signature(m) + ")");

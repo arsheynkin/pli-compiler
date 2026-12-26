@@ -1,0 +1,2 @@
+err_javaobj.pli:5: error: a HANDLE JAVA('java.util.List') can never hold a java.lang.String object
+[exit 1]
