@@ -1,0 +1,73 @@
+/* Java fields: read as FIELD(object), set as FIELD(object) = value (a pseudovariable);
+   a static field is FIELD() */
+JFIELDS: PROC OPTIONS(MAIN);
+  DCL NEW_POINT ENTRY RETURNS(HANDLE JAVA('java.awt.Point')) OPTIONS(JAVA) EXT('java.awt.Point.new');
+  DCL PX ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.Point.x');
+  DCL PY ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.Point.y');
+  DCL NEW_RECT ENTRY RETURNS(HANDLE JAVA('java.awt.Rectangle')) OPTIONS(JAVA) EXT('java.awt.Rectangle.new');
+  DCL WIDTH ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.Rectangle.width');
+  DCL HEIGHT ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.Rectangle.height');
+  DCL AREA ENTRY RETURNS(FLOAT) OPTIONS(JAVA) EXT('java.awt.Rectangle.getWidth');
+
+  DCL COUNTER ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('plitest.Helpers.counter');
+  DCL LABEL ENTRY RETURNS(CHAR(20) VAR) OPTIONS(JAVA) EXT('plitest.Helpers.label');
+  DCL LIMIT ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('plitest.Helpers.LIMIT');
+
+  DCL NEW_BOX ENTRY RETURNS(HANDLE JAVA('plitest.Helpers.Box')) OPTIONS(JAVA) EXT('plitest.Helpers.Box.new');
+  DCL B_N ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('plitest.Helpers.Box.n');
+  DCL B_X ENTRY RETURNS(FLOAT) OPTIONS(JAVA) EXT('plitest.Helpers.Box.x');
+  DCL B_FLAG ENTRY RETURNS(BIT(1)) OPTIONS(JAVA) EXT('plitest.Helpers.Box.flag');
+  DCL B_C ENTRY RETURNS(CHAR(1)) OPTIONS(JAVA) EXT('plitest.Helpers.Box.c');
+  DCL B_NAME ENTRY RETURNS(CHAR(8)) OPTIONS(JAVA) EXT('plitest.Helpers.Box.name');
+  DCL B_AMOUNT ENTRY RETURNS(FIXED DEC(9,2)) OPTIONS(JAVA) EXT('plitest.Helpers.Box.amount');
+  DCL B_NEXT ENTRY RETURNS(HANDLE JAVA('plitest.Helpers.Box')) OPTIONS(JAVA) EXT('plitest.Helpers.Box.next');
+  DCL B_ID ENTRY RETURNS(CHAR(5) VAR) OPTIONS(JAVA) EXT('plitest.Helpers.Box.id');
+
+  DCL P HANDLE JAVA('java.awt.Point'), R HANDLE JAVA('java.awt.Rectangle');
+  DCL (B, B2) HANDLE JAVA('plitest.Helpers.Box'), N FIXED BIN(31), I FIXED BIN(31);
+
+  /* instance fields of JDK classes */
+  P = NEW_POINT(3, 4);
+  PUT SKIP LIST('point', PX(P), PY(P));
+  PX(P) = PX(P) * 10;
+  PY(P) = -1;
+  PUT SKIP LIST(P);
+  R = NEW_RECT(0, 0, 2, 3);
+  WIDTH(R), HEIGHT(R) = 7;                 /* two targets */
+  PUT SKIP LIST(WIDTH(R) * HEIGHT(R), AREA(R));
+
+  /* static fields */
+  PUT SKIP LIST('counter', COUNTER(), LABEL(), LIMIT());
+  DO I = 1 TO 5;
+    COUNTER() = COUNTER() + I;
+  END;
+  LABEL() = 'set by ' || 'PL/I';
+  PUT SKIP LIST('counter', COUNTER(), LABEL());
+
+  /* each kind of field: the value is converted to RETURNS(...), then to the field's class */
+  B = NEW_BOX();
+  PUT SKIP LIST(B);
+  B_N(B) = 1.9;                            /* FIXED BIN(31): 1 */
+  B_X(B) = 1 / 4;
+  B_FLAG(B) = 5 > 2;
+  B_C(B) = 'xyz';
+  B_NAME(B) = 'abc';                       /* CHAR(8): padded */
+  B_AMOUNT(B) = 12.345;                    /* FIXED DEC(9,2): 12.34 */
+  PUT SKIP LIST(B);
+  PUT SKIP LIST('[' || B_NAME(B) || ']', B_ID(B));
+  B2 = NEW_BOX();
+  B_NEXT(B) = B2;
+  B_N(B_NEXT(B)) = 42;                     /* a field of a field */
+  PUT SKIP LIST(B_N(B2), B_NEXT(B2) = SYSNULL());
+  B_NEXT(B) = SYSNULL();
+  PUT SKIP LIST(B_NEXT(B) = SYSNULL());
+
+  /* a field of a null object */
+  ON ERROR BEGIN;
+    PUT SKIP LIST('ERROR', ONCODE());
+    GO TO DONE;
+  END;
+  B = SYSNULL();
+  B_N(B) = 1;
+DONE:
+END JFIELDS;

@@ -95,6 +95,12 @@ public final class JavaCall {
         return o;
     }
 
+    /** the object whose field is used */
+    public static Object recvField(Object o, String entry) {
+        if (o == null) throw RT.signal("ERROR", "the field " + entry + " of a null object (SYSNULL) was used");
+        return o;
+    }
+
     private static RuntimeException notA(Object o, String what) {
         return RT.signal("ERROR", o == null ? "a null HANDLE JAVA (SYSNULL) has no " + what + " value"
                 : "a " + o.getClass().getName() + " has no " + what + " value");

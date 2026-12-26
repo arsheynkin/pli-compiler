@@ -1565,7 +1565,7 @@ final class CodeGen {
         void genJavaCall(Ref r) {
             Proc p = r.proc;
             java.lang.reflect.Member mem = r.jmethod;
-            String what = p.name + " (" + mem.getDeclaringClass().getName() + "." + (mem instanceof java.lang.reflect.Constructor ? "new" : mem.getName()) + ")";
+            String what = javaWhat(r);
             boolean inst = JavaLink.isInstance(mem), ctor = mem instanceof java.lang.reflect.Constructor;
             Class<?>[] pts = mem instanceof java.lang.reflect.Executable ? ((java.lang.reflect.Executable) mem).getParameterTypes() : new Class<?>[0];
             int first = inst ? 1 : 0;
@@ -1573,17 +1573,7 @@ final class CodeGen {
                 code.newObject(r.jowner);
                 code.op(DUP, 1);
             }
-            if (inst) {
-                // the object the method is called on: it must be of the method's class, and not null
-                Expr a = r.args.get(0);
-                Type decl = p.checked ? p.params.get(0).type : a.type;
-                genAs(a, decl);
-                String owner = r.jowner.replace('/', '.');
-                if (!JavaLink.fits(owner, decl.javaClass())) castCheck(owner, what);
-                code.sconst(what);
-                bj("recv", "(" + OBJ + S + ")" + OBJ);
-                if (!owner.equals("java.lang.Object")) code.checkcast(r.jowner);
-            }
+            if (inst) genReceiver(r, what);
             for (int i = 0; i < pts.length; i++) {
                 Expr a = r.args.get(first + i);
                 Class<?> c = pts[i];
@@ -1612,7 +1602,8 @@ final class CodeGen {
             code.place(start);
             Class<?> rc = JavaLink.valueClass(mem);
             if (mem instanceof java.lang.reflect.Field) {
-                code.getstatic(r.jowner, mem.getName(), JavaLink.desc(rc));
+                if (inst) code.getfield(r.jowner, mem.getName(), JavaLink.desc(rc));
+                else code.getstatic(r.jowner, mem.getName(), JavaLink.desc(rc));
             } else if (ctor) {
                 code.invokeInit(r.jowner, JavaLink.desc((java.lang.reflect.Executable) mem));
             } else {
@@ -1633,7 +1624,7 @@ final class CodeGen {
             if (p.ret.kind == Kind.VOID) {
                 if (from != null) code.op(from.slots() == 2 ? POP2 : POP, -from.slots());
             } else {
-                convert(from, p.ret);
+                convertStore(from, p.ret); // a RETURNS(CHAR(8)) result has 8 characters, as a PL/I function's does
             }
             // CHARACTER arrays: the method may have stored strings of other lengths (or null)
             for (int i = 0; i < pts.length; i++) {
@@ -1643,6 +1634,36 @@ final class CodeGen {
                 code.iconst(av.type.len);
                 bj(av.type.varying ? "fitV" : "fitS", "(Lpli/runtime/PArr;I)V");
             }
+        }
+
+        /** the object an instance method is called on, or whose field is used: of the member's class, and not null */
+        private void genReceiver(Ref r, String what) {
+            Expr a = r.args.get(0);
+            Type decl = r.proc.checked ? r.proc.params.get(0).type : a.type;
+            genAs(a, decl);
+            String owner = r.jowner.replace('/', '.');
+            if (!JavaLink.fits(owner, decl.javaClass())) castCheck(owner, what);
+            code.sconst(what);
+            bj(r.jmethod instanceof java.lang.reflect.Field ? "recvField" : "recv", "(" + OBJ + S + ")" + OBJ);
+            if (!owner.equals("java.lang.Object")) code.checkcast(r.jowner);
+        }
+
+        static String javaWhat(Ref r) {
+            java.lang.reflect.Member mem = r.jmethod;
+            return r.proc.name + " (" + mem.getDeclaringClass().getName() + "."
+                    + (mem instanceof java.lang.reflect.Constructor ? "new" : mem.getName()) + ")";
+        }
+
+        /** FIELD(object) = value, or FIELD() = value: the value as RETURNS(...), then putfield or putstatic */
+        void genJavaStore(Ref r, Gen vg, Type vt) {
+            java.lang.reflect.Field f = (java.lang.reflect.Field) r.jmethod;
+            boolean inst = !java.lang.reflect.Modifier.isStatic(f.getModifiers());
+            if (inst) genReceiver(r, javaWhat(r));
+            vg.gen();
+            convertStore(vt, r.proc.ret);
+            javaArg(r.proc.ret, f.getType());
+            if (inst) code.putfield(r.jowner, f.getName(), JavaLink.desc(f.getType()));
+            else code.putstatic(r.jowner, f.getName(), JavaLink.desc(f.getType()));
         }
 
         private void bj(String name, String desc) {
@@ -2796,6 +2817,10 @@ final class CodeGen {
 
         /** Store a value (produced by vg, of type vt) into a scalar / element / SUBSTR target. */
         void genStore(Ref t, Gen vg, Type vt) {
+            if (t.kind == RefKind.CALL && t.jmethod instanceof java.lang.reflect.Field) {
+                genJavaStore(t, vg, vt);
+                return;
+            }
             switch (t.kind) {
                 case SCALAR: {
                     Var v = t.var;

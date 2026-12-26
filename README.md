@@ -282,8 +282,8 @@ the ones that are not nested in another procedure. Exactly one unit of a program
 
 ### Calling Java methods
 
-An `ENTRY` declared with `OPTIONS(JAVA)` is a public method, constructor or static
-field of a Java class. `EXTERNAL('package.Class.method')` names it, case and all:
+An `ENTRY` declared with `OPTIONS(JAVA)` is a public method, constructor or field
+of a Java class. `EXTERNAL('package.Class.method')` names it, case and all:
 
 ```pli
 DCL JSQRT ENTRY(FLOAT BIN(53)) RETURNS(FLOAT BIN(53))
@@ -339,8 +339,8 @@ plic -cp classes:lib/util.jar -r prog.pli
   there.
 * **Not supported:** passing structures, entries, pointers or areas; varargs methods
   (unless the varargs array is passed whole); static methods of interfaces (such as
-  `List.of`: wrap them in a static method of a class); instance fields, and
-  assigning to fields; using the entry as an `ENTRY` value.
+  `List.of`: wrap them in a static method of a class); using the entry as an
+  `ENTRY` value.
 
 #### Java objects
 
@@ -368,9 +368,24 @@ PUT LIST(SIZE(M), M, MAXINT());  /* 1  {one=1}  2147483647 */
   when the program runs. Calling a method on `NULL()` raises `ERROR`.
 * **Constructors** are named `new`: `EXT('java.util.ArrayList.new')`. Overloaded
   constructors are chosen from the arguments, as methods are.
-* **Static fields** are read by a call with no arguments:
-  `EXT('java.lang.Integer.MAX_VALUE')`, or an enum constant such as
-  `EXT('java.util.concurrent.TimeUnit.SECONDS')`.
+* **Fields.** When the class has no method of the name, the entry is its public
+  field. A static field is read with no arguments: `EXT('java.lang.Integer.MAX_VALUE')`,
+  or an enum constant such as `EXT('java.util.concurrent.TimeUnit.SECONDS')`. A
+  field of each object takes the object as its only argument. The entry is also a
+  pseudovariable, so a field that is not `final` is set by assigning to it:
+
+  ```pli
+  DCL WIDTH ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.awt.Dimension.width');
+  N = WIDTH(D);                    /* D: a HANDLE JAVA('java.awt.Dimension') */
+  WIDTH(D) = N * 2;
+  COUNTER() = COUNTER() + 1;       /* a static field */
+  ```
+
+  The value is converted to the `RETURNS` type, as a value assigned to a variable
+  of that type would be, then to the field's class. A field can be set only by an
+  assignment statement, not by `GET` or as a `DO` variable. Using a field of a null
+  object raises `ERROR`. A `RETURNS(CHARACTER(n))` result, of a field or a method,
+  has n characters, padded or cut.
 * **Assignment.** A handle takes:
   * another handle whose class fits. One whose class may fit, such as an `Object`
     assigned to a `String` handle, is checked when the program runs, and a mismatch
@@ -396,9 +411,9 @@ PUT LIST(SIZE(M), M, MAXINT());  /* 1  {one=1}  2147483647 */
   `SwingUtilities.invokeAndWait`, and handle its events in [callbacks](#callbacks),
   which Swing calls on its thread: `examples/calculator.pli` does both.
 
-`tests/javaobjects.pli` shows each of these. `tests/jdbc_direct.pli` uses JDBC with
-no wrapper: `DriverManager.getConnection`, then `Connection`, `PreparedStatement`
-and `ResultSet` methods. The [PLIDB](#databases-plidb) library is still the
+`tests/javaobjects.pli` shows each of these, and `tests/javafields.pli` the fields.
+`tests/jdbc_direct.pli` uses JDBC with no wrapper: `DriverManager.getConnection`,
+then `Connection`, `PreparedStatement` and `ResultSet` methods. The [PLIDB](#databases-plidb) library is still the
 shorter way to use a database.
 
 #### Callbacks

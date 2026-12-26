@@ -1,0 +1,12 @@
+point                   3                       4
+java.awt.Point[x=30,y=-1]
+49                      7.00000E+00
+counter                 0                       start                   10
+counter                 15                      set by PL/I
+Box[0 0.0 false ? null 0]
+Box[1 0.25 true x abc      12.34]
+[abc     ]              box
+42                      '1'B
+'1'B
+ERROR                   1000
+[exit 0]

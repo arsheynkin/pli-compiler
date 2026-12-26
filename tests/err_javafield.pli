@@ -1,0 +1,5 @@
+/* a final Java field cannot be assigned to */
+ERRJF: PROC OPTIONS(MAIN);
+  DCL MAXV ENTRY RETURNS(FIXED BIN(31)) OPTIONS(JAVA) EXT('java.lang.Integer.MAX_VALUE');
+  MAXV() = 0;
+END ERRJF;

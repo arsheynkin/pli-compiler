@@ -301,6 +301,12 @@ final class Code {
         u2(cf.fieldRef(owner, name, desc));
     }
 
+    void putfield(String owner, String name, String desc) {
+        adjust(-1 - slots(desc));
+        u1(181); // PUTFIELD
+        u2(cf.fieldRef(owner, name, desc));
+    }
+
     void getfield(String owner, String name, String desc) {
         adjust(-1 + slots(desc));
         u1(GETFIELD);

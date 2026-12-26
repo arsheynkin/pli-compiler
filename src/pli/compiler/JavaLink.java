@@ -320,8 +320,9 @@ final class JavaLink {
 
     /**
      * What EXTERNAL('pkg.Class.name') calls with these arguments: the public method that fits them best
-     * (an instance method takes the object as its first argument), a constructor (name "new"), or, with
-     * no arguments and no method of that name, a public static field.
+     * (an instance method takes the object as its first argument), a constructor (name "new"), or, when
+     * no method has that name, a public field: a static one with no arguments, an instance one with the
+     * object as the only argument.
      */
     static Member choose(Class<?> cls, String name, List<ArgShape> args, String entry, int line) {
         if (!Modifier.isPublic(cls.getModifiers()))
@@ -343,15 +344,25 @@ final class JavaLink {
             }
         }
         if (named.isEmpty()) {
-            Field f = staticField(cls, name);
+            Field f = publicField(cls, name);
             if (f != null) {
-                if (!args.isEmpty())
-                    throw new CompileError(line, entry + ": " + cls.getName() + "." + name + " is a field, not a method: call it with no arguments");
+                String fn = cls.getName() + "." + name;
+                if (Modifier.isStatic(f.getModifiers())) {
+                    if (!args.isEmpty())
+                        throw new CompileError(line, entry + ": " + fn + " is a static field, not a method: use it with no arguments");
+                } else {
+                    if (args.size() != 1)
+                        throw new CompileError(line, entry + ": " + fn + " is a field of each object: give the object, a HANDLE JAVA('"
+                                + cls.getName() + "'), as the only argument");
+                    if (receiverScore(cls, args.get(0)) < 0)
+                        throw new CompileError(line, entry + ": the field " + fn + " needs the object it belongs to, a HANDLE JAVA('"
+                                + cls.getName() + "'), not " + describe(args));
+                }
                 if (f.getType().isArray())
-                    throw new CompileError(line, entry + ": the field " + cls.getName() + "." + name + " is an array, which cannot be given to PL/I");
+                    throw new CompileError(line, entry + ": the field " + fn + " is an array, which cannot be given to PL/I");
                 return f;
             }
-            throw new CompileError(line, entry + ": the Java class " + cls.getName() + " has no public method or static field " + name);
+            throw new CompileError(line, entry + ": the Java class " + cls.getName() + " has no public method or field " + name);
         }
         Executable best = null;
         int bestScore = -1;
@@ -405,10 +416,9 @@ final class JavaLink {
         return a.getName().equals(b.getName()) && java.util.Arrays.equals(a.getParameterTypes(), b.getParameterTypes());
     }
 
-    private static Field staticField(Class<?> cls, String name) {
+    private static Field publicField(Class<?> cls, String name) {
         try {
-            Field f = cls.getField(name);
-            return Modifier.isStatic(f.getModifiers()) ? f : null;
+            return cls.getField(name);
         } catch (NoSuchFieldException e) {
             return null;
         }
@@ -517,7 +527,8 @@ final class JavaLink {
     static String signature(Member mem) {
         if (mem instanceof Field) {
             Field f = (Field) mem;
-            return "static " + f.getType().getSimpleName() + " " + f.getDeclaringClass().getName() + "." + f.getName();
+            return (Modifier.isStatic(f.getModifiers()) ? "static " : "") + (Modifier.isFinal(f.getModifiers()) ? "final " : "")
+                    + f.getType().getSimpleName() + " " + f.getDeclaringClass().getName() + "." + f.getName();
         }
         Executable m = (Executable) mem;
         boolean ctor = m instanceof Constructor;
@@ -569,7 +580,7 @@ final class JavaLink {
 
     /** an instance method: called on its first argument */
     static boolean isInstance(Member m) {
-        return m instanceof Method && !Modifier.isStatic(m.getModifiers());
+        return (m instanceof Method || m instanceof Field) && !Modifier.isStatic(m.getModifiers());
     }
 
     /** the PL/I type the Java result is converted from (before it becomes the RETURNS type) */

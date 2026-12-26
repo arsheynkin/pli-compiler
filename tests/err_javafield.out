@@ -1,0 +1,2 @@
+err_javafield.pli:4: error: MAXV: static final int java.lang.Integer.MAX_VALUE is final, so it cannot be assigned to
+[exit 1]

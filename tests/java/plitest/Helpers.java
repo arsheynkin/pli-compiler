@@ -22,6 +22,24 @@ public class Helpers {
     public static String kind(String x) { return "String"; }
     public static String kind(char x) { return "char"; }
 
+    /** fields that tests/javafields.pli reads and sets */
+    public static int counter;
+    public static String label = "start";
+    public static final int LIMIT = 10;
+
+    /** an object with fields of several kinds */
+    public static class Box {
+        public long n;
+        public double x;
+        public boolean flag;
+        public char c = '?';
+        public String name;
+        public java.math.BigDecimal amount = java.math.BigDecimal.ZERO;
+        public Box next;
+        public final String id = "box";
+        public String toString() { return "Box[" + n + " " + x + " " + flag + " " + c + " " + name + " " + amount + "]"; }
+    }
+
     /** a nested class: named Helpers.Inner in EXTERNAL('...') */
     public static class Inner {
         public static String where() { return "inner"; }

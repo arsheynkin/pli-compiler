@@ -1,0 +1,2 @@
+err_javafield2.pli:5: error: GETX is double java.awt.Point.getX(), a method; only a Java field can be assigned to
+[exit 1]

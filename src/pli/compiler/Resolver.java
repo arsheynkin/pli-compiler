@@ -61,6 +61,10 @@ final class Resolver {
     private final Set<String> importKeys = new HashSet<>();
     /** the expression being resolved is in a context that takes an ENTRY value (no call) */
     private boolean entryCtx;
+    /** the OPTIONS(JAVA) reference being resolved is the target of an assignment (a field pseudovariable) */
+    private boolean javaAssign;
+    /** a Java field may be the target here (an assignment statement, not GET or a DO variable) */
+    private boolean javaTargetOk;
 
     private static final Object BUILTIN = new Object();
 
@@ -2604,7 +2608,12 @@ final class Resolver {
         boolean arrayTarget = false;
         for (Expr t : a.targets) {
             Ref r = (Ref) t;
-            resolveTarget(r, b, ctx);
+            javaTargetOk = true;
+            try {
+                resolveTarget(r, b, ctx);
+            } finally {
+                javaTargetOk = false;
+            }
             if (r.kind == RefKind.ARRAY) arrayTarget = true;
         }
         boolean entryTargets = true;
@@ -2650,8 +2659,23 @@ final class Resolver {
     }
 
     private void resolveTarget(Ref r, Block b, Ctx ctx) {
+        boolean fieldOk = javaTargetOk;
+        javaTargetOk = false;
+        if (r.args == null && r.names.size() == 1 && lookup(r, b) instanceof Proc && ((Proc) lookup(r, b)).javaClass != null)
+            throw new CompileError(r.line, r.fullName() + " is an OPTIONS(JAVA) entry: to set a field, write " + r.fullName()
+                    + "(object) = value, or " + r.fullName() + "() = value for a static field");
         entryCtx = true; // an ENTRY variable on the left is assigned to, not called
-        resolveRef(r, b, ctx, true, false);
+        javaAssign = r.args != null; // FIELD(object) = value: the entry is a pseudovariable
+        try {
+            resolveRef(r, b, ctx, true, false);
+        } finally {
+            javaAssign = false;
+        }
+        if (r.kind == RefKind.CALL && r.jmethod instanceof java.lang.reflect.Field) {
+            if (!fieldOk)
+                throw new CompileError(r.line, r.proc.name + ": a Java field can be set only by an assignment statement (FIELD(object) = value)");
+            return;
+        }
         switch (r.kind) {
             case SCALAR:
             case ELEMENT:
@@ -4072,6 +4096,8 @@ final class Resolver {
     /** A call of procedure p, or (via != null) through ENTRY variable via whose signature is p. */
     /** a call of an OPTIONS(JAVA) entry: the arguments, and the Java method that suits them */
     private void resolveJavaCall(Ref r, Proc p, Block b, Ctx ctx, boolean allowVoid) {
+        boolean assigning = javaAssign;
+        javaAssign = false; // not for the arguments
         r.kind = RefKind.CALL;
         r.proc = p;
         List<Expr> args = r.args == null ? new ArrayList<>() : r.args;
@@ -4145,6 +4171,22 @@ final class Resolver {
             }
         }
         r.jowner = JavaLink.owner(cls, m);
+        if (assigning) {
+            if (!(m instanceof java.lang.reflect.Field))
+                throw new CompileError(r.line, p.name + " is " + JavaLink.signature(m) + ", a "
+                        + (m instanceof java.lang.reflect.Constructor ? "constructor" : "method")
+                        + "; only a Java field can be assigned to");
+            if (java.lang.reflect.Modifier.isFinal(m.getModifiers()))
+                throw new CompileError(r.line, p.name + ": " + JavaLink.signature(m) + " is final, so it cannot be assigned to");
+            if (p.ret.kind == Kind.VOID)
+                throw new CompileError(r.line, p.name + " needs RETURNS(...) to be assigned to: the PL/I type of "
+                        + JavaLink.signature(m) + ", which the value is converted to first");
+            // the value becomes RETURNS(...), then the field's class, as an argument of a call would
+            if (JavaLink.score(((java.lang.reflect.Field) m).getType(), new JavaLink.ArgShape(p.ret, false)) < 0)
+                throw new CompileError(r.line, p.name + ": a " + p.ret + " cannot be stored in " + JavaLink.signature(m));
+            r.type = p.ret;
+            return;
+        }
         if (p.ret.kind != Kind.VOID) {
             if (JavaLink.valueClass(m) == void.class)
                 throw new CompileError(r.line, p.name + " has RETURNS(" + p.ret + "), but " + JavaLink.signature(m) + " returns nothing");

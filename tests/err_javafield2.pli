@@ -1,0 +1,6 @@
+/* only a field can be assigned to, not a method */
+ERRJF2: PROC OPTIONS(MAIN);
+  DCL GETX ENTRY RETURNS(FLOAT) OPTIONS(JAVA) EXT('java.awt.Point.getX');
+  DCL P HANDLE JAVA('java.awt.Point');
+  GETX(P) = 1;
+END ERRJF2;
