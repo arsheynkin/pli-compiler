@@ -2033,20 +2033,71 @@ public final class RT {
 
     public static String left(String s, long n) { return fitChar(s, (int) n); }
 
-    public static String right(String s, long n) {
-        int k = (int) n;
-        if (s.length() >= k) return s.substring(s.length() - k);
-        return " ".repeat(k - s.length()) + s;
+    /** LEFT(s, n, pad): s at the left of n characters, padded on the right with pad */
+    public static String left(String s, long n, String pad) {
+        int k = (int) Math.max(n, 0);
+        if (s.length() >= k) return s.substring(0, k);
+        return s + padChar(pad).repeat(k - s.length());
     }
 
-    public static String center(String s, long n) {
-        int k = (int) n;
+    public static String right(String s, long n) { return right(s, n, " "); }
+
+    /** RIGHT(s, n, pad): s at the right of n characters, padded on the left with pad */
+    public static String right(String s, long n, String pad) {
+        int k = (int) Math.max(n, 0);
+        if (s.length() >= k) return s.substring(s.length() - k);
+        return padChar(pad).repeat(k - s.length()) + s;
+    }
+
+    public static String center(String s, long n) { return center(s, n, " "); }
+
+    /** CENTER (CENTERLEFT): an odd padding character goes on the right, so s leans left */
+    public static String center(String s, long n, String pad) {
+        return centered(s, n, pad, false);
+    }
+
+    /** CENTERRIGHT: an odd padding character goes on the left */
+    public static String centerright(String s, long n, String pad) {
+        return centered(s, n, pad, true);
+    }
+
+    private static String centered(String s, long n, String pad, boolean leanRight) {
+        int k = (int) Math.max(n, 0);
         if (s.length() >= k) {
-            int off = (s.length() - k) / 2;
+            int off = (s.length() - k + (leanRight ? 1 : 0)) / 2;
             return s.substring(off, off + k);
         }
-        int padL = (k - s.length()) / 2;
-        return " ".repeat(padL) + s + " ".repeat(k - s.length() - padL);
+        int extra = k - s.length();
+        int padL = (extra + (leanRight ? 1 : 0)) / 2;
+        String p = padChar(pad);
+        return p.repeat(padL) + s + p.repeat(extra - padL);
+    }
+
+    private static String padChar(String pad) {
+        return pad.isEmpty() ? " " : pad.substring(0, 1);
+    }
+
+    /** TRIM(s, y, z): the characters in y are removed from the left of s, those in z from the right */
+    public static String trim3(String s, String y, String z) {
+        int a = 0, b = s.length();
+        while (a < b && y.indexOf(s.charAt(a)) >= 0) a++;
+        while (b > a && z.indexOf(s.charAt(b - 1)) >= 0) b--;
+        return s.substring(a, b);
+    }
+
+    /** INDEXR(s, t): where the last occurrence of t in s starts; 0 if none */
+    public static long indexr(String s, String t) {
+        return indexrFrom(s, t, s.length());
+    }
+
+    /** INDEXR(s, t, n): the search goes leftward, from an occurrence starting at position n */
+    public static long indexrFrom(String s, String t, long n) {
+        if (t.isEmpty() || s.isEmpty() || n < 1 || n > s.length()) return 0;
+        return s.lastIndexOf(t, (int) n - 1) + 1;
+    }
+
+    public static double atanh(double x) {
+        return 0.5 * Math.log((1 + x) / (1 - x));
     }
 
     // ------------------------------------------------------------- arithmetic

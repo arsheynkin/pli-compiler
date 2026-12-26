@@ -1,0 +1,167 @@
+# Compatibility with IBM PL/I
+
+This page is for PL/I programmers who want to know whether their code will run under
+`plic`. It compares `plic` with **IBM Enterprise PL/I for z/OS**, the dialect most
+existing PL/I code is written in.
+
+> **Status: draft.** The behaviour of `plic` described here was checked with small test
+> programs on 2026-12-26 (commit 4f34552, and the additions after it). The IBM side is described from IBM's
+> documentation and has not been checked against IBM's compiler. Corrections are
+> welcome: see [Reporting a difference](#reporting-a-difference).
+
+## In short
+
+`plic` compiles most of the PL/I language as it is used in self-contained programs:
+the data types, structures, arrays, storage classes, conditions, stream and record
+I/O, and the preprocessor. Its test suite has 123 programs, and it runs 256 Rosetta
+Code solutions.
+
+It is **not** a replacement for the mainframe environment. Code that uses `EXEC SQL`,
+`EXEC CICS`, IMS, Language Environment services, EBCDIC data or the exact byte layout
+of IBM structures will need changes.
+
+| Area | Status |
+|---|---|
+| Statements, blocks, procedures, ON-units | Supported |
+| Data types and declarations | Supported, with differences in precision and storage layout |
+| Stream I/O (`GET`/`PUT` `LIST`, `EDIT`, `DATA`) | Supported, with differences in number formatting |
+| Record I/O (`CONSECUTIVE`, `REGIONAL`, `INDEXED`) | Supported, in local files |
+| Preprocessor | Supported, with the common built-ins |
+| Built-in functions | The common ones; many newer Enterprise PL/I ones are missing |
+| Tasking (`TASK`, `EVENT`, `WAIT`, `ATTACH`) | Supported, on Java threads |
+| `EXEC SQL`, `EXEC CICS`, `EXEC DLI` | Not supported (see [PLIDB](README.md#databases-plidb) for SQL) |
+| EBCDIC | Not supported: text is ASCII and Latin-1 |
+| Compiler options (`*PROCESS`) | Accepted and ignored |
+
+## Supported
+
+The [README](README.md#supported-language) lists everything in detail. In summary:
+
+* **Program structure:** `PROCEDURE`, `BEGIN`, nested and external procedures,
+  `RECURSIVE`, secondary `ENTRY` points, `PACKAGE`, `FETCH` and `RELEASE`, and
+  `OPTIONS(MAIN)` with a parameter string.
+* **Data:** `FIXED BINARY` and `FIXED DECIMAL` (including scaled), `FLOAT`,
+  `CHARACTER`, `BIT`, `VARYING` and `VARYINGZ`, `WIDECHAR`, `GRAPHIC`, `PICTURE`,
+  `COMPLEX`, `POINTER`, `OFFSET`, `AREA`, `LABEL`, `ENTRY`, `FILE`, `EVENT`, `TASK`,
+  `UNSIGNED`.
+* **Declarations:** structures with qualification, arrays of structures, `LIKE`,
+  `BY NAME`, `DEFINED` (simple, iSUB and string overlay), `REFER`, `UNION`,
+  `INITIAL` with repetition factors, `DEFAULT RANGE`, `GENERIC`, and the types
+  `DEFINE ALIAS`, `DEFINE ORDINAL` and `DEFINE STRUCTURE` with `HANDLE`.
+* **Storage:** `AUTOMATIC`, `STATIC`, `CONTROLLED`, `BASED` with `ALLOCATE` and `FREE`,
+  `AREA`s, locate mode, and pointer arithmetic within a variable.
+* **Statements:** every form of `DO`, `SELECT`, `LEAVE` and `ITERATE`, `GO TO`
+  (including out of blocks and ON-units), `FORMAT`, `DISPLAY` with `REPLY`, `STOP`,
+  `EXIT`, compound assignment (`+=`).
+* **Conditions:** the standard conditions with `ON`, `REVERT` and `SIGNAL`,
+  programmer-named `CONDITION`s, `CHECK`, condition prefixes, `ONCODE`, `ONSOURCE`
+  and `ONCHAR` (also as pseudovariables), `PLIRETC`.
+* **Files:** stream and record files, `PRINT` files with pages, `KEYED` and `DIRECT`
+  access, `TITLE`, and `$DD_name` environment variables in place of DD statements.
+* **Preprocessor:** `%INCLUDE` and `%XINCLUDE`, `%DECLARE`, `%IF`, `%DO`, `%GO TO`,
+  `%SELECT`, `%ITERATE` and `%LEAVE`, preprocessor procedures, `%REPLACE`,
+  `%ACTIVATE` and `%DEACTIVATE`, `%NOTE`.
+
+## Differences in behaviour
+
+These are the differences most likely to change what an existing program does. The
+README has [the full list](README.md#deliberate-differences-from-ibm-pli).
+
+### Arithmetic
+
+* **Declared precision is not enforced.** A value that does not fit its variable is
+  kept whole, and no condition is raised unless `SIZE` is enabled:
+
+  | Statement | IBM PL/I | `plic` |
+  |---|---|---|
+  | `N = 32767 + 1;` with `N FIXED BIN(15)` | `SIZE` if enabled; otherwise the result is undefined | 32768 |
+  | `N = 2147483647 + 1;` with `N FIXED BIN(31)` | `FIXEDOVERFLOW` or `SIZE` | 2147483648, no condition |
+  | `D = 12345;` with `D FIXED DEC(3)` | `SIZE` if enabled; otherwise the result is undefined | 12345 |
+  | `(SIZE): D = 12345;` | `SIZE` | `SIZE` |
+
+  Binary values are held in 64 bits, and decimal values have no fixed limit, so
+  `FIXED DEC(31)` arithmetic can go past 31 digits.
+* **Binary division is exact decimal:** `10/4` is 2.5. PL/I's scaled-binary
+  precision rules are not modelled, so the number of fraction digits in an
+  intermediate result can differ from IBM's.
+* **Every `FLOAT` is an IEEE value:** a `FLOAT DEC(6)` is a 4-byte float and anything
+  longer is a double, about 16 digits. `FLOAT DEC(33)` and extended precision are
+  not available, and the `D` and `Q` exponents are read as `E`. On z/OS, IBM's default
+  is hexadecimal floating point, so `UNSPEC` and record data of `FLOAT` values differ.
+
+### Characters and data layout
+
+* **Text is ASCII and Latin-1, not EBCDIC.** That changes `RANK`, `COLLATE`, the
+  order of `<` and `>` comparisons (digits sort before letters, and upper case before
+  lower case), sorted keys, hex constants such as `'C1'X`, and `UNSPEC` of character
+  data.
+* **Structures have no alignment padding.** In
+  `DCL 1 S, 2 A CHAR(1), 2 B FIXED BIN(31);`, `STORAGE(S)` is 5. In IBM PL/I, `B` is
+  aligned on a word boundary by default, so `S` is 8 bytes. This happens even with
+  `ALIGNED` written explicitly. Code that overlays a structure with a character
+  string, or reads records written by an IBM program, will see different offsets.
+* **Binary data is big-endian**, as on z/OS (IBM PL/I on Windows is little-endian).
+  `FIXED DEC` is packed decimal, as on IBM.
+* **Storage is kept per item**, not as raw bytes. A `BASED` variable can overlay other
+  storage, but pointers cannot leave the variable they came from. A `DEFINED` item
+  must have the attributes of its base, except for `CHARACTER` and `BIT` strings, so
+  `N FIXED BIN(31) DEFINED C` on a `CHAR(4)` is rejected; a `BASED` variable can do
+  that overlay instead.
+
+### Output
+
+* **Numbers converted to characters are trimmed.** `PUT LIST` and `||` give `3.50`,
+  not the value right-aligned in a field the width of its precision. Output compared
+  column by column with IBM's will differ.
+* A program does not begin its output with the blank line that an initial `PUT SKIP`
+  would otherwise give.
+
+### Control flow and conditions
+
+* **`LEAVE` and `ITERATE` without a label** act on the innermost *loop*. IBM PL/I acts
+  on the innermost `DO` group, including a plain `DO;`.
+* **`SUBSCRIPTRANGE` and `STRINGRANGE` are enabled by default.** IBM PL/I disables
+  them unless a prefix enables them. Code that relies on unchecked subscripts raises a
+  condition instead.
+* **`*PROCESS` options are ignored**, so `RULES(...)`, `LIMITS(...)`, `DEFAULT(...)`
+  and the like have no effect.
+
+## Not supported
+
+* **Embedded statements:** `EXEC SQL`, `EXEC CICS` and `EXEC DLI` are syntax errors.
+  For SQL, the [PLIDB](README.md#databases-plidb) library calls any JDBC database.
+* **IBM services:** `PLISRTA`–`PLISRTD` (DFSORT), `PLITDLI` and `CEETDLI`, Language
+  Environment callable services (`CEE...`), `PLIDUMP`.
+* **Built-in functions missing**, among those in IBM's current Language Reference:
+  * Strings: `COMPARE`, `SCRUBOUT`, `REPLACEBY2`, `SPLITTO`, `SUBTO`.
+  * Dates: `VALIDDATE`, `REPATTERN`, `Y4DATE`, `DAYSTOSECS`.
+  * Characters: `UTF8`.
+  * Conditions: `ONCOUNT`, `ONSUBCODE`, `ONWCHAR`.
+  * Storage and arguments: `CURRENTSIZE`, `LOCATION`, `BITLOCATION`, `UNALLOCATED`,
+    `OMITTED`, `PRESENT`, `PLIMOVE`, `PLIFILL`, `HEXIMAGE`, `STACKADDR`.
+  * Files: `SAMEKEY`.
+  * Mathematics: `SQRTF`, `RAISE2`, `LOWER2`.
+  * Tasks: `THREADID`.
+  * XML and JSON: `XMLCHAR`, `PLISAXA`, and the `JSON...` functions.
+* **Unchecked:** many less common `ENVIRONMENT` options, VSAM features beyond keyed
+  access, and the details of `PUT DATA` and `GET DATA` formatting.
+
+## Extensions
+
+`plic` adds features that IBM PL/I does not have:
+
+* [Calling Java](README.md#calling-java-methods): static and instance methods,
+  constructors and fields, Java objects (`HANDLE JAVA`), and PL/I procedures as
+  [callbacks](README.md#callbacks).
+* [PLIDB](README.md#databases-plidb): SQL through JDBC, with a replaceable bridge.
+* Network files: `TITLE('tcp://host:port')` and `TITLE('https://...')`.
+* An IDE with a debugger, and program jars that run anywhere Java does.
+
+## Reporting a difference
+
+If a program behaves differently under `plic` than under IBM PL/I, please open an
+issue with:
+
+* the smallest program that shows the difference;
+* what IBM PL/I gives, and which compiler version and options produced it;
+* what `plic` gives.

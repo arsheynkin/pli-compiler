@@ -1,0 +1,9 @@
+mode two or three
+kind B
+I                       1
+I                       3
+I                       4
+I J                     1                       1
+I J                     2                       1
+one                     few                     many                    3
+[exit 0]

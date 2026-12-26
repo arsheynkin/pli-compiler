@@ -23,12 +23,17 @@ final class Builtins {
 
     static {
         def(1, 1, "ABS", "SIGN", "SQRT", "SIN", "COS", "TAN", "ASIN", "ACOS", "SINH", "COSH", "TANH", "EXP",
-                "LOG", "LOG2", "LOG10", "FLOOR", "CEIL", "TRUNC", "LENGTH", "TRIM", "LTRIM", "RTRIM",
-                "UPPERCASE", "LOWERCASE", "REVERSE", "SUM", "PROD");
+                "LOG", "LOG2", "LOG10", "FLOOR", "CEIL", "TRUNC", "LENGTH", "LTRIM", "RTRIM",
+                "UPPERCASE", "LOWERCASE", "REVERSE", "SUM", "PROD", "ATANH", "MAXLENGTH", "CHARVAL");
+        // TRIM(x, left, right): the characters to trim from each end
+        def(1, 3, "TRIM");
+        def(2, 3, "INDEXR");
         def(1, 2, "ATAN", "ROUND", "FLOAT", "CHAR", "CHARACTER", "BIT", "HBOUND", "LBOUND", "DIM");
         def(1, 3, "FIXED", "BINARY", "BIN", "DECIMAL", "DEC");
         def(2, 3, "INDEX", "VERIFY");
-        def(2, 2, "MOD", "REM", "REPEAT", "COPY", "LEFT", "RIGHT", "CENTER", "CENTRE");
+        def(2, 2, "MOD", "REM", "REPEAT", "COPY");
+        // with an optional padding character
+        def(2, 3, "LEFT", "RIGHT", "CENTER", "CENTRE", "CENTERLEFT", "CENTRELEFT", "CENTERRIGHT", "CENTRERIGHT");
         def(2, 3, "SUBSTR");
         def(3, 3, "TRANSLATE");
         def(3, 4, "DIVIDE");
@@ -92,7 +97,9 @@ final class Builtins {
             case "BIN": return "BINARY";
             case "DEC": return "DECIMAL";
             case "CHARACTER": return "CHAR";
-            case "CENTRE": return "CENTER";
+            case "CENTRE": case "CENTERLEFT": case "CENTRELEFT": return "CENTER";
+            case "CENTRERIGHT": return "CENTERRIGHT";
+            case "CHARVAL": return "BYTE";
             case "ALLOCN": return "ALLOCATION";
             case "PTR": return "POINTER";
             case "CPLN": return "COMPLETION";
@@ -214,7 +221,7 @@ final class Builtins {
                 return acc;
             }
             case "SQRT": case "SIN": case "COS": case "TAN": case "ASIN": case "ACOS": case "SINH":
-            case "COSH": case "TANH": case "EXP": case "LOG": case "LOG2": case "LOG10": {
+            case "COSH": case "TANH": case "EXP": case "LOG": case "LOG2": case "LOG10": case "ATANH": {
                 Type x = TypeRules.arithOperand(t.get(0), line);
                 if (x.kind == Kind.CPLX) {
                     if (n.startsWith("A") || n.equals("LOG2") || n.equals("LOG10"))
@@ -281,13 +288,22 @@ final class Builtins {
                     throw new CompileError(line, "LENGTH needs a string argument");
                 return Type.BIN31;
             case "INDEX":
+            case "INDEXR":
             case "VERIFY":
                 return Type.BIN31;
+            case "MAXLENGTH": {
+                Type x = t.get(0);
+                if (!x.isString()) throw new CompileError(line, "MAXLENGTH needs a string argument");
+                if (x.len < 0 && x.varying && a.get(0) instanceof Ast.Ref && ((Ast.Ref) a.get(0)).var != null)
+                    throw new CompileError(line, "MAXLENGTH of " + ((Ast.Ref) a.get(0)).fullName()
+                            + ": the maximum length of a CHAR(*) VARYING parameter is not known here");
+                return Type.BIN31;
+            }
             case "SUBSTR":
                 for (int i = 1; i < t.size(); i++) TypeRules.arithOperand(t.get(i), line);
                 return t.get(0).isBitLike() ? Type.bit(-1) : Type.CHARVAR;
             case "TRIM": case "LTRIM": case "RTRIM": case "UPPERCASE": case "LOWERCASE": case "REVERSE":
-            case "TRANSLATE": case "CENTER":
+            case "TRANSLATE": case "CENTER": case "CENTERRIGHT":
                 return Type.CHARVAR;
             case "REPEAT":
             case "COPY":

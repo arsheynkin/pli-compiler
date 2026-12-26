@@ -2203,6 +2203,31 @@ final class CodeGen {
                     return;
                 }
                 case "SQRT": genAs(a.get(0), rt); bi("sqrt", "(D)D"); return;
+                case "ATANH": genAs(a.get(0), rt); bi("atanh", "(D)D"); return;
+                case "MAXLENGTH": {
+                    Type x = a.get(0).type;
+                    if (x.len >= 0) {
+                        code.lconst(x.len); // the declared length, VARYING or not
+                        return;
+                    }
+                    genExpr(a.get(0));
+                    if (x.kind == Kind.BOOL) convert(Type.BOOL, Type.bit(1));
+                    code.invokevirtual("java/lang/String", "length", "()I");
+                    code.op(I2L, 1);
+                    return;
+                }
+                case "INDEXR": {
+                    Type st = a.get(0).type.isBitLike() && a.get(1).type.isBitLike() ? Type.bit(-1) : Type.CHARVAR;
+                    genAs(a.get(0), st);
+                    genAs(a.get(1), st);
+                    if (a.size() == 3) {
+                        genAs(a.get(2), Type.BIN31);
+                        bi("indexrFrom", "(" + S + S + "J)J");
+                    } else {
+                        bi("indexr", "(" + S + S + ")J");
+                    }
+                    return;
+                }
                 case "LOG": genAs(a.get(0), rt); bi("log", "(D)D"); return;
                 case "LOG2": genAs(a.get(0), rt); bi("log2", "(D)D"); return;
                 case "LOG10": genAs(a.get(0), rt); bi("log10", "(D)D"); return;
@@ -2280,6 +2305,14 @@ final class CodeGen {
                 }
                 case "TRIM": case "LTRIM": case "RTRIM": case "REVERSE":
                     genAs(a.get(0), Type.CHARVAR);
+                    if (a.size() > 1) {
+                        // TRIM(x, y [, z]): y from the left, z (a blank if omitted) from the right
+                        genAs(a.get(1), Type.CHARVAR);
+                        if (a.size() > 2) genAs(a.get(2), Type.CHARVAR);
+                        else code.sconst(" ");
+                        bi("trim3", "(" + S + S + S + ")" + S);
+                        return;
+                    }
                     bi(n.toLowerCase(), "(" + S + ")" + S);
                     return;
                 case "UPPERCASE":
@@ -2300,9 +2333,12 @@ final class CodeGen {
                 case "LEFT":
                 case "RIGHT":
                 case "CENTER":
+                case "CENTERRIGHT":
                     genAs(a.get(0), Type.CHARVAR);
                     genAs(a.get(1), Type.BIN31);
-                    bi(n.toLowerCase(), "(" + S + "J)" + S);
+                    if (a.size() > 2) genAs(a.get(2), Type.chr(1, false));
+                    else code.sconst(" ");
+                    bi(n.toLowerCase(), "(" + S + "J" + S + ")" + S);
                     return;
                 case "SUM":
                 case "PROD": {

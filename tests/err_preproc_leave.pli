@@ -1,0 +1,5 @@
+/* %LEAVE must be inside a %DO group */
+%DCL I FIXED;
+%I = 1;
+%LEAVE;
+ERRPP: PROC OPTIONS(MAIN); END ERRPP;

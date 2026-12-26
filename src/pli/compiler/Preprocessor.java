@@ -415,6 +415,20 @@ final class Preprocessor {
 
     static final class Nop extends Stmt {}
 
+    /** %SELECT [(subject)]; %WHEN (e [, e]...) unit ... [%OTHERWISE unit] %END; */
+    static final class Select extends Stmt {
+        Expr subject;
+        final List<List<Expr>> whens = new ArrayList<>();
+        final List<Stmt> units = new ArrayList<>();
+        Stmt otherwise;
+    }
+
+    /** %LEAVE [label]; and %ITERATE [label]; in a %DO group */
+    static final class Leave extends Stmt {
+        boolean iterate;
+        String label;
+    }
+
     abstract static class Expr {
         int line;
     }
@@ -506,7 +520,7 @@ final class Preprocessor {
         Stmt statement() {
             int l0 = sc.line;
             Stmt s = statement0();
-            if (!(s instanceof If) && !(s instanceof Do) && !(s instanceof ProcDef)) s.nl = sc.line - l0;
+            if (!(s instanceof If) && !(s instanceof Do) && !(s instanceof ProcDef) && !(s instanceof Select)) s.nl = sc.line - l0;
             return s;
         }
 
@@ -604,6 +618,37 @@ final class Preprocessor {
                 }
                 case "GO": case "GOTO":
                     return gotoStmt(t, sc);
+                case "LEAVE": case "ITERATE":
+                    return leaveStmt(t, sc);
+                case "SELECT": {
+                    Select sel = selectHead(sc);
+                    while (true) {
+                        String gap = text();
+                        if (!gap.isBlank() && !gap.replaceAll("(?s)/\\*.*?\\*/", "").isBlank())
+                            throw sc.err(sc.line, "in a %SELECT group, only %WHEN, %OTHERWISE and %END may come (found text)");
+                        if (sc.atEnd()) throw sc.err(t.line, "%SELECT without a matching %END");
+                        sc.pos++; // the %
+                        Tok w = sc.next();
+                        if (w.is("END")) {
+                            Tok n = sc.next();
+                            if (n.k == K.IDENT) n = sc.next();
+                            if (!n.is(";")) throw sc.err(n.line, "expected ';' after %END");
+                            return sel;
+                        }
+                        if (w.is("WHEN")) {
+                            if (sel.otherwise != null) throw sc.err(w.line, "%WHEN after %OTHERWISE");
+                            sel.whens.add(whenList(sc));
+                            sel.units.add(unit("%WHEN"));
+                        } else if (w.is("OTHERWISE") || w.is("OTHER")) {
+                            if (sel.otherwise != null) throw sc.err(w.line, "a second %OTHERWISE");
+                            sel.otherwise = unit("%OTHERWISE");
+                        } else {
+                            throw sc.err(w.line, "in a %SELECT group, expected %WHEN, %OTHERWISE or %END but found %" + w.raw);
+                        }
+                    }
+                }
+                case "WHEN": case "OTHERWISE":
+                    throw sc.err(t.line, "%" + t.text + " without a matching %SELECT");
                 case "THEN": case "ELSE":
                     throw sc.err(t.line, "%" + t.text + " without a matching %IF");
                 case "REPLACE": {
@@ -800,6 +845,35 @@ final class Preprocessor {
         }
     }
 
+    static Leave leaveStmt(Tok t, Scan sc) {
+        Leave l = new Leave();
+        l.iterate = t.is("ITERATE");
+        if (!sc.peek().is(";")) l.label = sc.ident();
+        sc.expect(";");
+        return l;
+    }
+
+    /** SELECT [(subject)]; */
+    static Select selectHead(Scan sc) {
+        Select sel = new Select();
+        if (sc.peek().is("(")) {
+            sc.next();
+            sel.subject = new ExprParser(sc).expr();
+            sc.expect(")");
+        }
+        sc.expect(";");
+        return sel;
+    }
+
+    /** the (e [, e]...) after WHEN */
+    static List<Expr> whenList(Scan sc) {
+        List<Expr> l = new ArrayList<>();
+        sc.expect("(");
+        do l.add(new ExprParser(sc).expr()); while (sc.peek().is(",") && sc.next() != null);
+        sc.expect(")");
+        return l;
+    }
+
     /** GO TO label; (GO and TO may be written GOTO) */
     static Goto gotoStmt(Tok t, Scan sc) {
         if (t.is("GO")) {
@@ -890,6 +964,32 @@ final class Preprocessor {
                 case "GO": case "GOTO":
                     s = gotoStmt(t, sc);
                     break;
+                case "LEAVE": case "ITERATE":
+                    s = leaveStmt(t, sc);
+                    break;
+                case "SELECT": {
+                    Select sel = selectHead(sc);
+                    while (true) {
+                        Tok w = sc.next();
+                        if (w.is("%")) w = sc.next();
+                        if (w.is("END")) {
+                            Tok n = sc.next();
+                            if (n.k == K.IDENT) n = sc.next();
+                            if (!n.is(";")) throw sc.err(n.line, "expected ';' after END");
+                            break;
+                        }
+                        if (w.is("WHEN")) {
+                            sel.whens.add(whenList(sc));
+                            sel.units.add(procStmt(sc));
+                        } else if (w.is("OTHERWISE") || w.is("OTHER")) {
+                            sel.otherwise = procStmt(sc);
+                        } else {
+                            throw sc.err(w.line, "in a SELECT group, expected WHEN, OTHERWISE or END but found " + w);
+                        }
+                    }
+                    s = sel;
+                    break;
+                }
                 default:
                     throw sc.err(t.line, "unknown statement " + t.raw + " in a preprocessor procedure");
             }
@@ -1070,6 +1170,69 @@ final class Preprocessor {
         }
     }
 
+    /** %LEAVE or %ITERATE on its way to the %DO group it names (or the innermost one) */
+    private static final class LeaveSig extends RuntimeException {
+        final Leave stmt;
+        final String file;
+
+        LeaveSig(Leave stmt, String file) {
+            super(null, null, false, false);
+            this.stmt = stmt;
+            this.file = file;
+        }
+
+        boolean forGroup(Do d) {
+            return stmt.label == null || d.labels != null && d.labels.contains(stmt.label);
+        }
+    }
+
+    private CompileError noGroup(LeaveSig l) {
+        String w = l.stmt.iterate ? "%ITERATE" : "%LEAVE";
+        return err(l.file, l.stmt.line, l.stmt.label == null ? w + " outside a %DO group"
+                : w + " " + l.stmt.label + ": there is no %DO group labelled " + l.stmt.label + " around it");
+    }
+
+    /** a %DO group: once, or as a loop; %ITERATE ends this time through, %LEAVE the group */
+    private void runDo(Do d, String file, Runnable once) {
+        Runnable body = () -> {
+            try {
+                once.run();
+            } catch (LeaveSig l) {
+                if (!l.stmt.iterate || !l.forGroup(d)) throw l;
+            }
+        };
+        try {
+            if (d.var == null && d.whileCond == null) body.run();
+            else loop(d, file, body);
+        } catch (LeaveSig l) {
+            if (!l.forGroup(d)) throw l;
+            // %ITERATE of a group that is not a loop ends it, as %LEAVE does
+        }
+    }
+
+    /** the unit of the %WHEN that matches, or the %OTHERWISE unit (null: none) */
+    private Stmt chosen(Select sel, String file) {
+        Object subj = sel.subject == null ? null : eval(sel.subject, file);
+        for (int i = 0; i < sel.whens.size(); i++) {
+            for (Expr e : sel.whens.get(i)) {
+                boolean hit;
+                if (sel.subject == null) {
+                    hit = truth(eval(e, file));
+                } else {
+                    Op eq = new Op();
+                    eq.op = "=";
+                    eq.a = new Const(subj);
+                    eq.b = e;
+                    eq.line = e.line;
+                    hit = truth(eval(eq, file));
+                }
+                if (hit) return sel.units.get(i);
+            }
+        }
+        if (sel.otherwise == null) throw err(file, sel.line, "no %WHEN of the %SELECT is true, and it has no %OTHERWISE");
+        return sel.otherwise;
+    }
+
     private static int labelIndex(List<Stmt> body, String label) {
         for (int i = 0; i < body.size(); i++) if (body.get(i).labels != null && body.get(i).labels.contains(label)) return i;
         return -1;
@@ -1119,6 +1282,8 @@ final class Preprocessor {
             execList(body, st -> execOpen(st, s));
         } catch (GoSig g) {
             throw noLabel(g);
+        } catch (LeaveSig l) {
+            throw noGroup(l);
         }
     }
 
@@ -1143,11 +1308,9 @@ final class Preprocessor {
             throw new GoSig(((Goto) st).label, s.name, st.line);
         } else if (st instanceof Do) {
             Do d = (Do) st;
-            if (d.var == null && d.whileCond == null) {
-                execList(d.body, x -> execOpen(x, s));
-            } else {
-                loop(d, s.name, () -> execList(d.body, x -> execOpen(x, s)));
-            }
+            runDo(d, s.name, () -> execList(d.body, x -> execOpen(x, s)));
+        } else if (st instanceof Select) {
+            execOpen(chosen((Select) st, s.name), s);
         } else if (st instanceof Include) {
             for (String[] spec : ((Include) st).specs) include(spec, ((Include) st).once, s, st.line);
         } else if (st instanceof ProcDef) {
@@ -1204,11 +1367,11 @@ final class Preprocessor {
             for (Stmt x : c ? f.then : f.els == null ? List.<Stmt>of() : f.els) exec(x, file);
         } else if (st instanceof Do) {
             Do d = (Do) st;
-            if (d.var == null && d.whileCond == null) {
-                execList(d.body, x -> exec(x, file));
-            } else {
-                loop(d, file, () -> execList(d.body, x -> exec(x, file)));
-            }
+            runDo(d, file, () -> execList(d.body, x -> exec(x, file)));
+        } else if (st instanceof Select) {
+            exec(chosen((Select) st, file), file);
+        } else if (st instanceof Leave) {
+            throw new LeaveSig((Leave) st, file);
         } else if (st instanceof Goto) {
             throw new GoSig(((Goto) st).label, file, st.line);
         } else if (st instanceof Activate) {
@@ -1540,6 +1703,8 @@ final class Preprocessor {
             result = r.value;
         } catch (GoSig g) {
             throw noLabel(g);
+        } catch (LeaveSig l) {
+            throw noGroup(l);
         } finally {
             frame = saved;
         }

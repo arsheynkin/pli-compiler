@@ -583,6 +583,12 @@ statements and rewrites the source text:
   invoked by its name in the program text, as in `NAME(x, y)`, which is replaced
   by the value it returns. It can also be called in a preprocessor expression.
   Arguments may be left out: `PARMSET(A)` says whether `A` was given.
+* `%SELECT [(expr)]; %WHEN (e [, e]...) unit ... [%OTHERWISE unit] %END;` chooses
+  one unit, as the `SELECT` statement does. A unit is a `%` statement or a `%DO`
+  group. With no subject, each `%WHEN` holds conditions.
+* `%ITERATE [label];` goes on to the next time through a `%DO` loop, and
+  `%LEAVE [label];` ends it. Without a label, they act on the innermost `%DO` group.
+  In a preprocessor procedure, `SELECT`, `ITERATE` and `LEAVE` are written without `%`.
 * `%NOTE('message', code)` prints a note. A code of 4 makes it a warning, and 8 or
   more makes it an error.
 * **Built-ins:** `LENGTH SUBSTR INDEX TRIM UPPERCASE LOWERCASE COPY REPEAT QUOTE
@@ -936,15 +942,22 @@ precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Compa
 | CONVERSION (signalled, bad character) | 600, 612 |
 
 **Built-ins:** `ABS MOD REM MAX MIN SIGN SQRT SIN COS TAN ASIN ACOS ATAN SINH COSH
-TANH EXP LOG LOG2 LOG10 FLOOR CEIL TRUNC ROUND FIXED FLOAT BINARY DECIMAL CHAR BIT
-DIVIDE LENGTH SUBSTR INDEX VERIFY TRIM LTRIM RTRIM UPPERCASE LOWERCASE TRANSLATE REVERSE
-REPEAT COPY LEFT RIGHT CENTER SUM PROD HBOUND LBOUND DIM DATE TIME DATETIME RANDOM REAL
+TANH ATANH EXP LOG LOG2 LOG10 FLOOR CEIL TRUNC ROUND FIXED FLOAT BINARY DECIMAL CHAR BIT
+DIVIDE LENGTH MAXLENGTH SUBSTR INDEX INDEXR VERIFY TRIM LTRIM RTRIM UPPERCASE LOWERCASE
+TRANSLATE REVERSE REPEAT COPY LEFT RIGHT CENTER (CENTERLEFT) CENTERRIGHT SUM PROD HBOUND LBOUND DIM DATE TIME DATETIME RANDOM REAL
 IMAG CPLX COMPLEX CONJG`, and the storage and tasking built-ins above. The `SUBSTR`
 pseudovariable works on `CHAR` and `BIT` strings. Also:
 * **Representation:** `UNSPEC` (also a pseudovariable), `HEX(x [,sep])`, `STORAGE`/`SIZE`,
   `CURRENTSTORAGE`, `BINARYVALUE`, `POINTERVALUE`.
 * **Strings:** `STRING`, `SEARCH`, `SEARCHR`, `TALLY`, `HIGH`, `LOW`, `COLLATE`,
-  `RANK`, `BYTE`, `BOOL`, `WIDECHAR`, `GRAPHIC`.
+  `RANK`, `BYTE` (also `CHARVAL`), `BOOL`, `WIDECHAR`, `GRAPHIC`.
+  * `TRIM(s, y, z)` removes the characters in `y` from the left of `s` and those in
+    `z` (a blank if omitted) from the right.
+  * `LEFT`, `RIGHT`, `CENTER` (`CENTERLEFT`) and `CENTERRIGHT` take a padding
+    character as a third argument. When the padding is odd, `CENTER` puts the extra
+    character on the right and `CENTERRIGHT` on the left.
+  * `INDEXR(s, find [, n])` searches from the right, starting at position `n`.
+  * `MAXLENGTH(s)` is the declared length, of a `VARYING` string too.
 * **Arrays and arithmetic:** `ALL`, `ANY` (of `BIT` arrays), `POLY`, `ADD`,
   `MULTIPLY`, `PRECISION`.
 * **Pointers:** `POINTERADD`, `POINTERSUBTRACT`, `POINTERDIFF`.
@@ -1052,8 +1065,9 @@ object library made with `plic -c plugin.pli -o PLUGIN.jar`, while the program r
   precision rules are not modelled.
 * `LEAVE` / `ITERATE` without a label act on the innermost *loop*, not on an enclosing
   plain `DO;` group.
-* `FIXED` overflow (`SIZE`/`FIXEDOVERFLOW`) is not detected: values are 64-bit, or
-  unlimited for `FIXED DECIMAL` with a fraction.
+* A `FIXED` value that does not fit its declared precision raises `SIZE` only where
+  `SIZE` is enabled (`(SIZE):`). Otherwise it is kept whole: binary values are
+  64-bit, and decimal values have no fixed limit. `FIXEDOVERFLOW` is not raised.
 * A program does not start its output with the blank line that an initial `PUT SKIP`
   would otherwise produce.
 * A new `EVENT` starts out incomplete (`'0'B`).

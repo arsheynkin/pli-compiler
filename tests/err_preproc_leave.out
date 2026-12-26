@@ -1,0 +1,2 @@
+err_preproc_leave.pli:4: error: %LEAVE outside a %DO group
+[exit 1]

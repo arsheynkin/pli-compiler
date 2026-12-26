@@ -269,6 +269,8 @@ PREPROCESSOR  (runs first; % statements change the program text)
    %END;
    %NOTE('message', 4);                  4 = warning, 8 = error
    %L: ;  ...  %IF I < 3 %THEN %GO TO L; a label and a jump
+   %SELECT (N); %WHEN (1, 2) %DO; ... %END; %OTHERWISE %DO; ... %END; %END;
+   %ITERATE [label];  %LEAVE [label];    in a %DO group
    Built-ins: LENGTH SUBSTR INDEX TRIM UPPERCASE LOWERCASE COPY QUOTE
               MAX MIN ABS MOD COUNTER COMPILETIME PARMSET
    Saved programs: include files are looked for next to the program.
@@ -277,10 +279,12 @@ PREPROCESSOR  (runs first; % statements change the program text)
 BUILT-IN FUNCTIONS
    Arithmetic: ABS MOD REM MAX MIN SIGN FLOOR CEIL TRUNC ROUND DIVIDE
    Complex:    REAL IMAG CPLX COMPLEX CONJG
-   Math:       SQRT EXP LOG LOG2 LOG10 SIN COS TAN ASIN ACOS ATAN SINH COSH TANH
+   Math:       SQRT EXP LOG LOG2 LOG10 SIN COS TAN ASIN ACOS ATAN SINH COSH TANH ATANH
    Conversion: FIXED FLOAT BINARY DECIMAL CHAR BIT
-   Strings:    LENGTH SUBSTR INDEX VERIFY TRIM UPPERCASE LOWERCASE TRANSLATE
-               REVERSE REPEAT COPY LEFT RIGHT CENTER
+   Strings:    LENGTH MAXLENGTH SUBSTR INDEX INDEXR VERIFY TRIM UPPERCASE LOWERCASE
+               TRANSLATE REVERSE REPEAT COPY LEFT RIGHT CENTER CENTERRIGHT CHARVAL
+               TRIM(S, '0', ' .')   zeros from the left, blanks and dots from the right
+               LEFT(S, 8, '*')  RIGHT  CENTER  CENTERRIGHT: padded with '*'
                SUBSTR(S, 2, 3) = 'abc';   (assigning into part of a string)
    Arrays:     SUM PROD HBOUND LBOUND DIM
    Storage:    ADDR NULL EMPTY ALLOCATION POINTER OFFSET STORAGE CURRENTSTORAGE

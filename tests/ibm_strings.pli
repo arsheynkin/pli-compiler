@@ -1,0 +1,14 @@
+/* IBM string built-ins: MAXLENGTH, TRIM(x, y, z), LEFT/RIGHT/CENTER with a pad character, CENTERLEFT,
+   CENTERRIGHT, INDEXR, CHARVAL; and ATANH (the centring examples are those of IBM's Language Reference) */
+IBMSTR: PROC OPTIONS(MAIN);
+  DCL V CHAR(20) VAR INIT('abc'), F CHAR(8) INIT('xy'), S CHAR(12) INIT('**abc..* ');
+  PUT SKIP LIST(MAXLENGTH(V), MAXLENGTH(F), LENGTH(V), MAXLENGTH('hello'));
+  PUT SKIP LIST('[' || TRIM(S, '*', '. *') || ']', '[' || TRIM('  x  ') || ']', '[' || TRIM('00120', '0') || ']');
+  PUT SKIP LIST('[' || LEFT('ab', 5, '*') || ']', '[' || RIGHT('ab', 5, '-') || ']', '[' || LEFT('abcdef', 3) || ']');
+  PUT SKIP LIST('[' || CENTER('Feel the Power', 21, '*') || ']');
+  PUT SKIP LIST('[' || CENTERLEFT('Feel the Power', 21, '*') || ']');
+  PUT SKIP LIST('[' || CENTERRIGHT('Feel the Power', 21, '*') || ']');
+  PUT SKIP LIST('[' || CENTRE('ab', 6) || ']', '[' || CENTRERIGHT('ab', 5) || ']');
+  PUT SKIP LIST(INDEXR('abcabc', 'bc'), INDEXR('abcabc', 'bc', 4), INDEXR('abcabc', 'x'), INDEXR('abc', ''));
+  PUT SKIP LIST(CHARVAL(65) || CHARVAL(66), ATANH(0.5));
+END IBMSTR;
