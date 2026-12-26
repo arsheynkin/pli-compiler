@@ -1,0 +1,88 @@
+/* An order book in an SQL database, through the PLIDB library.
+
+   %INCLUDE PLIDB declares the DB_ entries: connections, statements and cursors are
+   FIXED BIN(31) handles; ? marks a parameter, given its value by DB_BIND; DB_NEXT
+   steps through the rows of a query. An error from the database raises
+   CONDITION(SQLERROR), and DB_SQLSTATE and DB_MSG say what it was.
+
+   It uses H2, a database written in Java, in memory. Its driver is a jar: download
+   h2-*.jar (https://h2database.com) and put it on the Java class path:
+   plic -r examples/database.pli -cp h2.jar, or Dependencies... > Add Java Jar in the IDE.
+   Another database needs only its JDBC driver and URL (jdbc:postgresql://host/db, ...). */
+DATABASE: PROC OPTIONS(MAIN);
+  %INCLUDE PLIDB;
+  DCL URL CHAR(40) VAR INIT('jdbc:h2:mem:orders');
+  DCL (C, S, R, I) FIXED BIN(31), N FIXED BIN(63);
+  DCL 1 PRODUCTS(4),
+        2 CODE  CHAR(4)      INIT('P100', 'P200', 'P300', 'P400'),
+        2 TITLE CHAR(16)     INIT('Punched cards', 'Tape reel', 'Line printer', 'Card reader'),
+        2 PRICE FIXED DEC(7,2) INIT(4.95, 39.50, 1200.00, 850.00);
+  DCL 1 ORDERS(6),
+        2 CUSTOMER CHAR(10)      INIT('Ada', 'Grace', 'Ada', 'Edsger', 'Grace', 'Grace'),
+        2 PRODUCT  CHAR(4)       INIT('P100', 'P200', 'P300', 'P100', 'P100', 'P400'),
+        2 QTY      FIXED BIN(31) INIT(20, 2, 1, 5, 100, 1);
+  DCL TOTAL FIXED DEC(11,2) INIT(0);
+
+  ON CONDITION(SQLERROR) BEGIN;
+    PUT SKIP LIST('SQL error ' || DB_SQLSTATE() || ': ' || DB_MSG());
+    CALL DB_ROLLBACK(C);
+  END;
+
+  C = DB_CONNECT(URL, 'sa', '');
+  IF C = 0 THEN STOP;
+
+  N = DB_EXEC(C, 'CREATE TABLE product (code CHAR(4) PRIMARY KEY, title VARCHAR(16), price DECIMAL(7,2))');
+  N = DB_EXEC(C, 'CREATE TABLE orders (id INT AUTO_INCREMENT PRIMARY KEY, customer VARCHAR(10), '
+                 || 'product CHAR(4) REFERENCES product, qty INT CHECK (qty > 0))');
+
+  /* load the tables from the PL/I arrays, with prepared statements */
+  S = DB_PREPARE(C, 'INSERT INTO product VALUES (?, ?, ?)');
+  DO I = 1 TO HBOUND(PRODUCTS, 1);
+    CALL DB_BIND(S, 1, CODE(I));
+    CALL DB_BIND(S, 2, TITLE(I));
+    CALL DB_BIND(S, 3, PRICE(I));
+    N = DB_EXEC(S);
+  END;
+  CALL DB_CLOSE(S);
+  S = DB_PREPARE(C, 'INSERT INTO orders (customer, product, qty) VALUES (?, ?, ?)');
+  DO I = 1 TO HBOUND(ORDERS, 1);
+    CALL DB_BIND(S, 1, CUSTOMER(I));
+    CALL DB_BIND(S, 2, PRODUCT(I));
+    CALL DB_BIND(S, 3, QTY(I));
+    N = DB_EXEC(S);
+  END;
+  CALL DB_CLOSE(S);
+
+  /* a report: SQL does the joining and adding up, PL/I the formatting */
+  PUT SKIP EDIT('Customer', 'Orders', 'Items', 'Amount') (A(10), A(8), A(8), A(12));
+  R = DB_QUERY(C, 'SELECT o.customer, COUNT(*) AS orders, SUM(o.qty) AS items, SUM(o.qty * p.price) AS amount '
+                  || 'FROM orders o JOIN product p ON p.code = o.product GROUP BY o.customer ORDER BY amount DESC');
+  DO WHILE(DB_NEXT(R));
+    PUT SKIP EDIT(DB_STR(R, 'CUSTOMER'), DB_INT(R, 'ORDERS'), DB_INT(R, 'ITEMS'), DB_DEC(R, 'AMOUNT'))
+                 (A(10), F(6), F(8), P'$$$$,$$9V.99');
+    TOTAL = TOTAL + DB_DEC(R, 'AMOUNT');
+  END;
+  PUT SKIP EDIT('Total', TOTAL) (A(32), P'$$$,$$$,$$9V.99');
+
+  /* one customer's orders, with a parameter */
+  S = DB_PREPARE(C, 'SELECT p.title, o.qty FROM orders o JOIN product p ON p.code = o.product '
+                    || 'WHERE o.customer = ? ORDER BY o.id');
+  CALL DB_BIND(S, 1, 'Grace');
+  R = DB_QUERY(S);
+  PUT SKIP(2) LIST('Grace ordered:');
+  DO WHILE(DB_NEXT(R));
+    PUT SKIP EDIT(DB_INT(R, 2), ' x ', DB_STR(R, 1)) (F(5), A, A);
+  END;
+
+  /* a transaction: a price rise, kept only if every statement works */
+  CALL DB_AUTOCOMMIT(C, '0'B);
+  N = DB_EXEC(C, 'UPDATE product SET price = price * 1.10 WHERE price < 100');
+  PUT SKIP(2) LIST(N, 'prices raised by 10%');
+  N = DB_EXEC(C, 'UPDATE orders SET qty = 0 WHERE customer = ''Ada''');   /* breaks CHECK (qty > 0) */
+  IF N >= 0 THEN CALL DB_COMMIT(C);
+  R = DB_QUERY(C, 'SELECT price FROM product WHERE code = ''P100''');
+  IF DB_NEXT(R) THEN PUT SKIP EDIT('P100 still costs ', DB_DEC(R, 1), ': the rollback undid the rise')
+                                  (A, P'$$$9V.99', A);
+
+  CALL DB_CLOSE(C);
+END DATABASE;

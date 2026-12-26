@@ -1,0 +1,17 @@
+create:                 0
+NAME QTY PRICE WORTH PICKED NOTE 
+apple   10  0.45 2026-12-02 0 from apple
+fig      0  2.05 2026-12-04 1 
+kiwi    25  0.30 2026-12-05 0 from kiwi
+pear     3  1.20 2026-12-03 0 from pear
+total worth:            15.60
+cheaper than            1.00                    :                       2                       35
+cheaper than            2.50                    :                       4                       38
+updated:                4
+after rollback:         38
+deleted:                1
+SQLERROR                23505                   23505
+SQLERROR                42S02                   42102
+SQLERROR                08001                   0
+no JDBC driver for jdbc:nosuchdb:x on the Java class path (put the driver's jar on it: plic -cp, or java: in the deps file / Dependencies in the IDE)
+[exit 0]

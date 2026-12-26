@@ -211,7 +211,7 @@ The IDE has these features:
   the program and shows where each external procedure was found. The list is saved
   next to the program as `NAME.deps`, so `plic` uses it too (see below). An error in a
   dependency can be clicked to open that file at the line.
-* **Examples** opens 40 bundled programs (see `examples/`), and **Help ▸ Quick
+* **Examples** opens 41 bundled programs (see `examples/`), and **Help ▸ Quick
   Reference** (F1) summarises the language.
 * **File ▸ Export Runnable Jar** writes a stand-alone `.jar`.
 
@@ -354,6 +354,77 @@ pattern for event-driven Java code. All the arithmetic is PL/I's `FIXED DECIMAL`
 `build.sh` compiles `CalcWindow` into `plic.jar`, and program jars carry it, so the
 example needs no class path. With no display, the calculator reads keys from SYSIN:
 `echo "0.1+0.2=" | plic -r examples/calculator.pli`.
+
+### Databases (PLIDB)
+
+`%INCLUDE PLIDB;` declares a small SQL library. It comes with plic, so no `-I` is
+needed; a file of the same name in an include directory takes its place. The library
+reaches the database through a *bridge*. JDBC is built in, so any database with a JDBC
+driver works: put the driver's jar on the Java class path (`plic -cp`, a `java:` line in
+the deps file, or **Dependencies... ▸ Add Java Jar** in the IDE).
+
+```pli
+DEMO: PROC OPTIONS(MAIN);
+  %INCLUDE PLIDB;
+  DCL (C, S, R) FIXED BIN(31), N FIXED BIN(63), TOTAL FIXED DEC(11,2);
+  ON CONDITION(SQLERROR) PUT SKIP LIST(DB_SQLSTATE() || ' ' || DB_MSG());
+  C = DB_CONNECT('jdbc:postgresql://localhost/shop', 'app', 'secret');
+  S = DB_PREPARE(C, 'SELECT title, price FROM product WHERE price < ?');
+  CALL DB_BIND(S, 1, 100.00);
+  R = DB_QUERY(S);
+  DO WHILE(DB_NEXT(R));
+    PUT SKIP LIST(DB_STR(R, 'TITLE'), DB_DEC(R, 2));
+  END;
+  N = DB_EXEC(C, 'DELETE FROM basket');
+  CALL DB_CLOSE(C);
+END DEMO;
+```
+
+* Connections, statements and cursors are `FIXED BIN(31)` handles:
+  * `DB_CONNECT(url)` or `DB_CONNECT(url, user, password)` opens a connection.
+  * `DB_PREPARE(c, sql)` prepares a statement, with `?` for each parameter.
+  * `DB_QUERY(c, sql)` or `DB_QUERY(s)` runs a query and gives a cursor.
+  * `DB_CLOSE(h)` closes any of them. Closing a connection closes its statements and cursors.
+* `DB_EXEC(c, sql)` or `DB_EXEC(s)` runs a statement that gives no rows, and returns how
+  many rows it changed.
+* `DB_BIND(s, n, value)` gives parameter *n* a value. The value's PL/I type decides the
+  SQL one: `FIXED BIN` is an integer, `FIXED DEC` an exact decimal, `FLOAT` a double,
+  `CHARACTER` a string and `BIT(1)` a boolean. Trailing blanks are dropped from strings;
+  `DB_BIND_EXACT` keeps them. `DB_BIND_NULL(s, n)` binds NULL. A value stays bound
+  until it is replaced, so a statement can run many times.
+* `DB_NEXT(r)` moves to the next row and returns `'0'B` after the last one.
+* `DB_STR`, `DB_INT`, `DB_DEC` and `DB_FLOAT` get a value from the current row. Their
+  second argument is the column's number or its name (case does not matter). NULL gives
+  the null string or 0; `DB_ISNULL(r, col)` tells them apart.
+  * `DB_DEC` returns `FIXED DEC(31,10)`. Assign it to the precision you want.
+  * Dates and times come back as strings such as `2026-12-01 10:30:00`.
+  * `DB_COLUMNS(r)` and `DB_COLNAME(r, n)` describe the columns.
+* Transactions: `DB_AUTOCOMMIT(c, '0'B)` stops committing after each statement. Then
+  `DB_COMMIT(c)` or `DB_ROLLBACK(c)` ends each transaction.
+* **Errors.** An error from the database raises `CONDITION(SQLERROR)`.
+  * `DB_SQLSTATE()`, `DB_SQLCODE()` and `DB_MSG()` describe the error. After each call
+    that works they are `'00000'`, 0 and the null string.
+  * If the ON-unit returns, the call gives 0, -1, `'0'B` or the null string.
+  * With no ON-unit, the error raises `ERROR` with the database's message.
+  * Using the library wrongly also raises `ERROR`. Examples are a handle that is not open,
+    or reading a row before `DB_NEXT`.
+
+**Other bridges.** A bridge is a Java class that implements `pli.db.Bridge`, about a
+dozen methods: connect, prepare, run, read rows, commit, close (see
+`src/pli/db/Bridge.java`).
+* `CALL DB_USE('com.example.MyBridge');` adds one, and `DB_CONNECT` then offers each URL
+  to the bridges, the newest first.
+* A jar can also announce its bridge to `java.util.ServiceLoader`, in
+  `META-INF/services/pli.db.Bridge`. Then putting the jar on the Java class path is
+  enough.
+
+A bridge can wrap a database without JDBC, or an HTTP service, or fake one for tests:
+`tests/java/plitest/TestBridge.java` is the one the tests use.
+
+`examples/database.pli` keeps an order book in H2, a database written in Java, with a
+report, a parameter query and a transaction that is rolled back. To run it, download
+`h2-*.jar` and run `plic -r examples/database.pli -cp h2.jar`. `tests/fetch-libs.sh`
+fetches the jar for the tests; without it, those tests are skipped.
 
 ### The preprocessor
 

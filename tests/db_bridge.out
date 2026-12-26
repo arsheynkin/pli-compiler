@@ -1,0 +1,36 @@
+[test] connect test:one as scott
+7                       NAME
+ 1 row 1    1.25  0.25 0 1 <> 2026-12-21 10:30:00
+ 2 row 2    2.50  0.50 1 1 <> 2026-12-22 10:30:00
+ 3 row 3    3.75  0.75 0 1 <> 2026-12-23 10:30:00[test] cursor closed
+
+'0'B
+BigDecimal String String Long Double Boolean null
+25.0000000000           [AB]                    [AB    ]                '1'B[test] cursor closed
+[test] run CREATE THING []
+[test] autocommit false
+[test] run INSERT ? ? [1, item1]
+[test] run INSERT ? ? [2, item2]
+[test] commit
+
+rows changed:           4
+SQLERROR                42000                   42                      no such table           500[test] rollback
+
+after the ON-unit:      -1                      00000[test] run CREATE NOTHING []
+
+SQLERROR                07005                   0
+DB_QUERY: the statement gives no rows (use DB_EXEC for it)              500[test] rollback
+
+a query that gives no rows:                     0
+SQLERROR                08001                   7                       the test database is down
+500[test] rollback
+
+connect failed:         0[test] run UPDATE []
+
+and then fine:          0                       00000                   0
+1000
+again
+misuse                  1000[test] close test:one
+
+done
+[exit 0]

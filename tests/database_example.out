@@ -1,0 +1,16 @@
+Customer  Orders  Items   Amount      
+Grace          3     103  $1,424.00
+Ada            2      21  $1,299.00
+Edsger         1       5     $24.75
+Total                                $2,747.75
+
+Grace ordered:
+    2 x Tape reel
+  100 x Punched cards
+    1 x Card reader
+
+2                       prices raised by 10%
+SQL error 23513: Check constraint violation: "CONSTRAINT_8B7: "; SQL statement:
+UPDATE orders SET qty = 0 WHERE customer = 'Ada' [23513-260]
+P100 still costs   $4.95: the rollback undid the rise
+[exit 0]

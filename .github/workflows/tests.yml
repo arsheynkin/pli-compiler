@@ -28,6 +28,15 @@ jobs:
       - name: Build plic.jar
         run: ./build.sh
 
+      - name: Cache the test libraries
+        uses: actions/cache@v6
+        with:
+          path: tests/lib/*.jar
+          key: test-libs-${{ hashFiles('tests/fetch-libs.sh') }}
+
+      - name: Fetch the test libraries (H2 for the database tests)
+        run: tests/fetch-libs.sh
+
       - name: Run the regression tests
         # tests/rosetta is not in git, so only the regular suite runs here
         run: tests/run.sh

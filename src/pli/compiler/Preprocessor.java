@@ -1314,7 +1314,19 @@ final class Preprocessor {
             }
         }
         String what = (dd != null ? dd + "(" + member + ")" : literal ? "'" + member + "'" : member);
-        if (found == null) {
+        // the include files that come with plic (such as PLIDB), when no directory has one of that name
+        String builtin = null, builtinName = null;
+        if (found == null && !asGiven.isAbsolute()) {
+            for (String n : names) {
+                String r = builtinInclude(n);
+                if (r != null) {
+                    builtin = r;
+                    builtinName = n;
+                    break;
+                }
+            }
+        }
+        if (found == null && builtin == null) {
             StringBuilder where = new StringBuilder();
             for (int i = 0; i < dirs.size(); i++) {
                 if (i > 0) where.append(i == dirs.size() - 1 ? " or " : ", ");
@@ -1326,10 +1338,14 @@ final class Preprocessor {
             throw err(from.name, line, "%INCLUDE " + what + ": there is no " + tried + " in " + where);
         }
         Path real;
-        try {
-            real = found.toRealPath();
-        } catch (IOException e) {
-            real = found.toAbsolutePath().normalize();
+        if (builtin != null) {
+            real = Paths.get("plic.jar!", "pli", "include", builtinName);
+        } else {
+            try {
+                real = found.toRealPath();
+            } catch (IOException e) {
+                real = found.toAbsolutePath().normalize();
+            }
         }
         if (once && included.contains(real)) return;
         if (includeStack.contains(real))
@@ -1337,19 +1353,34 @@ final class Preprocessor {
         if (includeStack.size() >= 50) throw err(from.name, line, "%INCLUDE nested more than 50 deep");
         included.add(real);
         String text;
-        try {
-            text = Linker.readSource(found);
-        } catch (IOException e) {
-            throw err(from.name, line, "%INCLUDE " + what + ": cannot read " + found + ": " + e.getMessage());
+        if (builtin != null) {
+            text = builtin;
+        } else {
+            try {
+                text = Linker.readSource(found);
+            } catch (IOException e) {
+                throw err(from.name, line, "%INCLUDE " + what + ": cannot read " + found + ": " + e.getMessage());
+            }
         }
         if (!text.isEmpty() && !text.endsWith("\n")) text += "\n";
-        Src s = new Src(text, found.getFileName().toString(), found.toAbsolutePath().getParent());
+        Src s = builtin != null ? new Src(text, builtinName, null)
+                : new Src(text, found.getFileName().toString(), found.toAbsolutePath().getParent());
         includeStack.add(real);
         try {
             List<Stmt> body = new OpenParser(s).parseAll();
             runOpen(body, s);
         } finally {
             includeStack.remove(includeStack.size() - 1);
+        }
+    }
+
+    /** the text of an include file that comes with plic (in plic.jar, pli/include/), or null */
+    static String builtinInclude(String name) {
+        if (!name.equals(name.toLowerCase(Locale.ROOT)) || name.contains("/") || name.contains("\\")) return null;
+        try (java.io.InputStream in = Preprocessor.class.getResourceAsStream("/pli/include/" + name)) {
+            return in == null ? null : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return null;
         }
     }
 

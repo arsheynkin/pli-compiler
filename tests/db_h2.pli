@@ -1,0 +1,70 @@
+/* The database library (%INCLUDE PLIDB) with a real database: H2 through JDBC (tests/lib/h2.jar) */
+DBH2: PROC OPTIONS(MAIN);
+  %INCLUDE PLIDB;
+  DCL (C, S, R, I) FIXED BIN(31), N FIXED BIN(63);
+  DCL 1 ITEM(4),
+        2 NAME  CHAR(12) INIT('apple', 'pear', 'fig', 'kiwi'),
+        2 QTY   FIXED BIN(31) INIT(10, 3, 0, 25),
+        2 PRICE FIXED DEC(7,2) INIT(0.45, 1.20, 2.05, 0.30);
+  DCL TOTAL FIXED DEC(11,2), NAME CHAR(12) VAR;
+
+  C = DB_CONNECT('jdbc:h2:mem:test', 'sa', '');
+  N = DB_EXEC(C, 'CREATE TABLE fruit (name VARCHAR(12) PRIMARY KEY, qty INT, price DECIMAL(7,2), '
+                 || 'picked DATE, note VARCHAR(20))');
+  PUT SKIP LIST('create:', N);
+
+  S = DB_PREPARE(C, 'INSERT INTO fruit VALUES (?, ?, ?, DATEADD(DAY, CAST(? AS INT), DATE ''2026-12-01''), ?)');
+  DO I = 1 TO 4;
+    CALL DB_BIND(S, 1, ITEM(I).NAME);
+    CALL DB_BIND(S, 2, ITEM(I).QTY);
+    CALL DB_BIND(S, 3, ITEM(I).PRICE);
+    CALL DB_BIND(S, 4, I);
+    IF I = 3 THEN CALL DB_BIND_NULL(S, 5);
+    ELSE CALL DB_BIND(S, 5, 'from ' || TRIM(ITEM(I).NAME));
+    N = DB_EXEC(S);
+  END;
+  CALL DB_CLOSE(S);
+
+  R = DB_QUERY(C, 'SELECT name, qty, price, qty * price AS worth, picked, note FROM fruit ORDER BY name');
+  PUT SKIP;
+  DO I = 1 TO DB_COLUMNS(R);
+    PUT EDIT(DB_COLNAME(R, I), ' ') (A, A);
+  END;
+  TOTAL = 0;
+  DO WHILE(DB_NEXT(R));
+    NAME = DB_STR(R, 'NAME');
+    TOTAL = TOTAL + DB_DEC(R, 'WORTH');
+    PUT SKIP EDIT(NAME, DB_INT(R, 2), DB_DEC(R, 3), DB_STR(R, 'PICKED'),
+                  DB_ISNULL(R, 'NOTE'), DB_STR(R, 6)) (A(6), F(4), F(6,2), X(1), A, X(1), B, X(1), A);
+  END;
+  PUT SKIP LIST('total worth:', TOTAL);
+
+  /* a query with parameters, run twice */
+  S = DB_PREPARE(C, 'SELECT COUNT(*), SUM(qty) FROM fruit WHERE price < ?');
+  DO TOTAL = 1, 2.5;
+    CALL DB_BIND(S, 1, TOTAL);
+    R = DB_QUERY(S);
+    IF DB_NEXT(R) THEN PUT SKIP LIST('cheaper than', TOTAL, ':', DB_INT(R, 1), DB_INT(R, 2));
+  END;
+
+  /* a transaction that is rolled back */
+  CALL DB_AUTOCOMMIT(C, '0'B);
+  N = DB_EXEC(C, 'UPDATE fruit SET qty = qty + 100');
+  PUT SKIP LIST('updated:', N);
+  CALL DB_ROLLBACK(C);
+  R = DB_QUERY(C, 'SELECT SUM(qty) FROM fruit');
+  IF DB_NEXT(R) THEN PUT SKIP LIST('after rollback:', DB_INT(R, 1));
+  N = DB_EXEC(C, 'DELETE FROM fruit WHERE qty = 0');
+  CALL DB_COMMIT(C);
+  PUT SKIP LIST('deleted:', N);
+
+  /* errors */
+  ON CONDITION(SQLERROR) BEGIN;
+    PUT SKIP LIST('SQLERROR', DB_SQLSTATE(), DB_SQLCODE());
+  END;
+  N = DB_EXEC(C, 'INSERT INTO fruit (name) VALUES (''apple'')');
+  N = DB_EXEC(C, 'SELECT * FROM vegetables');
+  I = DB_CONNECT('jdbc:nosuchdb:x');
+  PUT SKIP LIST(DB_MSG());
+  CALL DB_CLOSE(C);
+END DBH2;

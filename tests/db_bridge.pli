@@ -1,0 +1,86 @@
+/* The database library (%INCLUDE PLIDB) with a bridge of its own: plitest.TestBridge (tests/java) */
+DBBRIDGE: PROC OPTIONS(MAIN);
+  %INCLUDE PLIDB;
+  DCL (C, S, R, I) FIXED BIN(31), N FIXED BIN(63);
+  DCL PRICE FIXED DEC(7,2), RATIO FLOAT BIN(53), NAME CHAR(10), FLAG BIT(1);
+  DCL AMOUNT FIXED DEC(5,2) INIT(12.50), CODE CHAR(6) INIT('AB'), BIG FIXED BIN(31) INIT(7);
+
+  CALL DB_USE('plitest.TestBridge');
+  C = DB_CONNECT('test:one', 'scott', 'tiger');
+
+  /* a query, its columns by number and by name */
+  R = DB_QUERY(C, 'ROWS 3');
+  PUT SKIP LIST(DB_COLUMNS(R), DB_COLNAME(R, 2));
+  DO WHILE(DB_NEXT(R));
+    I = DB_INT(R, 1);
+    NAME = DB_STR(R, 'name');
+    PRICE = DB_DEC(R, 'PRICE');
+    RATIO = DB_FLOAT(R, 4);
+    FLAG = DB_ISNULL(R, 'NOTHING');
+    PUT SKIP EDIT(I, NAME, PRICE, RATIO, DB_STR(R, 'FLAG'), FLAG, '<' || DB_STR(R, 6) || '>', DB_STR(R, 'WHEN'))
+                 (F(2), X(1), A(6), F(7,2), F(6,2), X(1), A, X(1), B, X(1), A, X(1), A);
+  END;
+  PUT SKIP LIST(DB_NEXT(R));
+  CALL DB_CLOSE(R);
+
+  /* parameters: each PL/I type reaches the bridge as its Java type; CHARACTER loses its trailing blanks */
+  S = DB_PREPARE(C, 'ECHO');
+  CALL DB_BIND(S, 1, AMOUNT);
+  CALL DB_BIND(S, 2, CODE);
+  CALL DB_BIND_EXACT(S, 3, CODE);
+  CALL DB_BIND(S, 4, BIG);
+  CALL DB_BIND(S, 5, 2.5E0);
+  CALL DB_BIND(S, 6, '1'B);
+  CALL DB_BIND_NULL(S, 7);
+  R = DB_QUERY(S);
+  IF DB_NEXT(R) THEN DO;
+    PUT SKIP LIST(DB_STR(R, 'TYPES'));
+    PUT SKIP LIST(DB_DEC(R, 1) * 2, '[' || DB_STR(R, 2) || ']', '[' || DB_STR(R, 3) || ']', DB_ISNULL(R, 7));
+  END;
+  CALL DB_CLOSE(S);
+
+  /* updates and transactions */
+  N = DB_EXEC(C, 'CREATE THING');
+  S = DB_PREPARE(C, 'INSERT ? ?');
+  CALL DB_AUTOCOMMIT(C, '0'B);
+  DO I = 1 TO 2;
+    CALL DB_BIND(S, 1, I);
+    CALL DB_BIND(S, 2, 'item' || TRIM(CHAR(I)));
+    N = N + DB_EXEC(S);
+  END;
+  CALL DB_COMMIT(C);
+  PUT SKIP LIST('rows changed:', N);
+
+  /* an SQL error raises SQLERROR */
+  ON CONDITION(SQLERROR) BEGIN;
+    PUT SKIP LIST('SQLERROR', DB_SQLSTATE(), DB_SQLCODE(), DB_MSG(), ONCODE());
+    CALL DB_ROLLBACK(C);
+  END;
+  N = DB_EXEC(C, 'FAIL no such table');
+  PUT SKIP LIST('after the ON-unit:', N, DB_SQLSTATE());
+  R = DB_QUERY(C, 'CREATE NOTHING');
+  PUT SKIP LIST('a query that gives no rows:', R);
+  I = DB_CONNECT('test:down');
+  PUT SKIP LIST('connect failed:', I);
+  N = DB_EXEC(C, 'UPDATE');
+  PUT SKIP LIST('and then fine:', N, DB_SQLSTATE(), LENGTH(DB_MSG()));
+  REVERT CONDITION(SQLERROR);
+
+  /* with no ON-unit an SQL error is an ERROR; so is a misuse */
+  ON ERROR BEGIN;
+    PUT SKIP LIST(ONCODE());
+    PUT SKIP LIST(DB_MSG());
+    GO TO NEXT;
+  END;
+  N = DB_EXEC(C, 'FAIL again');
+NEXT:
+  ON ERROR BEGIN;
+    PUT SKIP LIST('misuse', ONCODE());
+    GO TO DONE;
+  END;
+  I = DB_INT(S, 1);
+DONE:
+  CALL DB_CLOSE(C);
+  CALL DB_CLOSE(C);
+  PUT SKIP LIST('done');
+END DBBRIDGE;

@@ -301,6 +301,11 @@ BUILT-IN FUNCTIONS
    Java:       DCL F ENTRY(FLOAT) RETURNS(FLOAT) OPTIONS(JAVA) EXT('java.lang.Math.sqrt');
                public static methods; arrays by reference; exceptions raise ERROR
                plic -cp DIRS:JARS for classes outside the JDK
+   SQL:        %INCLUDE PLIDB;   C = DB_CONNECT('jdbc:...', user, pw);   N = DB_EXEC(C, sql);
+               S = DB_PREPARE(C, 'SELECT ... WHERE x = ?');  CALL DB_BIND(S, 1, v);  R = DB_QUERY(S);
+               DO WHILE(DB_NEXT(R)); ... DB_STR/DB_INT/DB_DEC/DB_FLOAT/DB_ISNULL(R, col) ... END;
+               DB_AUTOCOMMIT DB_COMMIT DB_ROLLBACK DB_CLOSE   errors: ON CONDITION(SQLERROR),
+               DB_SQLSTATE() DB_SQLCODE() DB_MSG()   driver jar on the Java class path
    Extensions: PUT (x); GET (x); (list-directed)   GET EDIT(LINE)(L); (a line)
                %REPLACE MAX BY 100;   formats like F(LENGTH(S)) and (N) A
                DCL W CHAR(LENGTH(S));  DCL U CONDITION;  REAL(Z) = 1;

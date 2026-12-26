@@ -327,6 +327,8 @@ public final class Main {
                 throw new ClassNotFoundException(name);
             }
         };
+        // library code (such as the pli.db bridges) finds classes on the -cp path through the context loader
+        Thread.currentThread().setContextClassLoader(loader);
         try {
             Class<?> k = loader.loadClass(prog.main.className);
             k.getMethod("main", String[].class).invoke(null, (Object) progArgs.toArray(new String[0]));

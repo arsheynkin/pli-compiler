@@ -483,6 +483,16 @@ public final class RT {
         return k < 0 ? cond : cond.substring(0, k);
     }
 
+    /**
+     * Raise CONDITION(name) from library code (such as SQLERROR in pli.db): runs its ON-unit, if one is
+     * established, and returns true when the unit returns; false when there is none (nothing is printed:
+     * the caller decides what happens then). An ON-unit that does GO TO out does not return.
+     */
+    public static boolean raiseCondition(String name) {
+        String cond = "CONDITION:" + name.toUpperCase(java.util.Locale.ROOT);
+        return invokeUnit(cond, new CondInfo(cond, 500));
+    }
+
     /** SIGNAL statement. */
     public static void signalStmt(String cond) {
         String base = baseCond(cond);

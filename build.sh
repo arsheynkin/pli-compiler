@@ -10,6 +10,8 @@ if command -v jar >/dev/null 2>&1; then JAR="jar"; else JAR="java -m jdk.jartool
 $JAVAC -Xlint:all -Xlint:-serial --release 17 -d build/classes $(find src -name '*.java')
 mkdir -p build/classes/pli/ide/examples
 cp src/pli/ide/examples/* build/classes/pli/ide/examples/
+mkdir -p build/classes/pli/include
+cp src/pli/include/* build/classes/pli/include/
 cp src/pli/ide/reference.txt src/pli/ide/builtins.txt build/classes/pli/ide/
 $JAR --create --file plic.jar --main-class pli.compiler.Main -C build/classes .
 echo "built plic.jar"
