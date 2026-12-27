@@ -14,6 +14,18 @@ tests/run.sh                    # regression tests
 ROSETTA=0 tests/run.sh          # the same, without the Rosetta Code programs
 ```
 
+## Download
+
+Each [release](https://github.com/arsheykin/pli-compiler/releases) has:
+* `plic-VERSION.zip` and `plic-VERSION.tar.gz`: the compiler, the IDE, launchers for
+  Linux and macOS (`plic`, `pli-ide`) and Windows (`plic.cmd`, `pli-ide.cmd`), the examples
+  and this documentation.
+* `plic.jar` on its own: `java -jar plic.jar file.pli` compiles a program, and
+  `java -cp plic.jar pli.ide.Ide` starts the IDE.
+* `SHA256SUMS`, to check the downloads.
+
+All you need is Java 17 or later. The Windows launchers have not been tested yet.
+
 A local copy may also have `tests/rosetta/`: Rosetta Code programs with the output this
 compiler gave for them, checked by `tests/rosetta/run.sh` (`--update` records new output).
 It is listed in `.gitignore` and is not committed, because the programs are Rosetta
@@ -1150,6 +1162,15 @@ object library made with `plic -c plugin.pli -o PLUGIN.jar`, while the program r
   declared maximum, wide characters, or extents set at run time) cannot be overlaid.
 * `DEFINE` has only three forms in Enterprise PL/I: `DEFINE STRUCTURE`, `DEFINE ALIAS`
   and `DEFINE ORDINAL`. All three are supported.
+
+## Making a release
+
+1. Set `VERSION` in `src/pli/compiler/Main.java` and commit it.
+2. Tag the commit with the same version and push the tag: `git tag v1.3 && git push origin v1.3`.
+
+The `release` workflow builds `plic.jar` and checks that the tag matches `plic --version`.
+It then runs the tests, packages the release with `./dist.sh` and publishes it on GitHub.
+`./dist.sh` also works locally; it writes the packages to `dist/`.
 
 ## License
 

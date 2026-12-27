@@ -1814,7 +1814,7 @@ final class Preprocessor {
                 return new SimpleDateFormat("dd MMM yy HH.mm.ss", Locale.ENGLISH).format(now).toUpperCase(Locale.ROOT);
             case "COMPILEDATE": need(n, 0, 0, file); return new SimpleDateFormat("yyyyMMddHHmmssSSS").format(now);
             // the compiler and its version, laid out as IBM's: the version starts in column 15
-            case "SYSVERSION": need(n, 0, 0, file); return "PL/I for JVM  V1.0 plic";
+            case "SYSVERSION": need(n, 0, 0, file); return "PL/I for JVM  V" + Main.VERSION + " plic";
             case "PARMSET": {
                 if (frame == null) throw err(file, line, "PARMSET can only be used in a preprocessor procedure");
                 if (n.args == null || n.args.size() != 1 || !(n.args.get(0) instanceof Name))

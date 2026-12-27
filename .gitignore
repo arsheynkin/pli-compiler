@@ -11,3 +11,6 @@ build/
 *.tmp
 /f
 /tests/f
+
+# release packages (./dist.sh makes them)
+dist/

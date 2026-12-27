@@ -1,0 +1,52 @@
+name: release
+
+# Pushing a tag such as v1.2 builds, tests and publishes a GitHub release.
+# The tag must match Main.VERSION, so the release and `plic --version` agree.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build plic.jar
+        run: ./build.sh
+
+      - name: Check that the tag matches the compiler's version
+        run: |
+          v=$(java -jar plic.jar --version | sed 's/^plic //')
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match plic --version ($v)"
+            exit 1
+          fi
+
+      - name: Fetch the test libraries (H2 for the database tests)
+        run: tests/fetch-libs.sh
+
+      - name: Run the regression tests
+        run: tests/run.sh
+
+      - name: Package
+        run: ./dist.sh
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          gh release create "$GITHUB_REF_NAME" \
+            --title "plic $v" \
+            --generate-notes \
+            dist/plic-$v.zip dist/plic-$v.tar.gz dist/plic.jar dist/SHA256SUMS
