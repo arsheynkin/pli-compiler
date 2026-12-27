@@ -46,7 +46,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=${GITHUB_REF_NAME#v}
-          gh release create "$GITHUB_REF_NAME" \
+          # 0.x versions are not complete yet: mark them as pre-releases
+          pre=; case "$v" in 0.*) pre=--prerelease;; esac
+          gh release create "$GITHUB_REF_NAME" $pre \
             --title "plic $v" \
             --generate-notes \
             dist/plic-$v.zip dist/plic-$v.tar.gz dist/plic.jar dist/SHA256SUMS
