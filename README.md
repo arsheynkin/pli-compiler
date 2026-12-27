@@ -948,9 +948,22 @@ TRANSLATE REVERSE REPEAT COPY LEFT RIGHT CENTER (CENTERLEFT) CENTERRIGHT SUM PRO
 IMAG CPLX COMPLEX CONJG`, and the storage and tasking built-ins above. The `SUBSTR`
 pseudovariable works on `CHAR` and `BIT` strings. Also:
 * **Representation:** `UNSPEC` (also a pseudovariable), `HEX(x [,sep])`, `STORAGE`/`SIZE`,
-  `CURRENTSTORAGE`, `BINARYVALUE`, `POINTERVALUE`.
+  `CURRENTSTORAGE` (`CURRENTSIZE`), `BINARYVALUE`, `POINTERVALUE`, `UTF8(s)` (one
+  character per byte).
+  * `LOCATION(m)` gives the byte offset of member `m` in its structure, and
+    `BITLOCATION(m)` is always 0, since a bit string starts a byte here. A member of
+    an array of structures has no `LOCATION`: here each member of such an array is
+    stored as an array of its own.
+* **Storage by bytes**, through pointers, in the byte layout of record I/O:
+  `HEXIMAGE(p, n [, sep])`, `COMPARE(p, q, n)`, and the subroutines
+  `CALL PLIMOVE(to, from, n)` (also `PLIOVER`) and `CALL PLIFILL(to, c, n)`.
+  `UNALLOCATED(p)` is `'1'B` unless `p` is storage from `ALLOCATE` or `NEW` that has
+  not been freed. Storage holding pointers, or strings whose length is not fixed,
+  has no byte layout, so these raise `ERROR` for it.
 * **Strings:** `STRING`, `SEARCH`, `SEARCHR`, `TALLY`, `HIGH`, `LOW`, `COLLATE`,
-  `RANK`, `BYTE` (also `CHARVAL`), `BOOL`, `WIDECHAR`, `GRAPHIC`.
+  `RANK`, `BYTE` (also `CHARVAL`), `BOOL`, `WIDECHAR`, `GRAPHIC`, `SCRUBOUT(s, chars
+  [, n])` (removes `chars` from position `n` on), `REPLACEBY2(s, pairs, chars)`,
+  `SUBTO(s, from [, to])`.
   * `TRIM(s, y, z)` removes the characters in `y` from the left of `s` and those in
     `z` (a blank if omitted) from the right.
   * `LEFT`, `RIGHT`, `CENTER` (`CENTERLEFT`) and `CENTERRIGHT` take a padding
@@ -962,21 +975,31 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   `MULTIPLY`, `PRECISION`.
 * **Pointers:** `POINTERADD`, `POINTERSUBTRACT`, `POINTERDIFF`.
 * **Conditions and return codes:** `ONCODE`, `ONCHAR`, `ONSOURCE`, `ONLOC`,
-  `PLIRETC`, `PLIRETV`.
+  `ONWCHAR`, `ONWSOURCE`, `PLIRETC`, `PLIRETV`. `ONCOUNT` and `ONSUBCODE` are always
+  0: conditions are handled one at a time, and there are no IBM message subcodes.
+  `CALL PLIDUMP(options, title)` writes the title and the active procedures, with
+  their lines, to standard error; the options are not used.
+* **Files:** `SAMEKEY(f)` is always `'0'B`, since keys are unique in keyed files here.
 * **Types:** `ORDINALNAME`, `ORDINALSUCC`, `ORDINALPRED`, `NEW`, `FIRST`, `LAST`,
   `PLIFREE`.
 * **Dates:** `DAYS([date [, pattern]])` gives the Lilian day number (1 is 15 October
   1582) and `SECS(...)` the seconds since 14 October 1582. `DAYSTODATE(d [, pattern])`,
   `SECSTODATE(s [, pattern])`, `WEEKDAY([d])` (1 is Sunday) and
-  `DATETIME([pattern])` also exist.
-  * Patterns use `YYYY YY MM MMM Mmm DD DDD HH MI SS 999`. Other characters are taken
-    as they are.
+  `DATETIME([pattern])` also exist, and so do `DAYSTOSECS`, `SECSTODAYS`,
+  `VALIDDATE(d [, pattern [, w]])`, `REPATTERN(d, to [, from [, w]])`, `Y4DATE`,
+  `Y4YEAR` and `Y4JULIAN`.
+  * Patterns use `YYYY YY MM MMM Mmm DD DDD HH MI SS 999 999999`. Other characters are
+    taken as they are.
+  * A two-digit year is in the century window: the 100 years from 1950, or from `w`
+    when it is given (a negative `w` counts back from this year). `DAYS` and `SECS`
+    take a window as a third argument too.
   * A date that does not fit its pattern raises `CONVERSION`.
 * **Integers as bits:** `IAND IOR IEOR` (two or more arguments), `INOT`, `ISLL`,
-  `ISRL`, `ISRA`.
+  `ISRL`, `ISRA`, `RAISE2(x, n)` (x times 2**n) and `LOWER2(x, n)` (an arithmetic
+  shift right).
 * **Others:** `INDEX(s, find, start)` and `VERIFY(s, chars, start)`, `ASCII(n)` (as
   `BYTE`), `HUGE TINY EPSILON`, `PROCEDURENAME()`.
-* **Mathematics:** `GAMMA`, `LOGGAMMA`, `ERF`, `ERFC`, and trigonometry in degrees:
+* **Mathematics:** `GAMMA`, `LOGGAMMA`, `ERF`, `ERFC`, `SQRTF` (as `SQRT`), and trigonometry in degrees:
   `SIND`, `COSD`, `TAND`, `ATAND(x [, y])`.
 * `SUM` and `PROD` also take `BIT` arrays (each element as a number, so `SUM` of a
   `BIT(1)` array counts its `'1'B`s), `COMPLEX` arrays, and array expressions such as

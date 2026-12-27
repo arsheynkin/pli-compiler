@@ -2200,7 +2200,8 @@ final class Resolver {
     private static final Set<String> ARRAY_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
             "HBOUND", "DIM", "STRING", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
-            "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY"));
+            "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
+            "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE"));
     /** of those, the ones whose first argument is an array that may be the value of an array expression */
     private static final Set<String> ARRAY_ARG_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
             "HBOUND", "DIM", "STRING"));
@@ -3278,6 +3279,54 @@ final class Resolver {
         s.layout = layout.toString();
     }
 
+    /**
+     * LOCATION(v): the byte offset of member v in its level-1 structure, as the structure is laid out
+     * for record I/O and overlays (0 if v is not a member of a structure)
+     */
+    long locationOf(Var v, String raw, int line) {
+        Var root = v.root;
+        if (root == null || root == v) return 0;
+        if (root.dims != null && !root.dims.isEmpty())
+            throw new CompileError(line, raw + "(" + v.qual + "): a member of an array of structures has no single offset here,"
+                    + " because each member of the array is stored as an array of its own");
+        Var target = v;
+        long extra = 0;
+        while (true) {
+            if (target.unionBits != null) {
+                extra += target.unionOff / 8;
+                target = target.unionBits;
+                break;
+            }
+            if (!target.structure) break;
+            if (target.leaves == null || target.leaves.isEmpty()) return extra;
+            target = target.leaves.get(0);
+        }
+        long off = 0;
+        for (Var l : root.leaves) {
+            if (l == target) return off + extra;
+            long count = 1;
+            if (l.dims != null) {
+                for (Bound bd : l.dims) {
+                    Long lo = bd.lo == null ? Long.valueOf(1) : constValue(bd.lo), hi = bd.hi == null ? null : constValue(bd.hi);
+                    if (bd.star || lo == null || hi == null)
+                        throw new CompileError(line, raw + "(" + v.qual + "): " + l.qual + ", which comes before it, has bounds that are not constant");
+                    count *= Math.max(hi - lo + 1, 0);
+                }
+            }
+            String item;
+            try {
+                item = layoutItem(l.type, l.qual, line);
+            } catch (CompileError e) {
+                throw new CompileError(line, raw + "(" + v.qual + "): " + l.qual + ", which comes before it, is a " + l.type
+                        + ", which has no byte layout here");
+            }
+            if (l.type.isString() && l.type.len < 0)
+                throw new CompileError(line, raw + "(" + v.qual + "): " + l.qual + ", which comes before it, has a length that is not constant");
+            off += count * pli.runtime.PFile.size(item);
+        }
+        throw new CompileError(line, "internal: " + raw + " of " + v.qual);
+    }
+
     /** the record layout item of a value of type t (see pli.runtime.PFile.encode) */
     static String layoutItem(Type t, String name, int line) {
         if (t.numericPic()) return "Q" + t.pic.replace(',', ';');
@@ -3547,6 +3596,12 @@ final class Resolver {
 
     /** the context being resolved (for H=>M in lookup) */
     private Ctx curCtx;
+
+    /** the variable a reference names, before any rewriting (null if it names none) */
+    Var lookupVar(Ref r, Block b) {
+        Object o = lookup(r, b);
+        return o instanceof Var ? (Var) o : null;
+    }
 
     private Object lookup(Ref r, Block b) {
         if (r.viaHandle) {

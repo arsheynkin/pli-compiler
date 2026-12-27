@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 123 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 125 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC SQL`,
@@ -130,19 +130,21 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 
 * **Embedded statements:** `EXEC SQL`, `EXEC CICS` and `EXEC DLI` are syntax errors.
   For SQL, the [PLIDB](README.md#databases-plidb) library calls any JDBC database.
-* **IBM services:** `PLISRTA`–`PLISRTD` (DFSORT), `PLITDLI` and `CEETDLI`, Language
-  Environment callable services (`CEE...`), `PLIDUMP`.
+* **IBM services:** `PLISRTA`–`PLISRTD` (DFSORT), `PLITDLI` and `CEETDLI`, and
+  Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
+  traceback of the active procedures.
 * **Built-in functions missing**, among those in IBM's current Language Reference:
-  * Strings: `COMPARE`, `SCRUBOUT`, `REPLACEBY2`, `SPLITTO`, `SUBTO`.
-  * Dates: `VALIDDATE`, `REPATTERN`, `Y4DATE`, `DAYSTOSECS`.
-  * Characters: `UTF8`.
-  * Conditions: `ONCOUNT`, `ONSUBCODE`, `ONWCHAR`.
-  * Storage and arguments: `CURRENTSIZE`, `LOCATION`, `BITLOCATION`, `UNALLOCATED`,
-    `OMITTED`, `PRESENT`, `PLIMOVE`, `PLIFILL`, `HEXIMAGE`, `STACKADDR`.
-  * Files: `SAMEKEY`.
-  * Mathematics: `SQRTF`, `RAISE2`, `LOWER2`.
-  * Tasks: `THREADID`.
+  * `OMITTED` and `PRESENT`, since `OPTIONAL` parameters are not supported.
+  * `STACKADDR`: there is no stack storage to point to.
   * XML and JSON: `XMLCHAR`, `PLISAXA`, and the `JSON...` functions.
+* **Built-in functions that differ:**
+  * `ONCOUNT` and `ONSUBCODE` are always 0, and `SAMEKEY` is always `'0'B` (keys
+    are unique here).
+  * `UTF8` ignores its code page: `CHARACTER` text is Latin-1.
+  * `LOCATION` is not available for members of arrays of structures, and
+    `BITLOCATION` is always 0.
+  * `COMPARE`, `HEXIMAGE`, `PLIMOVE` and `PLIFILL` work within one variable's
+    storage, in the byte layout described [above](#characters-and-data-layout).
 * **Unchecked:** many less common `ENVIRONMENT` options, VSAM features beyond keyed
   access, and the details of `PUT DATA` and `GET DATA` formatting.
 

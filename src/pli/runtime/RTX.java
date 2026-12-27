@@ -443,7 +443,7 @@ public final class RTX {
     private static final String FULL = "YYYYMMDDHHMISS999";
     private static final String[] MONTHS = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
     /** the pattern parts, longest first */
-    private static final String[] PARTS = {"YYYY", "MMM", "Mmm", "DDD", "999", "YY", "MM", "DD", "HH", "MI", "SS", "99", "9"};
+    private static final String[] PARTS = {"YYYY", "MMM", "Mmm", "DDD", "999999", "999", "YY", "MM", "DD", "HH", "MI", "SS", "99", "9"};
 
     private static String part(String pat, int i) {
         for (String p : PARTS) if (pat.startsWith(p, i)) return p;
@@ -476,6 +476,7 @@ public final class RTX {
                 case "HH": sb.append(String.format("%02d", t.getHour())); break;
                 case "MI": sb.append(String.format("%02d", t.getMinute())); break;
                 case "SS": sb.append(String.format("%02d", t.getSecond())); break;
+                case "999999": sb.append(String.format("%06d", t.getNano() / 1_000)); break;
                 case "999": sb.append(String.format("%03d", t.getNano() / 1_000_000)); break;
                 case "99": sb.append(String.format("%02d", t.getNano() / 10_000_000)); break;
                 default: sb.append(t.getNano() / 100_000_000); break;
@@ -484,13 +485,41 @@ public final class RTX {
         return sb.toString();
     }
 
+    /** the first year of the default century window (the WINDOW compiler option of IBM PL/I) */
+    static final int WINDOW = 1950;
+
+    /** the first year of the window w: a year, or (if negative) that many years before this one */
+    static int windowStart(long w, boolean given) {
+        if (!given) return WINDOW;
+        if (w < 0) return java.time.LocalDate.now().getYear() + (int) w;
+        return (int) w;
+    }
+
     /** the date and time in s, read by the pattern (CONVERSION if it does not fit) */
     static java.time.LocalDateTime parse(String s, String pat) {
-        int y = 1, mo = 1, d = 1, doy = -1, h = 0, mi = 0, se = 0, ms = 0, k = 0;
+        return parse(s, pat, WINDOW);
+    }
+
+    static java.time.LocalDateTime parse(String s, String pat, int window) {
+        java.time.LocalDateTime t = tryParse(s, pat, window, false);
+        if (t == null) throw RT.signal("CONVERSION", "'" + s + "' is not a valid date and time for the pattern '" + pat + "'");
+        return t;
+    }
+
+    /**
+     * s read by the pattern, with two-digit years in the 100 years from window; null if it does not fit.
+     * strict (VALIDDATE): the other characters must match the pattern's, and nothing may be left over.
+     */
+    static java.time.LocalDateTime tryParse(String s, String pat, int window, boolean strict) {
+        int y = 1, mo = 1, d = 1, doy = -1, h = 0, mi = 0, se = 0, k = 0;
+        long ns = 0;
+        if (strict && s.length() > pat.length()) s = ltrimBlanks(s, pat.length());
+        if (strict && s.length() != pat.length()) return null;
         try {
             for (int i = 0; i < pat.length();) {
                 String p = part(pat, i);
                 if (p == null) {
+                    if (strict && (k >= s.length() || s.charAt(k) != pat.charAt(i))) return null;
                     i++;
                     k++;
                     continue;
@@ -510,28 +539,184 @@ public final class RTX {
                         break;
                     }
                     default: {
+                        if (strict && !f.chars().allMatch(Character::isDigit)) return null;
                         int v = Integer.parseInt(f.trim());
                         switch (p) {
                             case "YYYY": y = v; break;
-                            case "YY": y = v < 50 ? 2000 + v : 1900 + v; break; // the century window starts at 1950
+                            case "YY": {
+                                // the year of the window that ends in these two digits
+                                y = window / 100 * 100 + v;
+                                if (y < window) y += 100;
+                                break;
+                            }
                             case "MM": mo = v; break;
                             case "DDD": doy = v; break;
                             case "DD": d = v; break;
                             case "HH": h = v; break;
                             case "MI": mi = v; break;
                             case "SS": se = v; break;
-                            case "999": ms = v; break;
-                            case "99": ms = v * 10; break;
-                            default: ms = v * 100; break;
+                            case "999999": ns = v * 1_000L; break;
+                            case "999": ns = v * 1_000_000L; break;
+                            case "99": ns = v * 10_000_000L; break;
+                            default: ns = v * 100_000_000L; break;
                         }
                     }
                 }
             }
             java.time.LocalDate date = doy > 0 ? java.time.LocalDate.ofYearDay(y, doy) : java.time.LocalDate.of(y, mo, d);
-            return date.atTime(h, mi, se, ms * 1_000_000);
+            if (doy > 0 && date.getYear() != y) return null;
+            return date.atTime(h, mi, se, (int) ns);
         } catch (RuntimeException e) {
-            throw RT.signal("CONVERSION", "'" + s + "' is not a valid date and time for the pattern '" + pat + "'");
+            return null;
         }
+    }
+
+    /** s without leading blanks, down to n characters (a date longer than its pattern) */
+    private static String ltrimBlanks(String s, int n) {
+        int a = 0;
+        while (s.length() - a > n && s.charAt(a) == ' ') a++;
+        return s.substring(a);
+    }
+
+    /** DAYS(d, p, w) and SECS(d, p, w): with a century window */
+    public static long daysW(String s, String pat, long w, boolean given) {
+        java.time.LocalDateTime t = parse(s, pat == null ? FULL : pat, windowStart(w, given));
+        return t.toLocalDate().toEpochDay() - LILIAN0;
+    }
+
+    public static double secsW(String s, String pat, long w, boolean given) {
+        java.time.LocalDateTime t = parse(s, pat == null ? FULL : pat, windowStart(w, given));
+        return (t.toLocalDate().toEpochDay() - LILIAN0) * 86400.0 + t.toLocalTime().toNanoOfDay() / 1e9;
+    }
+
+    /** VALIDDATE(d [, p [, w]]): '1'B if d is a date of the pattern */
+    public static String validdate(String s, String pat, long w, boolean given) {
+        return tryParse(s, pat == null ? FULL : pat, windowStart(w, given), true) != null ? "1" : "0";
+    }
+
+    /** REPATTERN(d, p [, q [, w]]): the date d, of pattern q, in the pattern p */
+    public static String repattern(String s, String to, String from, long w, boolean given) {
+        if (from == null) {
+            switch (s.length()) {
+                case 17: from = "YYYYMMDDHHMISS999"; break;
+                case 20: from = "YYYYMMDDHHMISS999999"; break;
+                case 26: from = "YYYY-MM-DD-HH.MI.SS.999999"; break;
+                default:
+                    throw RT.signal("ERROR", "REPATTERN: with no source pattern, the date must have 17, 20 or 26 characters"
+                            + " (it has " + s.length() + ")");
+            }
+        }
+        int start = windowStart(w, given);
+        if (s.length() > from.length()) s = ltrimBlanks(s, from.length());
+        java.time.LocalDateTime t = parse(s, from, start);
+        if (to.contains("YY") && !to.contains("YYYY") && (t.getYear() < start || t.getYear() > start + 99))
+            throw RT.signal("ERROR", "REPATTERN: the year " + t.getYear() + " is outside the century window " + start + "-"
+                    + (start + 99) + ", so the pattern '" + to + "' cannot show it");
+        return format(t, to);
+    }
+
+    public static String y4date(String s, long w, boolean given) { return repattern(s, "YYYYMMDD", "YYMMDD", w, given); }
+
+    public static String y4year(String s, long w, boolean given) { return repattern(s, "YYYY", "YY", w, given); }
+
+    public static String y4julian(String s, long w, boolean given) { return repattern(s, "YYYYDDD", "YYDDD", w, given); }
+
+    /** SECSTODAYS(s): the day number of a number of seconds */
+    public static long secsToDays(double secs) {
+        return (long) Math.floor(secs / 86400);
+    }
+
+    // ------------------------------------------------------------------ more strings
+
+    /** SCRUBOUT(x, f [, n]): x without the characters of f, from position n on */
+    public static String scrubout(String x, String f, long n) {
+        if (n < 1 || n > x.length() + 1) {
+            if (!Conds.disabled("STRINGRANGE")) throw RT.signal("STRINGRANGE", "SCRUBOUT: position " + n + " is outside the string");
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(x.substring(0, (int) n - 1));
+        for (int i = (int) n - 1; i < x.length(); i++) if (f.indexOf(x.charAt(i)) < 0) sb.append(x.charAt(i));
+        return sb.toString();
+    }
+
+    /** REPLACEBY2(x, y, z): each character of x that is in z becomes the two characters of y at its place */
+    public static String replaceby2(String x, String y, String z) {
+        if (y.length() != 2 * z.length())
+            throw RT.signal("ERROR", "REPLACEBY2: the second argument must be twice as long as the third (their lengths are "
+                    + y.length() + " and " + z.length() + ")");
+        StringBuilder sb = new StringBuilder(x.length());
+        for (int i = 0; i < x.length(); i++) {
+            int k = z.indexOf(x.charAt(i));
+            if (k < 0) sb.append(x.charAt(i));
+            else sb.append(y, 2 * k, 2 * k + 2);
+        }
+        return sb.toString();
+    }
+
+    /** SUBTO(x, y, z): the characters from position y to position z */
+    public static String subto(String x, long y, long z) {
+        return RT.substr(x, y, z - y + 1);
+    }
+
+    /** UTF8(x): the UTF-8 encoding of x, one character per byte */
+    public static String utf8(String x) {
+        return new String(x.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.ISO_8859_1);
+    }
+
+    public static long raise2(long x, long n) { return n < 0 || n > 63 ? 0 : x << n; }
+
+    public static long lower2(long x, long n) { return n < 0 ? 0 : x >> Math.min(n, 63); }
+
+    /** ONWCHAR() and ONWSOURCE(): as ONCHAR and ONSOURCE, but a blank or a null string out of context */
+    public static String onwchar() {
+        RT.CondInfo ci = RT.currentInfo();
+        return ci == null || !ci.cond.equals("CONVERSION") || ci.onchar.isEmpty() ? " " : ci.onchar;
+    }
+
+    public static String onwsource() {
+        RT.CondInfo ci = RT.currentInfo();
+        return ci == null || !ci.cond.equals("CONVERSION") ? "" : ci.onsource;
+    }
+
+    // ------------------------------------------------------------------ storage by bytes
+
+    /** UNALLOCATED(p): '1'B unless p is storage that ALLOCATE (or NEW) gave and FREE has not freed */
+    public static String unallocated(Object p) {
+        return p instanceof Rec && !((Rec) p).view && !((Rec) p).freed ? "0" : "1";
+    }
+
+    /** HEXIMAGE(p, n [, z]): the n bytes at p in hexadecimal, with z between groups of 4 bytes */
+    public static String heximage(Object p, long n, String sep) {
+        byte[] b = Views.read(p, n, "HEXIMAGE");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < b.length; i++) {
+            if (i > 0 && i % 4 == 0 && sep != null && !sep.isEmpty()) sb.append(sep.charAt(0));
+            sb.append("0123456789ABCDEF".charAt((b[i] >> 4) & 15)).append("0123456789ABCDEF".charAt(b[i] & 15));
+        }
+        return sb.toString();
+    }
+
+    /** COMPARE(p, q, n): the n bytes at p and q compared: negative, 0 or positive */
+    public static long compare(Object p, Object q, long n) {
+        byte[] a = Views.read(p, n, "COMPARE"), b = Views.read(q, n, "COMPARE");
+        return Integer.signum(java.util.Arrays.compareUnsigned(a, b));
+    }
+
+    /** PLIMOVE(x, y, n) (and PLIOVER): the n bytes at y copied to x */
+    public static void plimove(Object to, Object from, long n) {
+        Views.write(to, Views.read(from, n, "PLIMOVE"), "PLIMOVE");
+    }
+
+    /** PLIFILL(x, c, n): n copies of the byte c at x */
+    public static void plifill(Object to, String c, long n) {
+        byte[] b = new byte[(int) Math.max(n, 0)];
+        java.util.Arrays.fill(b, (byte) (c.isEmpty() ? ' ' : c.charAt(0)));
+        Views.write(to, b, "PLIFILL");
+    }
+
+    /** PLIDUMP(options, title): the title and the procedures that are active, innermost first (the options are not used) */
+    public static void plidump(String options, String title) {
+        RT.dump(title);
     }
 
     /** DAYS(): today; DAYS(s [, pattern]): the Lilian day number of a date */

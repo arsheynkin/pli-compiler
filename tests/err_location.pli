@@ -1,0 +1,5 @@
+/* LOCATION of a member of an array of structures: its elements are not stored one after another here */
+ERRLOC: PROC OPTIONS(MAIN);
+  DCL 1 S(3), 2 A CHAR(1), 2 B FIXED BIN(31);
+  PUT LIST(LOCATION(B));
+END ERRLOC;

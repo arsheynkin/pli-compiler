@@ -1,0 +1,29 @@
+[abcd]                  [a-bc d]
+a&ab<lc
+bcd                     cdef                    []
+'1'B                    '0'B                    '1'B                    '0'B                    '0'B
+19990101                20000101                1999                    2000
+1999001                 2000001                 20490101                19490101
+26.12.2026              2026-12-26
+2026-12-26 14:30:05
+1.728000000000000E+05   2                       -36525
+
+ERROR:                  1000
+000661C3A9E282AC        6                       1.41421E+00             12                      3
+-3                      -4
+0                       0                       [ ]                     0
+0                       3                       7                       13                      13
+14                      0                       0
+0                       0                       2                       2                       15
+15
+'1'B                    '1'B
+'0'B
+'1'B
+00000041                41424344.45464748       41424344 45464748
+-1                      1                       0
+***DEFGH                65
+**CDEFGHPLIDUMP: from INNER
+  procedure INNER, line 48 of ibm_builtins.pli
+  procedure IBMBIF, line 46 of ibm_builtins.pli
+
+[exit 0]

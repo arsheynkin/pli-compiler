@@ -285,6 +285,12 @@ BUILT-IN FUNCTIONS
                TRANSLATE REVERSE REPEAT COPY LEFT RIGHT CENTER CENTERRIGHT CHARVAL
                TRIM(S, '0', ' .')   zeros from the left, blanks and dots from the right
                LEFT(S, 8, '*')  RIGHT  CENTER  CENTERRIGHT: padded with '*'
+               SCRUBOUT(S, '-')  REPLACEBY2(S, '&a', '&')  SUBTO(S, 2, 4)  UTF8(S)
+   Dates:      DAYS DAYSTODATE SECS SECSTODATE WEEKDAY DATETIME DAYSTOSECS SECSTODAYS
+               VALIDDATE(D, 'YYYYMMDD')  REPATTERN(D, 'DD.MM.YYYY', 'YYYYMMDD')
+               Y4DATE('991231', 1950) = '19991231'  Y4YEAR  Y4JULIAN
+   Bytes:      HEXIMAGE(P, N)  COMPARE(P, Q, N)  CALL PLIMOVE(P, Q, N)  CALL PLIFILL(P, '*', N)
+               LOCATION(MEMBER)  UNALLOCATED(P)  RAISE2(X, N)  LOWER2(X, N)
                SUBSTR(S, 2, 3) = 'abc';   (assigning into part of a string)
    Arrays:     SUM PROD HBOUND LBOUND DIM
    Storage:    ADDR NULL EMPTY ALLOCATION POINTER OFFSET STORAGE CURRENTSTORAGE

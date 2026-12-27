@@ -41,7 +41,7 @@ final class Builtins {
         def(0, 0, "DATE", "TIME");
         def(0, 1, "DATETIME");
         // dates as Lilian day numbers (1 = 15 October 1582) and seconds
-        def(0, 2, "DAYS", "SECS");
+        def(0, 3, "DAYS", "SECS");
         def(1, 2, "DAYSTODATE", "SECSTODATE");
         def(0, 1, "WEEKDAY");
         // integer bit operations (IBM extensions)
@@ -81,12 +81,28 @@ final class Builtins {
         def(2, 3, "SEARCH", "SEARCHR", "PRECISION");
         def(3, 3, "BOOL");
         def(3, 4, "ADD", "MULTIPLY");
+        // more IBM built-ins
+        def(2, 3, "SCRUBOUT", "SUBTO");
+        def(3, 3, "REPLACEBY2");
+        def(1, 3, "VALIDDATE");
+        def(2, 4, "REPATTERN");
+        def(1, 2, "Y4DATE", "Y4YEAR", "Y4JULIAN", "UTF8");
+        def(1, 1, "DAYSTOSECS", "SECSTODAYS", "SQRTF", "LOCATION", "LOC", "BITLOCATION", "BITLOC", "UNALLOCATED",
+                "SAMEKEY", "CURRENTSIZE");
+        def(0, 0, "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE");
+        def(2, 2, "RAISE2", "LOWER2");
+        def(2, 3, "HEXIMAGE");
+        def(3, 3, "COMPARE", "PLIMOVE", "PLIOVER", "PLIFILL");
+        def(0, 2, "PLIDUMP");
         // handles and ordinals: NEW(:t:), FIRST(:t:), LAST(:t:)
         def(0, 0, "NEW", "FIRST", "LAST");
     }
 
     /** built-in subroutines: used with CALL */
-    static boolean isSubroutine(String n) { return n.equals("PLIRETC") || n.equals("PLIFREE"); }
+    static boolean isSubroutine(String n) {
+        return n.equals("PLIRETC") || n.equals("PLIFREE") || n.equals("PLIMOVE") || n.equals("PLIOVER") || n.equals("PLIFILL")
+                || n.equals("PLIDUMP");
+    }
 
     static boolean isBuiltin(String name) {
         return ARITY.containsKey(name);
@@ -100,6 +116,11 @@ final class Builtins {
             case "CENTRE": case "CENTERLEFT": case "CENTRELEFT": return "CENTER";
             case "CENTRERIGHT": return "CENTERRIGHT";
             case "CHARVAL": return "BYTE";
+            case "SQRTF": return "SQRT";
+            case "LOC": return "LOCATION";
+            case "BITLOC": return "BITLOCATION";
+            case "CURRENTSIZE": return "CURRENTSTORAGE";
+            case "PLIOVER": return "PLIMOVE";
             case "ALLOCN": return "ALLOCATION";
             case "PTR": return "POINTER";
             case "CPLN": return "COMPLETION";
@@ -291,6 +312,41 @@ final class Builtins {
             case "INDEXR":
             case "VERIFY":
                 return Type.BIN31;
+            case "SCRUBOUT": case "REPLACEBY2":
+                for (int i = 1; i < t.size(); i++)
+                    if (n.equals("SCRUBOUT") && i == 2) TypeRules.arithOperand(t.get(i), line);
+                    else if (!t.get(i).isString()) throw new CompileError(line, raw + ": argument " + (i + 1) + " must be a string");
+                return Type.CHARVAR;
+            case "SUBTO":
+                for (int i = 1; i < t.size(); i++) TypeRules.arithOperand(t.get(i), line);
+                return t.get(0).isBitLike() ? Type.bit(-1) : Type.CHARVAR;
+            case "VALIDDATE":
+                if (a.size() > 1 && !t.get(1).isString()) throw new CompileError(line, raw + ": the pattern must be a string, such as 'YYYYMMDD'");
+                if (a.size() > 2) TypeRules.arithOperand(t.get(2), line);
+                return Type.bit(1);
+            case "REPATTERN":
+                for (int i = 1; i < Math.min(t.size(), 3); i++)
+                    if (!t.get(i).isString()) throw new CompileError(line, raw + ": a pattern must be a string, such as 'YYYYMMDD'");
+                if (a.size() > 3) TypeRules.arithOperand(t.get(3), line);
+                return Type.CHARVAR;
+            case "Y4DATE": case "Y4YEAR": case "Y4JULIAN":
+                if (a.size() > 1) TypeRules.arithOperand(t.get(1), line);
+                return Type.chr(n.equals("Y4DATE") ? 8 : n.equals("Y4YEAR") ? 4 : 7, false);
+            case "DAYSTOSECS":
+                TypeRules.arithOperand(t.get(0), line);
+                return Type.FLT16;
+            case "SECSTODAYS":
+                TypeRules.arithOperand(t.get(0), line);
+                return Type.BIN31;
+            case "UTF8":
+                if (a.size() > 1) TypeRules.arithOperand(t.get(1), line); // the code page: CHARACTER is Latin-1 here
+                return Type.CHARVAR;
+            case "RAISE2": case "LOWER2": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                TypeRules.arithOperand(t.get(1), line);
+                if (x.kind == Kind.CPLX) throw new CompileError(line, raw + " needs a real number");
+                return x.kind == Kind.BIN && x.prec <= 31 ? Type.BIN31 : Type.bin(63);
+            }
             case "MAXLENGTH": {
                 Type x = t.get(0);
                 if (!x.isString()) throw new CompileError(line, "MAXLENGTH needs a string argument");
@@ -342,6 +398,7 @@ final class Builtins {
             case "DAYS": case "SECS":
                 // the date may be a picture or a number too: it is converted to characters
                 if (a.size() > 1 && !t.get(1).isString()) throw new CompileError(line, raw + ": the pattern must be a string, such as 'YYYYMMDD'");
+                if (a.size() > 2) TypeRules.arithOperand(t.get(2), line); // the century window
                 return n.equals("DAYS") ? Type.BIN31 : Type.FLT16;
             case "DAYSTODATE": case "SECSTODATE":
                 TypeRules.arithOperand(t.get(0), line);
@@ -404,6 +461,47 @@ final class Builtins {
             case "COUNT":
                 res.resolveFile(a.get(0), b, ctx, raw);
                 return Type.BIN31;
+            case "SAMEKEY":
+                res.resolveFile(a.get(0), b, ctx, raw);
+                return Type.bit(1);
+            case "UNALLOCATED":
+                needPtr(res, a.get(0), raw, 1, b, ctx);
+                return Type.bit(1);
+            case "HEXIMAGE":
+                needPtr(res, a.get(0), raw, 1, b, ctx);
+                TypeRules.arithOperand(res.resolveExpr(a.get(1), b, ctx, false), line);
+                if (a.size() > 2 && !res.resolveExpr(a.get(2), b, ctx, false).isString())
+                    throw new CompileError(line, "HEXIMAGE: the separator must be a CHARACTER(1) value");
+                return Type.CHARVAR;
+            case "COMPARE":
+            case "PLIMOVE":
+                needPtr(res, a.get(0), raw, 1, b, ctx);
+                needPtr(res, a.get(1), raw, 2, b, ctx);
+                TypeRules.arithOperand(res.resolveExpr(a.get(2), b, ctx, false), line);
+                return n.equals("COMPARE") ? Type.BIN31 : Type.VOID;
+            case "PLIFILL":
+                needPtr(res, a.get(0), raw, 1, b, ctx);
+                if (!res.resolveExpr(a.get(1), b, ctx, false).isString())
+                    throw new CompileError(line, "PLIFILL: the second argument is the byte to fill with, a CHARACTER(1) value");
+                TypeRules.arithOperand(res.resolveExpr(a.get(2), b, ctx, false), line);
+                return Type.VOID;
+            case "PLIDUMP":
+                for (Expr x : a)
+                    if (!res.resolveExpr(x, b, ctx, false).isString())
+                        throw new CompileError(line, "PLIDUMP takes character arguments: the options and a title");
+                return Type.VOID;
+            case "LOCATION":
+            case "BITLOCATION": {
+                Ref x = needVar(a.get(0), raw, line);
+                Symbols.Var v = x.args == null ? res.lookupVar(x, b) : null;
+                if (v == null)
+                    throw new CompileError(line, raw + " needs a variable (a member of a structure), without subscripts");
+                // nothing is generated for the argument: only its place in the structure is needed
+                x.type = Type.VOID;
+                // a BIT string takes whole bytes here, so it always starts at bit 0 of its byte
+                r.extra = n.equals("BITLOCATION") ? Long.valueOf(0) : Long.valueOf(res.locationOf(v, raw, line));
+                return Type.BIN31;
+            }
             case "ADDR": {
                 if (!(a.get(0) instanceof Ref)) throw new CompileError(line, "ADDR needs a variable");
                 Ref x = (Ref) a.get(0);
@@ -509,6 +607,11 @@ final class Builtins {
         return p <= 18 ? Type.fixedDec(p) : Type.dec(p, 0);
     }
 
+    private static void needPtr(Resolver res, Expr e, String raw, int argNo, Block b, Ctx ctx) {
+        Type t = res.resolveExpr(e, b, ctx, false);
+        if (t.kind != Kind.PTR) throw new CompileError(e.line, raw + ": argument " + argNo + " must be a POINTER (it is a " + t + ")");
+    }
+
     private static Ref needVar(Expr e, String raw, int line) {
         if (!(e instanceof Ref)) throw new CompileError(line, raw + " needs a variable");
         return (Ref) e;
@@ -524,7 +627,9 @@ final class Builtins {
         List<Expr> a = r.args;
         int line = r.line;
         switch (n) {
-            case "ONCODE": case "PLIRETV": return Type.BIN31;
+            case "ONCODE": case "PLIRETV": case "ONCOUNT": case "ONSUBCODE": return Type.BIN31;
+            case "ONWCHAR": return Type.chr(1, false, Type.WIDE);
+            case "ONWSOURCE": return Type.chr(32767, true, Type.WIDE);
             case "ONCHAR": return Type.chr(1, false);
             case "ONSOURCE": case "ONLOC": return Type.CHARVAR;
             case "COLLATE": return Type.chr(256, false);

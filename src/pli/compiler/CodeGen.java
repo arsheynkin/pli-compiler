@@ -1997,6 +1997,17 @@ final class CodeGen {
             code.invokestatic(RT, name, desc);
         }
 
+        /** the century window, argument i if given: (window, true), else (0, false) for the default */
+        void genWindow(List<Expr> a, int i) {
+            if (a.size() > i) {
+                genAs(a.get(i), Type.BIN31);
+                code.iconst(1);
+            } else {
+                code.lconst(0);
+                code.iconst(0);
+            }
+        }
+
         void bx(String name, String desc) {
             code.invokestatic("pli/runtime/RTX", name, desc);
         }
@@ -2204,6 +2215,110 @@ final class CodeGen {
                 }
                 case "SQRT": genAs(a.get(0), rt); bi("sqrt", "(D)D"); return;
                 case "ATANH": genAs(a.get(0), rt); bi("atanh", "(D)D"); return;
+                case "SCRUBOUT":
+                    genAs(a.get(0), Type.CHARVAR);
+                    genAs(a.get(1), Type.CHARVAR);
+                    if (a.size() > 2) genAs(a.get(2), Type.BIN31);
+                    else code.lconst(1);
+                    bx("scrubout", "(" + S + S + "J)" + S);
+                    return;
+                case "REPLACEBY2":
+                    for (int i = 0; i < 3; i++) genAs(a.get(i), Type.CHARVAR);
+                    bx("replaceby2", "(" + S + S + S + ")" + S);
+                    return;
+                case "SUBTO":
+                    genAs(a.get(0), rt);
+                    genAs(a.get(1), Type.BIN31);
+                    if (a.size() == 3) {
+                        genAs(a.get(2), Type.BIN31);
+                        bx("subto", "(" + S + "JJ)" + S);
+                    } else {
+                        bi("substr2", "(" + S + "J)" + S);
+                    }
+                    return;
+                case "VALIDDATE":
+                case "REPATTERN": {
+                    // VALIDDATE(d [, p [, w]]);  REPATTERN(d, p [, q [, w]])
+                    genAs(a.get(0), Type.CHARVAR);
+                    int pats = n.equals("VALIDDATE") ? 1 : 2;
+                    for (int i = 1; i <= pats; i++) {
+                        if (a.size() > i) genAs(a.get(i), Type.CHARVAR);
+                        else code.op(ACONST_NULL, 1);
+                    }
+                    genWindow(a, pats + 1);
+                    if (n.equals("VALIDDATE")) bx("validdate", "(" + S + S + "JZ)" + S);
+                    else bx("repattern", "(" + S + S + S + "JZ)" + S);
+                    return;
+                }
+                case "Y4DATE": case "Y4YEAR": case "Y4JULIAN":
+                    genAs(a.get(0), Type.CHARVAR);
+                    genWindow(a, 1);
+                    bx(n.toLowerCase(), "(" + S + "JZ)" + S);
+                    return;
+                case "DAYSTOSECS":
+                    genAs(a.get(0), Type.FLT16);
+                    code.dconst(86400);
+                    code.op(DMUL, -2);
+                    return;
+                case "SECSTODAYS":
+                    genAs(a.get(0), Type.FLT16);
+                    bx("secsToDays", "(D)J");
+                    return;
+                case "UTF8":
+                    genAs(a.get(0), Type.CHARVAR);
+                    bx("utf8", "(" + S + ")" + S);
+                    return;
+                case "RAISE2":
+                case "LOWER2":
+                    genAs(a.get(0), Type.bin(63));
+                    genAs(a.get(1), Type.BIN31);
+                    bx(n.toLowerCase(), "(JJ)J");
+                    return;
+                case "ONCOUNT": case "ONSUBCODE":
+                    code.lconst(0); // conditions are handled one at a time, and there are no IBM message subcodes
+                    return;
+                case "ONWCHAR": bx("onwchar", "()" + S); return;
+                case "ONWSOURCE": bx("onwsource", "()" + S); return;
+                case "LOCATION": case "BITLOCATION":
+                    code.lconst((Long) r.extra);
+                    return;
+                case "SAMEKEY":
+                    genExpr(a.get(0));
+                    code.op(POP, -1);
+                    code.sconst("0"); // keys are unique in keyed files here: no record has the same key as the next
+                    return;
+                case "UNALLOCATED":
+                    genExpr(a.get(0));
+                    bx("unallocated", "(" + OBJ + ")" + S);
+                    return;
+                case "HEXIMAGE":
+                    genExpr(a.get(0));
+                    genAs(a.get(1), Type.BIN31);
+                    if (a.size() > 2) genAs(a.get(2), Type.CHARVAR);
+                    else code.op(ACONST_NULL, 1);
+                    bx("heximage", "(" + OBJ + "J" + S + ")" + S);
+                    return;
+                case "COMPARE":
+                case "PLIMOVE":
+                    genExpr(a.get(0));
+                    genExpr(a.get(1));
+                    genAs(a.get(2), Type.BIN31);
+                    if (n.equals("COMPARE")) bx("compare", "(" + OBJ + OBJ + "J)J");
+                    else bx("plimove", "(" + OBJ + OBJ + "J)V");
+                    return;
+                case "PLIFILL":
+                    genExpr(a.get(0));
+                    genAs(a.get(1), Type.CHARVAR);
+                    genAs(a.get(2), Type.BIN31);
+                    bx("plifill", "(" + OBJ + S + "J)V");
+                    return;
+                case "PLIDUMP":
+                    if (a.size() > 0) genAs(a.get(0), Type.CHARVAR);
+                    else code.sconst("");
+                    if (a.size() > 1) genAs(a.get(1), Type.CHARVAR);
+                    else code.sconst("");
+                    bx("plidump", "(" + S + S + ")V");
+                    return;
                 case "MAXLENGTH": {
                     Type x = a.get(0).type;
                     if (x.len >= 0) {
@@ -2374,11 +2489,17 @@ final class CodeGen {
                     return;
                 case "DAYS":
                 case "SECS": {
-                    // DAYS() / DAYS(date) / DAYS(date, pattern)
+                    // DAYS() / DAYS(date) / DAYS(date, pattern) / DAYS(date, pattern, window)
                     if (a.isEmpty()) code.op(ACONST_NULL, 1);
                     else genAs(a.get(0), Type.CHARVAR);
                     if (a.size() > 1) genAs(a.get(1), Type.CHARVAR);
                     else code.op(ACONST_NULL, 1);
+                    if (a.size() > 2) {
+                        genWindow(a, 2);
+                        if (n.equals("DAYS")) bx("daysW", "(" + S + S + "JZ)J");
+                        else bx("secsW", "(" + S + S + "JZ)D");
+                        return;
+                    }
                     if (n.equals("DAYS")) bx("days", "(" + S + S + ")J");
                     else bx("secs", "(" + S + S + ")D");
                     return;

@@ -92,6 +92,47 @@ public final class Views {
         return null;
     }
 
+    /** the storage p refers to, with its layout and offset; ERROR if there is none (for what, a built-in) */
+    private static Object[] bytesTarget(Object p, long n, String what) {
+        if (p == null) throw RT.signal("ERROR", what + ": the pointer is NULL");
+        if (p instanceof Rec && ((Rec) p).freed) throw RT.signal("ERROR", what + ": the storage was freed");
+        if (p instanceof Ptr && ((Ptr) p).base instanceof Rec && ((Rec) ((Ptr) p).base).freed)
+            throw RT.signal("ERROR", what + ": the storage was freed");
+        Object[] t = target(p);
+        if (t == null)
+            throw RT.signal("ERROR", what + ": the storage the pointer refers to has no byte layout here (it holds data"
+                    + " such as pointers, or strings whose length is not fixed)");
+        if (n < 0) throw RT.signal("ERROR", what + ": a negative number of bytes (" + n + ")");
+        return t;
+    }
+
+    /** the n bytes at p (COMPARE, HEXIMAGE, PLIMOVE) */
+    static byte[] read(Object p, long n, String what) {
+        flushAll();
+        Object[] t = bytesTarget(p, n, what);
+        byte[] image = PFile.encode((Object[]) t[0], (String) t[1]);
+        long off = (Long) t[2];
+        if (off + n > image.length)
+            throw RT.signal("ERROR", what + ": " + n + " bytes from the pointer go past the end of its storage ("
+                    + (image.length - off) + " bytes)");
+        return java.util.Arrays.copyOfRange(image, (int) off, (int) (off + n));
+    }
+
+    /** the bytes b stored at p (PLIMOVE, PLIFILL) */
+    static void write(Object p, byte[] b, String what) {
+        flushAll();
+        Object[] t = bytesTarget(p, b.length, what);
+        Object[] parts = (Object[]) t[0];
+        String lay = (String) t[1];
+        byte[] image = PFile.encode(parts, lay);
+        long off = (Long) t[2];
+        if (off + b.length > image.length)
+            throw RT.signal("ERROR", what + ": " + b.length + " bytes from the pointer go past the end of its storage ("
+                    + (image.length - off) + " bytes)");
+        System.arraycopy(b, 0, image, (int) off, b.length);
+        PFile.decode(image, parts, lay);
+    }
+
     /** the based variable described by d is reached through p by overlaying bytes, not directly */
     static boolean needed(Object p, String d) {
         if (d == null) return false;

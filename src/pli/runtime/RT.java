@@ -295,6 +295,27 @@ public final class RT {
         return 3;
     }
 
+    /** PLIDUMP: a traceback of the active procedures, on standard error */
+    static void dump(String title) {
+        StringBuilder sb = new StringBuilder("PLIDUMP");
+        if (!title.isBlank()) sb.append(": ").append(title.strip());
+        for (StackTraceElement e : new Throwable().getStackTrace()) {
+            if (!isProgramClass(e.getClassName()) || e.getLineNumber() <= 0 || e.getMethodName().startsWith("lambda$")) continue;
+            String[] src = sourceLine(e.getClassName(), e.getLineNumber());
+            sb.append("\n  ").append(e.getMethodName().equals("<clinit>") ? "(STATIC setup)" : procName(e.getMethodName()))
+                    .append(", line ").append(src != null ? src[1] : String.valueOf(e.getLineNumber()));
+            String file = src != null ? src[0] : e.getFileName();
+            if (file != null) sb.append(" of ").append(file);
+        }
+        synchronized (OUT_LOCK_FOR_DUMP) {
+            System.out.flush();
+            System.err.println(sb);
+            System.err.flush();
+        }
+    }
+
+    private static final Object OUT_LOCK_FOR_DUMP = new Object();
+
     private static final Map<String, String> LINE_MAPS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**

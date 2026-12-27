@@ -1,0 +1,2 @@
+err_location.pli:4: error: LOCATION(S.B): a member of an array of structures has no single offset here, because each member of the array is stored as an array of its own
+[exit 1]
