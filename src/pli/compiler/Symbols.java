@@ -70,6 +70,9 @@ final class Symbols {
     static final class Var {
         String name;     // simple name
         String qual;     // fully qualified (structure members: A.B.C)
+        /** the name as written, JSONNAME and JSONOMIT: for the JSON built-ins */
+        String rawName, jsonName;
+        boolean jsonOmit;
         Type type;
         List<Ast.Bound> dims; // null for scalars
         List<Ast.InitItem> init;

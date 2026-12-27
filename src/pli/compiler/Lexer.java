@@ -11,11 +11,18 @@ final class Lexer {
         final T type;
         final String text;
         final int line;
+        /** a name as it was written (text is in upper case), for JSON(CASE(ASIS)) */
+        String raw;
 
         Token(T type, String text, int line) {
             this.type = type;
             this.text = text;
             this.line = line;
+        }
+
+        Token(T type, String text, int line, String raw) {
+            this(type, text, line);
+            this.raw = raw;
         }
 
         boolean is(String s) {
@@ -65,7 +72,7 @@ final class Lexer {
             if (identStart(c)) {
                 int s = pos;
                 while (pos < src.length() && identPart(src.charAt(pos))) pos++;
-                out.add(new Token(T.IDENT, src.substring(s, pos).toUpperCase(), startLine));
+                out.add(new Token(T.IDENT, src.substring(s, pos).toUpperCase(), startLine, src.substring(s, pos)));
             } else if (Character.isDigit(c) || (c == '.' && Character.isDigit(peek(1)))) {
                 lexNumber();
             } else if (c == '\'' || c == '"') {

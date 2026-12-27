@@ -2135,6 +2135,93 @@ final class CodeGen {
             }
         }
 
+        /** the JSON built-ins: calls of pli.runtime.Json (see JsonArgs for the variable's shape) */
+        void genJson(Ref r, String n, List<Expr> a) {
+            final String J = "pli/runtime/Json";
+            genExpr(a.get(0));
+            genAs(a.get(1), Type.BIN31);
+            String punct = n.endsWith("OBJECTSTART") ? "{" : n.endsWith("OBJECTEND") ? "}" : n.endsWith("ARRAYSTART") ? "["
+                    : n.endsWith("ARRAYEND") ? "]" : n.endsWith("COLON") ? ":" : n.endsWith("COMMA") ? "," : null;
+            if (punct != null) {
+                code.sconst(punct);
+                code.sconst(n);
+                code.invokestatic(J, n.startsWith("JSONPUT") ? "putChar" : "getChar", "(" + OBJ + "J" + S + S + ")J");
+                return;
+            }
+            if (n.equals("JSONVALID")) {
+                code.invokestatic(J, "valid", "(" + OBJ + "J)J");
+                return;
+            }
+            boolean member = n.endsWith("MEMBER"), put = n.startsWith("JSONPUT");
+            JsonArgs.Arg g = (JsonArgs.Arg) r.extra;
+            if (g == null) { // JSONGETVALUE(p, n), JSONGETMEMBER(p, n): read over it
+                code.iconst(member ? 1 : 0);
+                code.sconst(n);
+                code.invokestatic(J, "skip", "(" + OBJ + "JZ" + S + ")J");
+                return;
+            }
+            code.sconst(g.shape);
+            code.iconst(g.leaves.size());
+            code.anewarray("java/lang/Object");
+            for (int i = 0; i < g.leaves.size(); i++) {
+                Ref lr = g.leaves.get(i);
+                code.op(DUP, 1);
+                code.iconst(i);
+                if (lr.kind == RefKind.ARRAY) {
+                    storage(lr);
+                } else if (put) {
+                    // the value, as a string for Json to write in JSON's form
+                    genExpr(lr);
+                    Type t = lr.type;
+                    if (t.isBitLike()) convert(t, Type.bit(-1));
+                    else convert(t, Type.CHARVAR);
+                } else {
+                    code.op(ACONST_NULL, 1);
+                }
+                code.op(AASTORE, -3);
+            }
+            code.iconst(g.prefix.size());
+            code.anewarray("java/lang/Object");
+            for (int i = 0; i < g.prefix.size(); i++) {
+                code.op(DUP, 1);
+                code.iconst(i);
+                genAs(g.prefix.get(i), Type.BIN31);
+                code.invokestatic("java/lang/Long", "valueOf", "(J)Ljava/lang/Long;");
+                code.op(AASTORE, -3);
+            }
+            if (member) code.sconst(g.name);
+            else code.op(ACONST_NULL, 1);
+            if (put) {
+                code.sconst(n);
+                code.invokestatic(J, "putValue", "(" + OBJ + "J" + S + "[" + OBJ + "[" + OBJ + S + S + ")J");
+                return;
+            }
+            code.iconst(res.json.runtimeFlags());
+            code.sconst(n);
+            code.invokestatic(J, "getValue", "(" + OBJ + "J" + S + "[" + OBJ + "[" + OBJ + S + "I" + S + ")" + OBJ);
+            // store each scalar item that the text gave a value for, converting it as an assignment does
+            int got = code.allocLocal(1);
+            code.astore(got);
+            for (int i = 0; i < g.leaves.size(); i++) {
+                Ref lr = g.leaves.get(i);
+                if (lr.kind == RefKind.ARRAY) continue;
+                final int k = i;
+                Label none = code.label();
+                code.aload(got);
+                code.iconst(k);
+                code.invokestatic(J, "has", "(" + OBJ + "I)I");
+                code.jump(IFEQ, none);
+                genStore(lr, () -> {
+                    code.aload(got);
+                    code.iconst(k);
+                    code.invokestatic(J, "value", "(" + OBJ + "I)" + S);
+                }, Type.CHARVAR);
+                code.place(none);
+            }
+            code.aload(got);
+            code.invokestatic(J, "read", "(" + OBJ + ")J");
+        }
+
         void genBuiltin(Ref r) {
             List<Expr> a = r.args;
             Type rt = r.type;
@@ -2144,6 +2231,10 @@ final class CodeGen {
                 genAs(a.get(0), rt);
                 code.sconst(n);
                 bi("cFunc", "(Ljava/lang/Object;" + S + ")Ljava/lang/Object;");
+                return;
+            }
+            if (n.startsWith("JSON")) {
+                genJson(r, n, a);
                 return;
             }
             switch (n) {
@@ -2287,9 +2378,10 @@ final class CodeGen {
                     genAs(a.get(1), Type.BIN31);
                     bx(n.toLowerCase(), "(JJ)J");
                     return;
-                case "ONCOUNT": case "ONSUBCODE":
-                    code.lconst(0); // conditions are handled one at a time, and there are no IBM message subcodes
+                case "ONCOUNT":
+                    code.lconst(0); // conditions are handled one at a time
                     return;
+                case "ONSUBCODE": bx("onsubcode", "()J"); return;
                 case "ONWCHAR": bx("onwchar", "()" + S); return;
                 case "ONWSOURCE": bx("onwsource", "()" + S); return;
                 case "LOCATION": case "BITLOCATION":
@@ -2648,6 +2740,21 @@ final class CodeGen {
                         code.op(POP, -1);
                     }
                     return;
+                case "ADDRDATA": {
+                    // ADDR, past the length prefix of a VARYING string
+                    r.builtin = "ADDR";
+                    try {
+                        genExpr(r);
+                    } finally {
+                        r.builtin = "ADDRDATA";
+                    }
+                    Type xt = ((Ref) a.get(0)).var.type;
+                    if (xt.varying && xt.bytes() == Math.max(xt.len, 0) * (xt.wide() ? 2 : 1) + 2) {
+                        code.lconst(2);
+                        bp("add", "(" + OBJ + "J)" + OBJ);
+                    }
+                    return;
+                }
                 case "ADDR": {
                     Ref x = (Ref) a.get(0);
                     Var v = x.var;

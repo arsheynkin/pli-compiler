@@ -31,7 +31,7 @@ of IBM structures will need changes.
 | Tasking (`TASK`, `EVENT`, `WAIT`, `ATTACH`) | Supported, on Java threads |
 | `EXEC SQL`, `EXEC CICS`, `EXEC DLI` | Not supported (see [PLIDB](README.md#databases-plidb) for SQL) |
 | EBCDIC | Not supported: text is ASCII and Latin-1 |
-| Compiler options (`*PROCESS`) | Accepted and ignored |
+| Compiler options (`*PROCESS`) | Accepted; only `CHARSET(48)` and `JSON(...)` have an effect |
 
 ## Supported
 
@@ -61,6 +61,11 @@ The [README](README.md#supported-language) lists everything in detail. In summar
 * **Preprocessor:** `%INCLUDE` and `%XINCLUDE`, `%DECLARE`, `%IF`, `%DO`, `%GO TO`,
   `%SELECT`, `%ITERATE` and `%LEAVE`, preprocessor procedures, `%REPLACE`,
   `%ACTIVATE` and `%DEACTIVATE`, `%NOTE`.
+* **JSON:** the `JSONPUT...` and `JSONGET...` built-ins, `JSONVALID`, the `JSONNAME` and
+  `JSONOMIT` attributes, and the `JSON(CASE(...))` option on `*PROCESS`. The JSON text is
+  checked against IBM's examples only. Choices IBM's manual does not settle: `BIT(1)` is
+  written as `true` or `false`, fixed-length strings without trailing blanks, and `FLOAT`
+  values in their shortest form.
 * **The 48-character set** of PL/I (F) (`GT`, `CAT`, `..`, `,.`), which Enterprise
   PL/I no longer has: see [the README](README.md#the-48-character-set).
 
@@ -125,8 +130,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 * **`SUBSCRIPTRANGE` and `STRINGRANGE` are enabled by default.** IBM PL/I disables
   them unless a prefix enables them. Code that relies on unchecked subscripts raises a
   condition instead.
-* **`*PROCESS` options are ignored**, so `RULES(...)`, `LIMITS(...)`, `DEFAULT(...)`
-  and the like have no effect.
+* **`*PROCESS` options are ignored**, except `CHARSET(48)` and `JSON(...)`. So
+  `RULES(...)`, `LIMITS(...)`, `DEFAULT(...)` and the like have no effect.
 
 ## Not supported
 
@@ -138,9 +143,10 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 * **Built-in functions missing**, among those in IBM's current Language Reference:
   * `OMITTED` and `PRESENT`, since `OPTIONAL` parameters are not supported.
   * `STACKADDR`: there is no stack storage to point to.
-  * XML and JSON: `XMLCHAR`, `PLISAXA`, and the `JSON...` functions.
+  * XML: `XMLCHAR` and `PLISAXA`–`PLISAXD`.
 * **Built-in functions that differ:**
-  * `ONCOUNT` and `ONSUBCODE` are always 0, and `SAMEKEY` is always `'0'B` (keys
+  * `ONCOUNT` is always 0, and `ONSUBCODE` is 0 except after the JSON built-ins find
+    invalid text. `SAMEKEY` is always `'0'B` (keys
     are unique here).
   * `UTF8` ignores its code page: `CHARACTER` text is Latin-1.
   * `LOCATION` is not available for members of arrays of structures, and
@@ -158,6 +164,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   constructors and fields, Java objects (`HANDLE JAVA`), and PL/I procedures as
   [callbacks](README.md#callbacks).
 * [PLIDB](README.md#databases-plidb): SQL through JDBC, with a replaceable bridge.
+* `JSON(SKIP)` for the JSON built-ins: names that are not in the structure are read over,
+  in any order and without regard to case (see [JSON](README.md#json)).
 * [PLIHTTP](README.md#http-and-rest-plihttp): HTTP requests for REST services, with an
   `HTTPERROR` condition. (IBM's programs do this through z/OS Client Web Enablement.)
 * Network files: `TITLE('tcp://host:port')` and `TITLE('https://...')`.

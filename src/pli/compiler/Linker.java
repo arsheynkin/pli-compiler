@@ -62,6 +62,8 @@ final class Linker {
 
     /** --charset=48: the sources are in the 48-character set (see Charset48) */
     boolean charset48;
+    /** --json=...: the JSON compiler option, as in JSON(...) on a *PROCESS line */
+    String jsonOption;
 
     // ------------------------------------------------------------------ compiling
 
@@ -103,7 +105,7 @@ final class Linker {
             ppWarnings.addAll(pr.warnings);
         }
         try {
-            Unit u = compileText(text, fileName, separate, map);
+            Unit u = compileText(text, fileName, separate, map, jsonOption);
             u.warnings.addAll(0, ppWarnings);
             return u;
         } catch (CompileError e) {
@@ -117,13 +119,15 @@ final class Linker {
 
     private static final java.util.regex.Pattern WARNING_LINE = java.util.regex.Pattern.compile("line (\\d+): (.*)", java.util.regex.Pattern.DOTALL);
 
-    private static Unit compileText(String text, String fileName, boolean separate, Preprocessor.LineMap map) {
+    private static Unit compileText(String text, String fileName, boolean separate, Preprocessor.LineMap map, String jsonOption) {
         try {
             List<Lexer.Token> toks = new Lexer(text).run();
             Ast.Program prog = new Parser(toks).parseProgram();
             String condTable = CondPrefixes.assign(prog);
             Resolver r = new Resolver();
             r.separate = separate;
+            if (jsonOption != null) r.json.apply(jsonOption);
+            JsonArgs.fromProcess(text, r.json);
             r.run(prog);
             Unit u = new Unit();
             u.file = fileName;

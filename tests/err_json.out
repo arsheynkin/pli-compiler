@@ -1,0 +1,2 @@
+err_json.pli:5: error: JSONPUTVALUE: S.Z is COMPLEX, which JSON has no form for
+[exit 1]

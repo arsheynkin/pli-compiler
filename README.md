@@ -292,6 +292,8 @@ plic [options] main.pli [other.pli ... lib.jar ...] [-- program arguments]
   procedure and can be linked into a program later.
 * `--no-deps` ignores `NAME.deps` files.
 * `--charset=48` reads the sources in the 48-character set (see below).
+* `--json=OPTIONS` sets the JSON option, as `JSON(...)` on a `*PROCESS` line does: `asis`,
+  `lower`, `upper`, `skip` (see [JSON](#json)).
 * `-cp PATH` gives the jars and directories that hold Java classes the program calls
   (see below). Separate several entries with `:` (`;` on Windows).
 
@@ -650,10 +652,78 @@ END DEMO;
   * With no ON-unit, the error raises `ERROR` with the same message.
   * Using the library wrongly, such as a header name with a blank, raises `ERROR`.
 
-`examples/rest.pli` asks GitHub's API about this repository. `tests/http_rest.pli`
+`examples/rest.pli` asks GitHub's API about this repository and reads the reply with the
+[JSON built-ins](#json). `tests/http_rest.pli`
 tries each part against a small local server, `tests/java/plitest/TestServer.java`.
 To read the body of a GET request as a file instead, see **Network files** under
 [Supported language](#supported-language).
+
+### JSON
+
+plic has IBM's JSON built-in functions, which write JSON text from PL/I variables and read
+it into them. They work on a buffer of UTF-8 text, given as a pointer and a number of bytes,
+and return the number of bytes they wrote or read. So a program can build or take apart
+text step by step, adding what each call returns to the pointer.
+
+```pli
+DCL 1 ORDER,
+      2 ID FIXED BIN(31) INIT(1042),
+      2 CUSTOMER CHAR(20) VAR INIT('Ada Lovelace'),
+      2 ITEMS(2),
+        3 SKU CHAR(8) VAR INIT('A-1', 'B-2'),
+        3 QTY FIXED BIN(15) INIT(3, 1);
+DCL BUF CHAR(1000), N FIXED BIN(31);
+
+N = JSONPUTVALUE(ADDR(BUF), LENGTH(BUF), ORDER);
+/* SUBSTR(BUF, 1, N) is now
+   {"ID":1042,"CUSTOMER":"Ada Lovelace","ITEMS":[{"SKU":"A-1","QTY":3},{"SKU":"B-2","QTY":1}]} */
+N = JSONGETVALUE(ADDR(BUF), N, ORDER);   /* and back */
+```
+
+* **Writing.** `JSONPUTVALUE(p, n, x)` writes the value of `x`, and `JSONPUTMEMBER(p, n, x)`
+  writes `"name":value`.
+  * A structure becomes an object, an array becomes an array (nested, for several
+    dimensions), and an array of structures an array of objects.
+  * Numbers are written as numbers, a `CHARACTER` value as a string (without the trailing
+    blanks of a fixed-length one), a `BIT(1)` as `true` or `false`, and a longer `BIT`
+    string as a string of `0` and `1`.
+  * With `n` = 0 nothing is written, and the result is the number of bytes needed. If the
+    text does not fit in `n` bytes, `ERROR` is raised.
+  * `JSONPUTOBJECTSTART`, `JSONPUTOBJECTEND`, `JSONPUTARRAYSTART`, `JSONPUTARRAYEND`,
+    `JSONPUTCOLON` and `JSONPUTCOMMA(p, n)` write one character, and return 1.
+* **Reading.** `JSONGETVALUE(p, n, x)` reads a value into `x`, and `JSONGETMEMBER(p, n, x)`
+  reads `"name":value`, whose name must be that of `x`. Without `x`, they read over the
+  value or the member.
+  * Names must match the structure's members, in the structure's order, but members can
+    be left out. A JSON array can have fewer elements than the PL/I array; the others are
+    unchanged, as is an item whose value is `null`.
+  * Values are converted as an assignment converts them, so `"12"` can go into a
+    `FIXED BIN` and `true` into a `BIT(1)`.
+  * The `JSONGET...` functions for the punctuation return the bytes they read (blanks and
+    the character), or 0 if the character is not next.
+  * Invalid text, or a name that is not in the structure, raises `ERROR`, and `ONSUBCODE`
+    gives the index of the byte (from 1).
+* `JSONVALID(p, n)` is 0 if the bytes are one JSON value, and otherwise the index of the
+  first invalid byte.
+* **Names** are written in upper case. The `JSON(CASE(ASIS))` option keeps them as they
+  are written in the source, and `JSON(CASE(LOWER))` writes them in lower case. Give it on a
+  `*PROCESS` line at the start of the file, or as `--json=asis`. `JSONPUTVALUE` and
+  `JSONPUTMEMBER` take the case as an optional fourth argument: `'LOWER'`, `'UPPER'` or
+  `'ASIS'`.
+  * The `JSONNAME('name')` attribute gives a member any name, such as one with a hyphen.
+  * `JSONOMIT` leaves a member out of the written text when it is the null string (or blank)
+    or 0.
+* **`JSON(SKIP)`** (a plic extension, also `--json=skip`): the `JSONGET` functions read over
+  names that are not in the structure, take names in any order, and compare them without
+  regard to case. Without it, a REST reply with dozens of fields could not be read into a
+  structure that names only the few a program needs.
+* The text is UTF-8: `UTF8(s)` gives it from a string, and `ADDRDATA(s)` points to the text
+  of a `VARYING` buffer.
+* The variable cannot have `COMPLEX`, `WIDECHAR` or `GRAPHIC` items, `UNION`s, unnamed
+  members, or non-computational items such as pointers.
+
+`tests/json_ibm.pli` runs the examples of IBM's Language Reference, with the results it
+gives. `tests/json_types.pli` and `tests/json_skip.pli` try the other parts.
 
 ### The preprocessor
 
@@ -1112,10 +1182,14 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   * `MAXLENGTH(s)` is the declared length, of a `VARYING` string too.
 * **Arrays and arithmetic:** `ALL`, `ANY` (of `BIT` arrays), `POLY`, `ADD`,
   `MULTIPLY`, `PRECISION`.
-* **Pointers:** `POINTERADD`, `POINTERSUBTRACT`, `POINTERDIFF`.
+* **Pointers:** `POINTERADD`, `POINTERSUBTRACT`, `POINTERDIFF`, and `ADDRDATA(x)`,
+  which points past the length prefix of a `VARYING` string (otherwise it is `ADDR`).
+* **JSON:** IBM's `JSONPUT...`, `JSONGET...` and `JSONVALID`, described
+  [below](#json).
 * **Conditions and return codes:** `ONCODE`, `ONCHAR`, `ONSOURCE`, `ONLOC`,
-  `ONWCHAR`, `ONWSOURCE`, `PLIRETC`, `PLIRETV`. `ONCOUNT` and `ONSUBCODE` are always
-  0: conditions are handled one at a time, and there are no IBM message subcodes.
+  `ONWCHAR`, `ONWSOURCE`, `PLIRETC`, `PLIRETV`. `ONCOUNT` is always 0, since
+  conditions are handled one at a time. `ONSUBCODE` is 0, except after the JSON
+  built-ins find invalid text, where it is the index of the bad byte.
   `CALL PLIDUMP(options, title)` writes the title and the active procedures, with
   their lines, to standard error; the options are not used.
 * **Files:** `SAMEKEY(f)` is always `'0'B`, since keys are unique in keyed files here.

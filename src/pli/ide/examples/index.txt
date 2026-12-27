@@ -38,7 +38,7 @@ types.pli       | Language        | Types: ORDINAL, DEFINE STRUCTURE, HANDLE, UN
 entries.pli     | Language        | ENTRY statements, structure parameters, FORMAT, CHECK, ONSOURCE
 vectors.pli     | Language        | Array expressions, cross sections, LABEL variables, NO... prefixes, overlays
 network.pli     | Files           | Network files: a tcp:// key-value server and an http:// page
-rest.pli        | Files           | Calling a REST service (GitHub's API) with PLIHTTP
+rest.pli        | Files           | Calling a REST service (GitHub's API): PLIHTTP and the JSON built-ins
 javacall.pli    | Language        | Calling Java methods: OPTIONS(JAVA) entries
 calculator.pli  | Language        | A Swing calculator in PL/I alone: Java objects and callbacks
 database.pli    | Files           | An SQL database through the PLIDB library (JDBC; needs a driver jar such as H2)

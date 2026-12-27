@@ -36,6 +36,8 @@ final class Resolver {
 
     /** this compilation unit is part of a program of several (or is compiled with -c): MAIN is optional */
     boolean separate;
+    /** the JSON compiler option, for the JSON built-ins */
+    JsonArgs.Options json = new JsonArgs.Options();
 
     /** a procedure of another compilation unit (or a sibling) used through an ENTRY declaration */
     static final class Import {
@@ -255,6 +257,7 @@ final class Resolver {
         DeclItem c = new DeclItem();
         c.level = src.level;
         c.name = src.name;
+        c.rawName = src.rawName;
         c.line = line;
         c.attrs = src.attrs.copy();
         if (src.dims != null) {
@@ -883,6 +886,14 @@ final class Resolver {
         }
     }
 
+    private static void jsonAttrs(Var v, DeclItem it) {
+        v.rawName = it.rawName != null ? it.rawName : it.name;
+        v.jsonName = it.attrs.jsonName;
+        v.jsonOmit = it.attrs.jsonOmit;
+        if (v.jsonOmit && !it.members.isEmpty())
+            throw new CompileError(it.line, "JSONOMIT cannot be given for a structure (" + it.name + "), only for its members");
+    }
+
     /** root: the level-1 structure this item is a member of (null for a level-1 item) */
     /** outer: the dimensions a member inherits from the arrays of structures that contain it */
     private void declareItem(DeclItem it, Block b, Ctx ctx, String prefix, Var root, List<Bound> outer) {
@@ -951,6 +962,7 @@ final class Resolver {
             sv.structure = true;
             sv.name = it.name;
             sv.qual = qual;
+            jsonAttrs(sv, it);
             sv.owner = ctx;
             sv.line = it.line;
             sv.type = Type.VOID;
@@ -1012,6 +1024,7 @@ final class Resolver {
         Var v = new Var();
         v.name = it.name;
         v.qual = qual;
+        jsonAttrs(v, it);
         v.type = typeOf(a, it.name, it.line);
         v.dims = dims;
         v.init = a.init;
@@ -1174,6 +1187,7 @@ final class Resolver {
         Var v = new Var();
         v.name = it.name;
         v.qual = qual;
+        jsonAttrs(v, it);
         v.owner = ctx;
         v.line = it.line;
         v.declBlock = b;
@@ -2201,7 +2215,8 @@ final class Resolver {
             "HBOUND", "DIM", "STRING", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
             "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
-            "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE"));
+            "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE",
+            "ADDRDATA", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE"));
     /** of those, the ones whose first argument is an array that may be the value of an array expression */
     private static final Set<String> ARRAY_ARG_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
             "HBOUND", "DIM", "STRING"));

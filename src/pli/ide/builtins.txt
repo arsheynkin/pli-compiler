@@ -72,6 +72,7 @@ DATE|DATE()|today: YYMMDD
 TIME|TIME()|the time: HHMMSSmmm
 DATETIME|DATETIME([pattern])|the date and time: YYYYMMDDHHMISS999, or as in pattern ('DD Mmm YYYY')
 ADDR|ADDR(x)|a pointer to x
+ADDRDATA|ADDRDATA(x)|a pointer to the data of x (past a VARYING string's length)
 NULL|NULL()|the pointer to nothing
 SYSNULL|SYSNULL()|the pointer to nothing
 EMPTY|EMPTY()|an empty area
@@ -134,3 +135,20 @@ SIND|SIND(x)|the sine of x degrees
 COSD|COSD(x)|the cosine of x degrees
 TAND|TAND(x)|the tangent of x degrees
 ATAND|ATAND(x [, y])|the arc tangent in degrees (of x/y, in the right quadrant, with y)
+JSONPUTVALUE|JSONPUTVALUE(p, n, x [, case])|write x as JSON (UTF-8) at p: the bytes written (n = 0: needed)
+JSONPUTMEMBER|JSONPUTMEMBER(p, n, x [, case])|write "name":value of x at p: the bytes written
+JSONGETVALUE|JSONGETVALUE(p, n [, x])|read a JSON value at p into x (or over it): the bytes read
+JSONGETMEMBER|JSONGETMEMBER(p, n [, x])|read "name":value at p into x (or over it): the bytes read
+JSONVALID|JSONVALID(p, n)|0 if the n bytes at p are valid JSON, else the index of the first bad byte
+JSONPUTOBJECTSTART|JSONPUTOBJECTSTART(p, n)|write { at p: 1
+JSONPUTOBJECTEND|JSONPUTOBJECTEND(p, n)|write } at p: 1
+JSONPUTARRAYSTART|JSONPUTARRAYSTART(p, n)|write [ at p: 1
+JSONPUTARRAYEND|JSONPUTARRAYEND(p, n)|write ] at p: 1
+JSONPUTCOLON|JSONPUTCOLON(p, n)|write : at p: 1
+JSONPUTCOMMA|JSONPUTCOMMA(p, n)|write , at p: 1
+JSONGETOBJECTSTART|JSONGETOBJECTSTART(p, n)|read { (after blanks): the bytes read, or 0
+JSONGETOBJECTEND|JSONGETOBJECTEND(p, n)|read } (after blanks): the bytes read, or 0
+JSONGETARRAYSTART|JSONGETARRAYSTART(p, n)|read [ (after blanks): the bytes read, or 0
+JSONGETARRAYEND|JSONGETARRAYEND(p, n)|read ] (after blanks): the bytes read, or 0
+JSONGETCOLON|JSONGETCOLON(p, n)|read : (after blanks): the bytes read, or 0
+JSONGETCOMMA|JSONGETCOMMA(p, n)|read , (after blanks): the bytes read, or 0

@@ -321,6 +321,11 @@ BUILT-IN FUNCTIONS
                DO WHILE(DB_NEXT(R)); ... DB_STR/DB_INT/DB_DEC/DB_FLOAT/DB_ISNULL(R, col) ... END;
                DB_AUTOCOMMIT DB_COMMIT DB_ROLLBACK DB_CLOSE   errors: ON CONDITION(SQLERROR),
                DB_SQLSTATE() DB_SQLCODE() DB_MSG()   driver jar on the Java class path
+   JSON:       N = JSONPUTVALUE(P, LEN, X [, 'LOWER'|'UPPER'|'ASIS']);  JSONPUTMEMBER: "NAME":value
+               N = JSONGETVALUE(P, LEN [, X]);  JSONGETMEMBER(P, LEN [, X]);  JSONVALID(P, LEN)
+               JSONPUT/JSONGET + OBJECTSTART OBJECTEND ARRAYSTART ARRAYEND COLON COMMA (P, LEN)
+               P: the buffer (ADDR, ADDRDATA), LEN its bytes (UTF-8); N: bytes written or read
+               DCL X ... JSONNAME('a-name') JSONOMIT;   *PROCESS JSON(CASE(ASIS)) JSON(SKIP);
    HTTP:       %INCLUDE PLIHTTP;   S = HTTP_GET(url);  HTTP_POST/PUT/PATCH(url, body)  HTTP_DELETE(url)
                HTTP_REQUEST(method, url [, body])  CALL HTTP_HEADER(name, value);  HTTP_TIMEOUT(seconds)
                HTTP_BODY()  HTTP_BODY(start, length)  HTTP_BODY_LENGTH()  HTTP_SAVE(file)

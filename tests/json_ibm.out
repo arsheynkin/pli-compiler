@@ -1,0 +1,18 @@
+11                      "B":[2,3,5]
+7                       [2,3,5]
+17                      "C":{"D":2,"E":3}
+13                      {"D":2,"E":3}
+33                      "C":[{"D":2,"E":5},{"D":3,"E":7}]
+13                      {"d":3,"e":7}
+15                      {"X":11,"Y":13}         0
+needed                  2
+12                      2                       3                       5
+9                       2                       3                       9
+21                      2                       3
+161                     161                     3
+Mather                  12100
+Pinchot                 12130
+Glenn                   11940
+steps                   161                     0
+{"PASSES":3,"DATA":[{"NAME":"Mather","ELEVATION":12100},{"NAME":"Pinchot","ELEVATION":12130},{"NAME":"Glenn","ELEVATION":11940}]}
+[exit 0]

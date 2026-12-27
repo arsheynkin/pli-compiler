@@ -1,0 +1,16 @@
+*PROCESS JSON(SKIP);
+/* JSON(SKIP), plic's extension: names that are not in the structure are read over, in any order */
+SK: PROC OPTIONS(MAIN);
+  DCL BUF CHAR(1000) VAR, R FIXED BIN(31);
+  DCL 1 REPO,
+        2 FULL_NAME CHAR(40) VAR,
+        2 STARS FIXED BIN(31) JSONNAME('stargazers_count'),
+        2 OWNER, 3 LOGIN CHAR(20) VAR,
+        2 TOPICS(3) CHAR(20) VAR;
+  BUF = '{"id": 1, "owner": {"login": "arsheynkin", "id": 9, "x": [1, {"y": null}]}, ' ||
+        '"full_name": "arsheynkin/pli-compiler", "stargazers_count": 12, ' ||
+        '"topics": ["compiler", "ide", "java", "jvm", "mainframe"], "private": false} trailing';
+  R = JSONGETVALUE(ADDRDATA(BUF), LENGTH(BUF), REPO);
+  PUT SKIP LIST(R, FULL_NAME, STARS, LOGIN);
+  PUT SKIP LIST(TOPICS);
+END SK;

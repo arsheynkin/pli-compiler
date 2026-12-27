@@ -409,6 +409,8 @@ public final class RT {
         String onsource = "", onchar = "", onloc = "";
         int charPos = -1;
         boolean changed;
+        /** ONSUBCODE: more about the condition (the JSON built-ins: the index of the bad byte) */
+        long subcode;
 
         CondInfo(String cond, int code) {
             this.cond = cond;

@@ -42,6 +42,8 @@ public final class Main {
                 "  -w          suppress warnings",
                 "  --no-deps   ignore NAME.deps files (the dependencies the IDE records)",
                 "  --charset=48  the sources are in the 48-character set (GT, CAT, ..);",
+                "  --json=OPTS   the JSON built-ins: CASE(UPPER|LOWER|ASIS) for names, and",
+                "              SKIP to read over names not in the structure (as JSON(...) on *PROCESS)",
                 "              a *PROCESS CHARSET(48); line does the same for one file",
                 "  -h, --help  show this help",
                 "",
@@ -61,6 +63,7 @@ public final class Main {
             case "--no-deps": case "-cp": case "--class-path": case "--charset=48": case "--charset=60":
                 return true;
             default:
+                if (a.startsWith("--json=")) return true;
                 return (a.startsWith("-L") || a.startsWith("-I") || a.startsWith("-D")) && a.length() > 2;
         }
     }
@@ -86,6 +89,7 @@ public final class Main {
         java.util.Map<String, String> defines = new java.util.LinkedHashMap<>();
         List<String> progArgs = new ArrayList<>();
         boolean dashdash = false, noDeps = false, charset48 = false;
+        String jsonOption = null;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if (dashdash) {
@@ -173,6 +177,12 @@ public final class Main {
                         define(defines, a.substring(2));
                         break;
                     }
+                    if (a.startsWith("--json=")) {
+                        if (!new JsonArgs.Options().apply(a.substring(7)))
+                            die("--json takes CASE(UPPER), CASE(LOWER) or CASE(ASIS), and SKIP (such as --json=asis,skip)");
+                        jsonOption = jsonOption == null ? a.substring(7) : jsonOption + "," + a.substring(7);
+                        break;
+                    }
                     if (a.startsWith("-") && a.length() > 1) die("unknown option " + a + " (try --help)");
                     inputs.add(a);
             }
@@ -190,6 +200,7 @@ public final class Main {
         for (String d : includeDirs) linker.includeDirs.add(Paths.get(d));
         linker.defines.putAll(defines);
         linker.charset48 = charset48;
+        linker.jsonOption = jsonOption;
         List<Linker.Unit> units = new ArrayList<>();
         List<Path> sources = new ArrayList<>();
         for (String in : inputs) if (!in.toLowerCase(Locale.ROOT).endsWith(".jar")) sources.add(Paths.get(in));

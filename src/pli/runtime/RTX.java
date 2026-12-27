@@ -667,6 +667,12 @@ public final class RTX {
 
     public static long lower2(long x, long n) { return n < 0 ? 0 : x >> Math.min(n, 63); }
 
+    /** ONSUBCODE(): more about the current condition (0 if nothing) */
+    public static long onsubcode() {
+        RT.CondInfo ci = RT.currentInfo();
+        return ci == null ? 0 : ci.subcode;
+    }
+
     /** ONWCHAR() and ONWSOURCE(): as ONCHAR and ONSOURCE, but a blank or a null string out of context */
     public static String onwchar() {
         RT.CondInfo ci = RT.currentInfo();

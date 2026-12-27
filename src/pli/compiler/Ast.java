@@ -141,6 +141,10 @@ final class Ast {
         boolean condition;
         /** UNSIGNED (FIXED BINARY) */
         boolean unsigned;
+        /** JSONNAME('name'): the name used for the item in JSON text */
+        String jsonName;
+        /** JSONOMIT: the JSONPUT functions leave the item out when it is the null string or 0 */
+        boolean jsonOmit;
         boolean controlled, based, isPtr, isEvent, isTask, isArea;
         Expr basedPtr;      // BASED(p): the default pointer
         Integer areaSize;   // AREA(n); -1 for AREA(*)
@@ -221,6 +225,8 @@ final class Ast {
     static final class DeclItem {
         int level;
         String name;
+        /** the name as it was written, for JSON(CASE(ASIS)) */
+        String rawName;
         List<Bound> dims;
         Attrs attrs = new Attrs();
         int line;

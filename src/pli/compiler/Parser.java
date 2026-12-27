@@ -455,6 +455,7 @@ final class Parser {
                 // DCL 1 *, 2 * CHAR(1): a filler, which has no name of its own
                 it.name = "*" + (++fillers);
             } else {
+                it.rawName = peek().raw;
                 it.name = expectIdent("a name to declare");
             }
             it.line = line;
@@ -536,6 +537,8 @@ final class Parser {
         }
         if (into.returns == null) into.returns = from.returns;
         if (into.init == null) into.init = from.init;
+        if (into.jsonName == null) into.jsonName = from.jsonName;
+        into.jsonOmit |= from.jsonOmit;
     }
 
     private List<Bound> parseBounds() {
@@ -666,6 +669,17 @@ final class Parser {
                     break;
                 case "BUILTIN":
                     a.builtin = true;
+                    break;
+                case "JSONNAME": {
+                    expect("(");
+                    Token n = next();
+                    if (n.type != T.STRING || n.text.isEmpty()) throw err("JSONNAME('name') needs a character string constant");
+                    a.jsonName = n.text;
+                    expect(")");
+                    break;
+                }
+                case "JSONOMIT":
+                    a.jsonOmit = true;
                     break;
                 case "EXTERNAL":
                 case "EXT":

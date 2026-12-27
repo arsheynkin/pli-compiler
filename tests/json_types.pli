@@ -1,0 +1,72 @@
+*PROCESS JSON(CASE(ASIS));
+/* The JSON built-ins: CASE(ASIS), JSONNAME, JSONOMIT, the types, escapes and UTF-8, errors and ONSUBCODE */
+More: proc options(main);
+  dcl buf char(2000) var, out char(2000), (p, q) pointer, (n, w, r) fixed bin(31);
+  dcl 1 Order,
+        2 orderId fixed bin(31) init(1042),
+        2 customer char(12) init('Ada Lovelace'),
+        2 note char(30) var jsonomit init(''),
+        2 discount fixed dec(5,2) jsonomit init(0),
+        2 total fixed dec(7,2) init(-.5),
+        2 rate float bin(53) init(0.075),
+        2 big float dec(6) init(1.5e20),
+        2 paid bit(1) init('1'b),
+        2 flags bit(4) init('1010'b),
+        2 price pic '999v.99' init(12.5),
+        2 lineItem (2) jsonname('line-items'),
+          3 sku char(8) var init('A-1', 'B"2\'),
+          3 qty fixed bin(15) init(3, 0);
+  dcl m(2,3) fixed bin init(1,2,3,4,5,6);
+
+  q = addr(out);
+  w = jsonPutValue(q, length(out), Order);
+  put skip list(substr(out, 1, w));
+  put skip list(jsonValid(q, w));
+  w = jsonPutValue(q, length(out), Order, 'UPPER');
+  put skip list(substr(out, 1, w));
+  w = jsonPutValue(q, length(out), m);
+  put skip list(substr(out, 1, w));
+
+  /* read it back into a structure of the same shape */
+  w = jsonPutValue(q, length(out), Order);
+  orderId = 0; customer = ''; total = 0; rate = 0; paid = '0'b; flags = '0000'b; sku = ''; qty = 7;
+  r = jsonGetValue(q, w, Order);
+  put skip list(r, orderId, customer, total, rate, paid, flags, sku(2), qty(1), qty(2));
+
+  /* escapes, UTF-8, null, true/false into bits and strings */
+  dcl 1 T, 2 s char(20) var, 2 u char(20) var, 2 b bit(1), 2 c char(5) var, 2 z fixed bin init(77);
+  buf = utf8('{"s": "tab\there \"q\" é", "u": "caf' || 'é' || ' ✓", "b": true, "c": false, "z": null}');
+  p = addrdata(buf);
+  r = jsonGetValue(p, length(buf), T);
+  put skip list(s); put skip list(u, length(u)); put skip list(b, c, z);
+
+  /* m from nested arrays */
+  m = 0;
+  buf = '[[9,8,7],[6]]';
+  r = jsonGetValue(addrdata(buf), length(buf), m);
+  put skip list(m);
+
+  /* errors: invalid text, a name not in the structure, out of order, too many elements, small buffer */
+  call try('{"orderId": 1, "customer": x}', 1);
+  put skip list('valid?', jsonValid(addrdata(buf), length(buf)));
+  call try('{"orderId": 1, "shipping": 5}', 1);
+  call try('{"total": 1, "orderId": 5}', 1);
+  call try('[1,2,3,4]', 2);
+  call try('', 3);
+  put skip list('end');
+
+try: proc(text, what);
+  dcl text char(*) var, what fixed bin;
+  dcl small char(5);
+  on error begin;
+    put skip list('ERROR', oncode(), onsubcode());
+    goto done;
+  end;
+  buf = text;
+  if what = 1 then r = jsonGetValue(addrdata(buf), length(buf), Order);
+  if what = 2 then r = jsonGetValue(addrdata(buf), length(buf), m);
+  if what = 3 then w = jsonPutValue(addr(small), length(small), Order);
+  put skip list('no error');
+done:
+end try;
+end More;

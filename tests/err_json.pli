@@ -1,0 +1,6 @@
+/* the JSON built-ins take only computational values */
+E: PROC OPTIONS(MAIN);
+  DCL B CHAR(100), W FIXED BIN(31);
+  DCL 1 S, 2 X FIXED BIN, 2 Z COMPLEX FLOAT;
+  W = JSONPUTVALUE(ADDR(B), 100, S);
+END E;

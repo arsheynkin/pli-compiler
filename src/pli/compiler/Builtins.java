@@ -94,6 +94,13 @@ final class Builtins {
         def(2, 3, "HEXIMAGE");
         def(3, 3, "COMPARE", "PLIMOVE", "PLIOVER", "PLIFILL");
         def(0, 2, "PLIDUMP");
+        // JSON text in a buffer (pointer, bytes): IBM's JSON built-ins
+        def(2, 2, "JSONGETARRAYEND", "JSONGETARRAYSTART", "JSONGETCOLON", "JSONGETCOMMA", "JSONGETOBJECTEND",
+                "JSONGETOBJECTSTART", "JSONPUTARRAYEND", "JSONPUTARRAYSTART", "JSONPUTCOLON", "JSONPUTCOMMA",
+                "JSONPUTOBJECTEND", "JSONPUTOBJECTSTART", "JSONVALID");
+        def(2, 3, "JSONGETMEMBER", "JSONGETVALUE");
+        def(3, 4, "JSONPUTMEMBER", "JSONPUTVALUE");
+        def(1, 1, "ADDRDATA");
         // handles and ordinals: NEW(:t:), FIRST(:t:), LAST(:t:)
         def(0, 0, "NEW", "FIRST", "LAST");
     }
@@ -449,6 +456,7 @@ final class Builtins {
     private static Type resolveSpecial(Resolver res, Ref r, String n, String raw, Block b, Ctx ctx) {
         List<Expr> a = r.args;
         int line = r.line;
+        if (n.startsWith("JSON")) return json(res, r, n, b, ctx);
         switch (n) {
             case "NULL": return Type.NULL_PTR;
             case "EMPTY": return Type.EMPTY_AREA;
@@ -502,8 +510,9 @@ final class Builtins {
                 r.extra = n.equals("BITLOCATION") ? Long.valueOf(0) : Long.valueOf(res.locationOf(v, raw, line));
                 return Type.BIN31;
             }
+            case "ADDRDATA":
             case "ADDR": {
-                if (!(a.get(0) instanceof Ref)) throw new CompileError(line, "ADDR needs a variable");
+                if (!(a.get(0) instanceof Ref)) throw new CompileError(line, raw + " needs a variable");
                 Ref x = (Ref) a.get(0);
                 res.resolveRef(x, b, ctx, true, false, true);
                 x.type = x.type == null ? Type.VOID : x.type;
@@ -610,6 +619,31 @@ final class Builtins {
     private static void needPtr(Resolver res, Expr e, String raw, int argNo, Block b, Ctx ctx) {
         Type t = res.resolveExpr(e, b, ctx, false);
         if (t.kind != Kind.PTR) throw new CompileError(e.line, raw + ": argument " + argNo + " must be a POINTER (it is a " + t + ")");
+    }
+
+    /** the JSON built-ins: (p, n), (p, n, x) and (p, n, x, case); r.extra is the JsonArgs.Arg for x */
+    private static Type json(Resolver res, Ref r, String n, Block b, Ctx ctx) {
+        List<Expr> a = r.args;
+        int line = r.line;
+        Type p = res.resolveExpr(a.get(0), b, ctx, false);
+        if (p.kind != Kind.PTR) throw new CompileError(line, n + ": the first argument must be a POINTER (to the buffer)");
+        Type c = res.resolveExpr(a.get(1), b, ctx, false);
+        if (!c.isNumeric()) throw new CompileError(line, n + ": the second argument must be a number (the bytes in the buffer)");
+        if (a.size() > 2) {
+            int nameCase = res.json.nameCase;
+            if (a.size() > 3) {
+                Expr y = a.get(3);
+                String v = y instanceof StrLit && !((StrLit) y).bit ? ((StrLit) y).value.strip().toUpperCase(java.util.Locale.ROOT) : "";
+                switch (v) {
+                    case "UPPER": nameCase = JsonArgs.UPPER; break;
+                    case "LOWER": nameCase = JsonArgs.LOWER; break;
+                    case "ASIS": nameCase = JsonArgs.ASIS; break;
+                    default: throw new CompileError(line, n + ": the fourth argument must be the constant 'LOWER', 'UPPER' or 'ASIS'");
+                }
+            }
+            r.extra = JsonArgs.of(res, a.get(2), b, ctx, nameCase, n, line);
+        }
+        return Type.BIN31;
     }
 
     private static Ref needVar(Expr e, String raw, int line) {
