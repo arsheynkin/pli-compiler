@@ -274,9 +274,20 @@ final class CodeGen {
 
     // ===================================================================
     /** Code generation state for one JVM method. */
+    /**
+     * Record each statement's line at run time (Conds.at). Only on a JVM whose stack traces
+     * have no line numbers, such as CheerpJ in a browser: the runtime finds the statement
+     * running, for condition prefixes and messages, from the stack elsewhere. The property
+     * plic.trackLines=true forces it, to test this code under a normal JVM.
+     */
+    static final boolean TRACK_LINES = Boolean.getBoolean("plic.trackLines")
+            || new Throwable().getStackTrace()[0].getLineNumber() <= 0;
+
     private final class M {
         final Ctx ctx;
         final Code code;
+        /** the line last recorded with track(), to record again after a call returns */
+        int trackedLine;
         final Map<Var, Integer> slots = new HashMap<>();
         final Map<String, Label> labels = new HashMap<>();
         private final Map<Var, String> descs = new HashMap<>();
@@ -326,6 +337,7 @@ final class CodeGen {
             Proc p = (Proc) ctx;
             if (p.node.condMask >= 0) curMask = p.node.condMask;
             code.line(p.node.line);
+            track(p.node.line);
             Label initL = code.label(), bodyL = code.label();
             boolean init = ctx.needsGotoHandler || p.entries != null;
             if (init) {
@@ -1826,6 +1838,7 @@ final class CodeGen {
             for (int i = 0; i < ps.size(); i++) pushArg(r, ps, i, writeBacks);
             for (Var c : p.captured) pushCaptured(c, r.line);
             code.invokestatic(p.external ? p.extClass : cls, p.method, p.descriptor(ps));
+            track(trackedLine); // the callee recorded its own lines
             for (Runnable w : writeBacks) w.run();
             genArrPosts(r);
         }
@@ -3155,10 +3168,20 @@ final class CodeGen {
             }
         }
 
+        /** see TRACK_LINES: the program is now at this line */
+        void track(int line) {
+            if (!TRACK_LINES || line <= 0 || !code.isReachable()) return;
+            trackedLine = line;
+            code.classConst(cls);
+            code.iconst(line);
+            code.invokestatic("pli/runtime/Conds", "at", "(Ljava/lang/Class;I)V");
+        }
+
         void genStmt0(Stmt s) {
             if (s instanceof ProcStmt) return; // generated as its own method
             code.line(s.line);
             for (String l : s.labels) code.place(labelOf(l, s.line));
+            track(s.line);
             if (s instanceof DeclStmt || s instanceof NullStmt) return;
             if (s instanceof AssignStmt) {
                 genAssign((AssignStmt) s);

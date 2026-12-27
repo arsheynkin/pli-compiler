@@ -57,13 +57,61 @@ public final class Conds {
         }
     }
 
+    /**
+     * The statement each thread is running, recorded by the program itself. The compiler
+     * emits {@link #at} calls only on a JVM whose stack traces have no line numbers (such as
+     * CheerpJ in a browser); elsewhere the line comes from the stack, and this stays unused.
+     */
+    static final class Where {
+        Class<?> cls;
+        int line;
+    }
+
+    private static final ThreadLocal<Where> WHERE = ThreadLocal.withInitial(Where::new);
+    /** some program records its statements (see {@link #at}) */
+    static volatile boolean tracking;
+
+    /** the program is at this line of class c: called before each statement when lines are tracked */
+    public static void at(Class<?> c, int line) {
+        Where w = WHERE.get();
+        w.cls = c;
+        w.line = line;
+        if (!tracking) tracking = true;
+    }
+
+    /** the recorded statement of this thread, as {class, line}; null if none is recorded */
+    static Object[] saved() {
+        if (!tracking) return null;
+        Where w = WHERE.get();
+        return w.cls == null ? null : new Object[] {w.cls, w.line};
+    }
+
+    /** puts back what {@link #saved} returned, after a call made from the runtime returns */
+    static void restore(Object[] s) {
+        if (s == null) return;
+        Where w = WHERE.get();
+        w.cls = (Class<?>) s[0];
+        w.line = (Integer) s[1];
+    }
+
     /** the disabled-conditions mask at the statement of the program now running (0 if no prefix applies) */
     static int current() {
-        StackWalker.StackFrame f = WALKER.walk(s -> s.filter(x -> RT.isProgramClass(x.getClassName()) && x.getLineNumber() > 0)
-                .findFirst().orElse(null));
-        if (f == null) return 0;
-        int[] t = TABLES.computeIfAbsent(f.getDeclaringClass(), Conds::load);
-        int line = f.getLineNumber(), m = 0;
+        Class<?> c;
+        int line;
+        if (tracking) {
+            Where w = WHERE.get();
+            if (w.cls == null) return 0;
+            c = w.cls;
+            line = w.line;
+        } else {
+            StackWalker.StackFrame f = WALKER.walk(s -> s.filter(x -> RT.isProgramClass(x.getClassName()) && x.getLineNumber() > 0)
+                    .findFirst().orElse(null));
+            if (f == null) return 0;
+            c = f.getDeclaringClass();
+            line = f.getLineNumber();
+        }
+        int[] t = TABLES.computeIfAbsent(c, Conds::load);
+        int m = 0;
         for (int i = 0; i < t.length && t[i] <= line; i += 2) m = t[i + 1];
         return m;
     }

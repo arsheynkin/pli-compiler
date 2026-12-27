@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PL/I Playground</title>
+<meta name="description" content="Write and run PL/I programs in your browser with plic, a PL/I compiler for the Java virtual machine.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="playground.css">
+</head>
+<body>
+<header>
+  <h1>PL/I Playground</h1>
+  <span class="version" id="version"></span>
+  <nav>
+    <a href="https://github.com/arsheynkin/pli-compiler">GitHub</a>
+    <a href="https://github.com/arsheynkin/pli-compiler/releases">Download</a>
+    <a href="https://github.com/arsheynkin/pli-compiler/blob/main/COMPATIBILITY.md">Compatibility</a>
+  </nav>
+</header>
+
+<div class="toolbar">
+  <label for="examples" class="visually-hidden">Example</label>
+  <select id="examples"><option value="">Examples…</option></select>
+  <button id="run" class="primary" disabled title="Compile and run (Ctrl+Enter)">▶ Run</button>
+  <button id="stop" disabled title="Stop the running program">■ Stop</button>
+  <button id="share" title="Copy a link to this program">Share</button>
+  <span id="status" class="status" role="status">Starting Java…</span>
+</div>
+
+<main>
+  <section class="editor-pane" aria-label="Program">
+    <div class="editor">
+      <pre class="gutter" id="gutter" aria-hidden="true">1</pre>
+      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"
+                aria-label="PL/I source"></textarea>
+    </div>
+  </section>
+
+  <section class="output-pane" aria-label="Output">
+    <div class="pane-title">Output</div>
+    <div id="runner-host" class="output-host"></div>
+    <form id="input-form" class="input-row" autocomplete="off">
+      <label for="input">Input:</label>
+      <input id="input" disabled placeholder="Lines typed here go to SYSIN while the program runs">
+      <button type="submit" id="send" disabled>Send</button>
+      <button type="button" id="eof" disabled title="End of input: the next GET raises ENDFILE (Ctrl+D)">End input</button>
+    </form>
+  </section>
+</main>
+
+<footer>
+  <p>
+    Everything runs in your browser: the compiler is the same Java program as the
+    <a href="https://github.com/arsheynkin/pli-compiler">plic</a> download, run by
+    <a href="https://cheerpj.com/">CheerpJ</a>. The first run takes a few seconds longer.
+    Files a program writes are kept inside the browser, not on your disk. Network files,
+    databases and Java classes beyond the JDK are not available here.
+  </p>
+  <p class="credit">
+    <a href="https://cheerpj.com/" class="cheerpj">Built with CheerpJ</a>
+    · plic is open source, Apache-2.0
+  </p>
+</footer>
+
+<script src="playground.js"></script>
+</body>
+</html>

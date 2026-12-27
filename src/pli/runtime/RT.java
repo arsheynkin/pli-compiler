@@ -280,6 +280,7 @@ public final class RT {
                 break;
             }
         }
+        if (where == null) where = trackedFrame(t.getStackTrace());
         if (where != null) {
             String[] src = sourceLine(where.getClassName(), where.getLineNumber());
             String file = src != null ? src[0] : where.getFileName();
@@ -295,15 +296,42 @@ public final class RT {
         return 3;
     }
 
+    /**
+     * Where a stack without line numbers (CheerpJ) was: its innermost program frame, with the
+     * line the program recorded (Conds.at). Null if lines are not tracked.
+     */
+    static StackTraceElement trackedFrame(StackTraceElement[] stack) {
+        Object[] w = Conds.saved();
+        if (w == null) return null;
+        String cls = ((Class<?>) w[0]).getName();
+        for (StackTraceElement e : stack) {
+            if (isProgramClass(e.getClassName()) && !e.getMethodName().startsWith("lambda$"))
+                return new StackTraceElement(cls, e.getMethodName(), e.getFileName(), (Integer) w[1]);
+        }
+        return null;
+    }
+
     /** PLIDUMP: a traceback of the active procedures, on standard error */
     static void dump(String title) {
         StringBuilder sb = new StringBuilder("PLIDUMP");
         if (!title.isBlank()) sb.append(": ").append(title.strip());
-        for (StackTraceElement e : new Throwable().getStackTrace()) {
-            if (!isProgramClass(e.getClassName()) || e.getLineNumber() <= 0 || e.getMethodName().startsWith("lambda$")) continue;
-            String[] src = sourceLine(e.getClassName(), e.getLineNumber());
-            sb.append("\n  ").append(e.getMethodName().equals("<clinit>") ? "(STATIC setup)" : procName(e.getMethodName()))
-                    .append(", line ").append(src != null ? src[1] : String.valueOf(e.getLineNumber()));
+        StackTraceElement[] stack = new Throwable().getStackTrace();
+        StackTraceElement tracked = trackedFrame(stack);
+        boolean first = true;
+        for (StackTraceElement e : stack) {
+            if (!isProgramClass(e.getClassName()) || e.getMethodName().startsWith("lambda$")) continue;
+            if (e.getLineNumber() <= 0) {
+                // no line numbers: the innermost line is recorded, the callers' are not; the
+                // generated methods that are not procedures (main, $conds, ...) are left out,
+                // as they are where they have no lines
+                if (tracked == null || e.getMethodName().equals("main")
+                        || (e.getMethodName().startsWith("$") && !e.getMethodName().equals("$main"))) continue;
+                if (first) e = tracked;
+            }
+            first = false;
+            String[] src = e.getLineNumber() > 0 ? sourceLine(e.getClassName(), e.getLineNumber()) : null;
+            sb.append("\n  ").append(e.getMethodName().equals("<clinit>") ? "(STATIC setup)" : procName(e.getMethodName()));
+            if (e.getLineNumber() > 0) sb.append(", line ").append(src != null ? src[1] : String.valueOf(e.getLineNumber()));
             String file = src != null ? src[0] : e.getFileName();
             if (file != null) sb.append(" of ").append(file);
         }
@@ -479,8 +507,10 @@ public final class RT {
         if (ci.onloc.isEmpty()) ci.onloc = location();
         active.add(cond);
         condStack.get().push(ci);
+        Object[] where = Conds.saved(); // the ON-unit records its own lines (when lines are tracked)
         try {
             u.cls.getMethod("$onunit", int.class).invoke(null, u.id);
+            Conds.restore(where);
         } catch (InvocationTargetException e) {
             Throwable c = e.getCause();
             if (c instanceof RuntimeException) throw (RuntimeException) c;
@@ -707,8 +737,11 @@ public final class RT {
         if (m.getParameterCount() != all.length)
             throw signal("ERROR", "procedure " + en.name + " called through " + var + " with " + args.length
                     + " argument(s); it has " + (m.getParameterCount() - en.captured.length) + " parameter(s)");
+        Object[] where = Conds.saved(); // the procedure records its own lines (when lines are tracked)
         try {
-            return m.invoke(null, all);
+            Object r = m.invoke(null, all);
+            Conds.restore(where);
+            return r;
         } catch (InvocationTargetException x) {
             Throwable c = x.getCause();
             if (c instanceof RuntimeException) throw (RuntimeException) c;

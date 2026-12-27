@@ -10,7 +10,7 @@
 cd "$(dirname "$0")"
 # no test may open a window (calculator_example reads its keys from SYSIN when there is no display)
 unset DISPLAY WAYLAND_DISPLAY
-PLIC="../plic"
+PLIC="${PLIC:-../plic}"   # PLIC=... runs the tests with another launcher
 pass=0; fail=0; skip=0
 # the Java classes that tests call through OPTIONS(JAVA) (javacall.args: -cp java)
 if command -v javac >/dev/null 2>&1; then javac -cp ../plic.jar -d java java/*/*.java

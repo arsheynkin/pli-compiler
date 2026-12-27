@@ -13,6 +13,12 @@ import java.util.Map;
  * JVM verifies by type inference, so no StackMapTable frames are needed.
  */
 final class ClassFile {
+    /**
+     * Leave out the line-number tables (with the property plic.noLineNumbers=true), as a test
+     * of how programs behave where stack traces have no line numbers, such as under CheerpJ.
+     */
+    static final boolean NO_LINE_NUMBERS = Boolean.getBoolean("plic.noLineNumbers");
+
     static final int ACC_PUBLIC = 0x0001, ACC_STATIC = 0x0008, ACC_SUPER = 0x0020;
 
     private final ByteArrayOutputStream poolBytes = new ByteArrayOutputStream();
@@ -175,7 +181,7 @@ final class ClassFile {
                 c.writeShort(h[2]);
                 c.writeShort(h[3]);
             }
-            List<int[]> lines = code.lines;
+            List<int[]> lines = NO_LINE_NUMBERS ? List.of() : code.lines;
             List<Object[]> lv = code.localVars;
             c.writeShort((lines.isEmpty() ? 0 : 1) + (lv.isEmpty() ? 0 : 1));
             if (!lines.isEmpty()) {

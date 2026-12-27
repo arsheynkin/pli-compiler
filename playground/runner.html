@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>plic runner</title>
+<!-- The Java side of the playground: index.html drives this frame. CheerpJ writes the
+     program's output into the element with id "console", rewriting it as a whole, so that
+     element is hidden and the page copies each new piece of text into "out", where the
+     echoed input and the notes are kept too. The frame is replaced now and then, because
+     CheerpJ keeps memory for the classes of every program it has run. -->
+<style>
+  :root { color-scheme: light dark; --text: #1d2330; --muted: #5d6676; --echo: #2f7d32; --error: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --text: #d7dae0; --muted: #9aa2b1; --echo: #7fc97f; --error: #f28b82; } }
+  html, body { margin: 0; height: 100%; background: transparent; }
+  #out {
+    box-sizing: border-box; margin: 0; padding: 10px 12px; height: 100%; overflow: auto;
+    white-space: pre; color: var(--text);
+    font: 14px/20px "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  }
+  .echo { color: var(--echo); }
+  .note { color: var(--muted); font-style: italic; }
+  .note.bad { color: var(--error); }
+</style>
+<script src="https://cjrtnc.leaningtech.com/5.1/loader.js"></script>
+</head>
+<body><pre id="console" hidden></pre><pre id="out"></pre></body>
+</html>
