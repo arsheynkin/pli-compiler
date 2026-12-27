@@ -128,12 +128,12 @@ final class Resolver {
         for (int i = 0; i < ps.size(); i++) {
             Var v = ps.get(i);
             if (i > 0) sb.append(',');
-            if (v.structLeaves != null) {
-                sb.append(structSig(v));
-                continue;
+            if (v.structLeaves != null) sb.append(structSig(v));
+            else {
+                if (v.isArray()) sb.append('A').append(v.dims.size()).append(':');
+                sb.append(v.type.linkSig());
             }
-            if (v.isArray()) sb.append('A').append(v.dims.size()).append(':');
-            sb.append(v.type.linkSig());
+            if (v.optional) sb.append('?');
         }
         return sb.append(')').append(ret.kind == Kind.VOID ? "" : ret.linkSig()).toString();
     }
@@ -146,10 +146,11 @@ final class Resolver {
             if (v.structLeaves != null) {
                 sb.append("1");
                 for (Var l : v.structLeaves) sb.append(", 2 ").append(memberDims(l) > 0 ? "(" + "*,".repeat(memberDims(l) - 1) + "*) " : "").append(l.type);
-                continue;
+            } else {
+                if (v.isArray()) sb.append("(").append("*,".repeat(v.dims.size() - 1)).append("*) ");
+                sb.append(v.type);
             }
-            if (v.isArray()) sb.append("(").append("*,".repeat(v.dims.size() - 1)).append("*) ");
-            sb.append(v.type);
+            if (v.optional) sb.append(" OPTIONAL");
         }
         sb.append(')');
         if (ret.kind != Kind.VOID) sb.append(" RETURNS(").append(ret).append(')');
@@ -401,6 +402,10 @@ final class Resolver {
         }
         if (ps.returns != null) p.ret = typeOf(ps.returns, null, ps.line);
         if (!ents.isEmpty()) makeEntries(p, ps, ents, parentBlock);
+        for (Var v : p.block.vars) {
+            if (v.optional && !v.param && (v.structPtr == null || !v.structPtr.param))
+                throw new CompileError(v.line, v.qual + " is OPTIONAL but is not a parameter of " + ps.name);
+        }
     }
 
     /** names in FETCH and RELEASE statements: those procedures are loaded at run time, not linked */
@@ -890,6 +895,7 @@ final class Resolver {
         v.rawName = it.rawName != null ? it.rawName : it.name;
         v.jsonName = it.attrs.jsonName;
         v.jsonOmit = it.attrs.jsonOmit;
+        v.optional = it.attrs.optional;
         if (v.jsonOmit && !it.members.isEmpty())
             throw new CompileError(it.line, "JSONOMIT cannot be given for a structure (" + it.name + "), only for its members");
     }
@@ -897,6 +903,8 @@ final class Resolver {
     /** root: the level-1 structure this item is a member of (null for a level-1 item) */
     /** outer: the dimensions a member inherits from the arrays of structures that contain it */
     private void declareItem(DeclItem it, Block b, Ctx ctx, String prefix, Var root, List<Bound> outer) {
+        if (it.attrs.optional && root != null)
+            throw new CompileError(it.line, "OPTIONAL is for parameters, not for a member of a structure (" + it.name + ")");
         List<Bound> dims = it.dims;
         if (outer != null) {
             dims = new ArrayList<>(outer);
@@ -996,6 +1004,7 @@ final class Resolver {
                     allVars.add(pv);
                     sv.structPtr = pv;
                     pv.structOf = sv;
+                    pv.optional = a.optional;
                     sv.based = true;
                     Ref pr = new Ref(new ArrayList<>(List.of(pv.qual)), null);
                     pr.line = it.line;
@@ -1416,6 +1425,7 @@ final class Resolver {
                     pv.type = Type.PTR;
                     pv.structLeaves = new ArrayList<>();
                     descLeaves(d.struct, pv.structLeaves, 0);
+                    pv.optional = d.struct.attrs.optional;
                     pv.param = true;
                     pv.line = d.line;
                     pv.root = pv;
@@ -1426,6 +1436,7 @@ final class Resolver {
                 Attrs da = d.attrs;
                 if (!da.isFile && !da.fileAttrs.isEmpty()) da.isFile = true;
                 pv.type = typeOf(da, null, d.line);
+                pv.optional = da.optional;
                 if (da.entry) pv.sig = entrySig(da, name + " parameter " + i, d.line);
                 pv.dims = d.dims;
                 if (d.dims != null) for (Bound bd : d.dims) if (!bd.star)
@@ -2216,7 +2227,7 @@ final class Resolver {
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
             "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
             "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE",
-            "ADDRDATA", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE"));
+            "ADDRDATA", "OMITTED", "PRESENT", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE"));
     /** of those, the ones whose first argument is an array that may be the value of an array expression */
     private static final Set<String> ARRAY_ARG_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
             "HBOUND", "DIM", "STRING"));
@@ -3380,6 +3391,11 @@ final class Resolver {
         for (int i = 0; i < a.length; i++) {
             if (a[i].equals(d[i])) continue;
             String x = a[i], y = d[i];
+            // an argument the caller may omit must be OPTIONAL in the procedure too (not the other way round)
+            if (x.endsWith("?") && !y.endsWith("?")) return false;
+            if (x.endsWith("?")) x = x.substring(0, x.length() - 1);
+            if (y.endsWith("?")) y = y.substring(0, y.length() - 1);
+            if (x.equals(y)) continue;
             if (y.contains("*")) {
                 String pre = y.substring(0, y.indexOf('*'));
                 String post = y.substring(y.indexOf('*') + 1);
@@ -4177,6 +4193,7 @@ final class Resolver {
         List<JavaLink.ArgShape> shapes = new ArrayList<>();
         for (int i = 0; i < args.size(); i++) {
             Expr a = args.get(i);
+            if (a instanceof Star) throw new CompileError(r.line, "an argument of the OPTIONS(JAVA) entry " + p.name + " cannot be omitted");
             Var param = p.checked ? p.params.get(i) : null;
             boolean wantArray = param != null ? param.isArray() : plainArray(a, b);
             // a procedure named without an argument list is the procedure itself (for a callback)
@@ -4309,6 +4326,9 @@ final class Resolver {
             r.argParams = new ArrayList<>();
             for (int ai = 0; ai < args.size(); ai++) {
                 Expr a = args.get(ai);
+                if (a instanceof Star)
+                    throw new CompileError(r.line, "argument " + (ai + 1) + " of " + pname + " is omitted (*), which needs an ENTRY"
+                            + " declaration with parameter descriptors that make it OPTIONAL");
                 if (rankOf(a, b) > 0 && !plainArray(a, b)) args.set(ai, a = arrayArg(a, null, b, ctx));
                 if (a instanceof Ref && !((Ref) a).parenthesized) {
                     Object o = lookup((Ref) copyExpr(a), b);
@@ -4352,11 +4372,28 @@ final class Resolver {
                 r.argParams.add(pv);
             }
         } else {
-            if (args.size() != p.params.size())
-                throw new CompileError(r.line, pname + " expects " + p.params.size() + " argument(s) but got " + args.size());
+            int need = p.params.size();
+            while (need > 0 && p.params.get(need - 1).optional) need--;
+            if (args.size() > p.params.size() || args.size() < need)
+                throw new CompileError(r.line, pname + " expects " + (need == p.params.size() ? "" : need + " to ")
+                        + p.params.size() + " argument(s) but got " + args.size()
+                        + (args.size() < need && need < p.params.size() ? " (only OPTIONAL parameters at the end can be left out)" : ""));
+            while (args.size() < p.params.size()) {
+                // trailing OPTIONAL parameters left out: passed as omitted
+                Star st = new Star();
+                st.line = r.line;
+                args.add(st);
+            }
             for (int i = 0; i < args.size(); i++) {
                 Var param = p.params.get(i);
                 Expr a = args.get(i);
+                if (a instanceof Star) {
+                    if (!param.optional)
+                        throw new CompileError(r.line, "argument " + (i + 1) + " of " + pname + " is omitted (*), but its"
+                                + " parameter is not OPTIONAL");
+                    a.type = param.type;
+                    continue;
+                }
                 if (param.structLeaves != null) {
                     // a structure: pass ADDR of it
                     if (!(a instanceof Ref)) throw new CompileError(r.line, "argument " + (i + 1) + " of " + pname + " must be a structure");
@@ -4365,6 +4402,16 @@ final class Resolver {
                     if (probe.kind != RefKind.STRUCT)
                         throw new CompileError(r.line, "argument " + (i + 1) + " of " + pname + " must be a structure");
                     checkStructArg(probe, param, pname, i, r.line);
+                    if (param.optional && probe.var.structPtr != null && probe.var.structPtr.optional && probe.args == null) {
+                        // an OPTIONAL structure parameter passed on: its pointer, which is null if it was omitted
+                        Ref pr = new Ref(new ArrayList<>(List.of(probe.var.structPtr.qual)), null);
+                        pr.line = a.line;
+                        args.set(i, pr);
+                        Ref saved = r;
+                        resolveExpr(pr, b, ctx, false);
+                        r = saved;
+                        continue;
+                    }
                     Ref addr = new Ref(new ArrayList<>(List.of("ADDR")), new ArrayList<>(List.of(a)));
                     addr.line = a.line;
                     addr.parenthesized = true;

@@ -661,6 +661,18 @@ public final class RT {
         return signal("SUBSCRIPTRANGE", "there is no label " + name + "(" + k + ")");
     }
 
+    /** an OPTIONAL parameter used: its storage, or ERROR if its argument was omitted */
+    public static Object given(Object storage, String name) {
+        if (storage == null) throw signal("ERROR", "parameter " + name + " was omitted (it is OPTIONAL), so it cannot be used;"
+                + " test it with OMITTED or PRESENT first");
+        return storage;
+    }
+
+    /** OMITTED(x): 1 if OPTIONAL parameter x was omitted */
+    public static int omitted(Object storage) {
+        return storage == null ? 1 : 0;
+    }
+
     public static RuntimeException errNoReturn() {
         return signal("ERROR", "function reached END without a RETURN statement");
     }

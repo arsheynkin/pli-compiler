@@ -1,0 +1,13 @@
+task                    '0'B
+task                    '1'B
+two                     '1'B
+alt                     '0'B
+alt                     '1'B
+hello                   one
+hi                      two
+hi                      two
+hello                   three
+hello                   four
+hi                      five
+PL/I: ERROR condition raised at line 34 in procedure BAD: parameter Q was omitted (it is OPTIONAL), so it cannot be used; test it with OMITTED or PRESENT first
+[exit 3]

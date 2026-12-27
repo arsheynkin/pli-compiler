@@ -716,7 +716,17 @@ final class CodeGen {
         /** a variable an inner procedure uses, as passed to it: its storage (the Ctl of a CONTROLLED parameter) */
         void pushCaptured(Var c, int line) {
             if (c.controlled && c.param) pushCtl(c, line);
-            else pushStorage(c, line);
+            else {
+                omitOk = true; // an omitted OPTIONAL parameter is passed on as it is (null)
+                pushStorage(c, line);
+            }
+        }
+
+        /** an OPTIONAL parameter passed on, as a whole, for an OPTIONAL parameter: it may be omitted (null) there too */
+        boolean passOn(Var param, Expr a) {
+            if (!param.optional || !(a instanceof Ref)) return false;
+            Ref ar = (Ref) a;
+            return ar.var != null && ar.var.optional && ar.var.param && ar.args == null && ar.qualifier == null && !ar.var.based;
         }
 
         /** the Ctl (stack of generations) of CONTROLLED v: its static field, or a CONTROLLED parameter's argument */
@@ -729,6 +739,9 @@ final class CodeGen {
             }
             code.getstatic(cls, v.javaName, v.fieldDesc());
         }
+
+        /** set just before pushing storage that may be an omitted OPTIONAL parameter (null) without an error */
+        boolean omitOk;
 
         void pushStorage(Var v, int line) {
             if (v.based) throw err(line, "internal: BASED variable " + v.qual + " used without its pointer");
@@ -745,6 +758,14 @@ final class CodeGen {
             Integer s = slots.get(v);
             if (s == null) throw err(line, "internal: variable " + v.qual + " is not accessible here");
             code.aload(s);
+            boolean ok = omitOk;
+            omitOk = false;
+            if (v.optional && v.param && !ok) {
+                // an OPTIONAL parameter used: ERROR if its argument was omitted
+                code.sconst(v.structOf != null ? v.structOf.qual : v.qual);
+                bi("given", "(" + OBJ + S + ")" + OBJ);
+                code.checkcast(v.storageClass());
+            }
         }
 
         /** Push the storage (cell or PArr) that a variable reference designates. */
@@ -1918,13 +1939,20 @@ final class CodeGen {
                 Var param = ps.get(i);
                 Expr a = r.args.get(i);
                 Type pt = param.type;
+                if (a instanceof Star) {
+                    // an omitted OPTIONAL argument
+                    code.aconstNull();
+                    return;
+                }
                 if (param.controlled) {
                     // a CONTROLLED parameter: the argument's own stack of generations
                     pushCtl(((Ref) a).var, a.line);
                     return;
                 }
                 if (param.isArray()) {
+                    omitOk = passOn(param, a);
                     storage((Ref) a);
+                    omitOk = false;
                     return;
                 }
                 boolean starOk = pt.len < 0 && a.type.kind == pt.kind;
@@ -1932,7 +1960,9 @@ final class CodeGen {
                     Ref ar = (Ref) a;
                     boolean compatible = ar.var != null && (ar.var.type.sameStorage(pt) || starOk);
                     if (ar.kind == RefKind.SCALAR && compatible && (!ar.var.based || writeBacks == null)) {
+                        omitOk = passOn(param, a);
                         storage(ar);
+                        omitOk = false;
                         return;
                     }
                     if (ar.kind == RefKind.SCALAR && compatible) {
@@ -2830,6 +2860,17 @@ final class CodeGen {
                             return;
                         }
                     }
+                }
+                case "OMITTED":
+                case "PRESENT": {
+                    omitOk = true;
+                    pushStorage((Var) r.extra, a.get(0).line);
+                    bi("omitted", "(" + OBJ + ")I");
+                    if (n.equals("PRESENT")) {
+                        code.iconst(1);
+                        code.op(IXOR, -1);
+                    }
+                    return;
                 }
                 case "ALLOCATION": {
                     Var v = ((Ref) a.get(0)).var.leaves.get(0);

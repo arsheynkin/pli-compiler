@@ -90,6 +90,7 @@ final class Builtins {
         def(1, 1, "DAYSTOSECS", "SECSTODAYS", "SQRTF", "LOCATION", "LOC", "BITLOCATION", "BITLOC", "UNALLOCATED",
                 "SAMEKEY", "CURRENTSIZE");
         def(0, 0, "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE");
+        def(1, 1, "OMITTED", "PRESENT");
         def(2, 2, "RAISE2", "LOWER2");
         def(2, 3, "HEXIMAGE");
         def(3, 3, "COMPARE", "PLIMOVE", "PLIOVER", "PLIFILL");
@@ -536,6 +537,26 @@ final class Builtins {
                     default:
                         throw new CompileError(line, "ADDR needs a variable");
                 }
+            }
+            case "OMITTED":
+            case "PRESENT": {
+                // OMITTED(x) / PRESENT(x): x is an OPTIONAL parameter, named as a whole
+                Expr x0 = a.get(0);
+                Symbols.Var pv = null;
+                if (x0 instanceof Ref && ((Ref) x0).args == null && ((Ref) x0).qualifier == null) {
+                    Ref x = (Ref) x0;
+                    res.resolveRef(x, b, ctx, true, false, true);
+                    if (x.type == null) x.type = Type.VOID;
+                    if (x.var != null) pv = x.var.structPtr != null ? x.var.structPtr : x.var;
+                    if (pv != null && (!pv.param || pv.root != pv && pv.structOf == null)) pv = null;
+                }
+                if (pv == null)
+                    throw new CompileError(line, raw + " needs the name of a parameter of the procedure, e.g. " + raw + "(P)");
+                if (!pv.optional)
+                    throw new CompileError(line, "parameter " + (pv.structOf != null ? pv.structOf.qual : pv.qual)
+                            + " is not OPTIONAL, so it cannot be omitted; declare it OPTIONAL to use " + raw);
+                r.extra = pv;
+                return Type.BOOL;
             }
             case "ALLOCATION": {
                 if (!(a.get(0) instanceof Ref)) throw new CompileError(line, "ALLOCATION needs a CONTROLLED variable");

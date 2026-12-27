@@ -1,0 +1,7 @@
+ /* for optional2.pli: an external procedure with an OPTIONAL parameter */
+ GREET: PROC(NAME, TIMES);
+   DCL NAME CHAR(*), TIMES FIXED BIN OPTIONAL;
+   DCL I FIXED BIN;
+   IF OMITTED(TIMES) THEN PUT SKIP LIST('hello', NAME);
+   ELSE DO I = 1 TO TIMES; PUT SKIP LIST('hi', NAME); END;
+ END GREET;

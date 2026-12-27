@@ -1,0 +1,18 @@
+10                      1.55000E+01             abcd    
+10                      1.55000E+01
+10                      1.55000E+01             5
+10                      1.55000E+01
+10                      1.55000E+01             5
+4                       6                       16
+structure               7                       abcd
+no structure
+no structure
+sum                     6
+no array
+inner                   '1'B                    '0'B
+nested                  '0'B                    '1'B
+inner                   '0'B                    '1'B
+nested                  '1'B                    '0'B                    3
+ERROR:                  1000
+done
+[exit 0]

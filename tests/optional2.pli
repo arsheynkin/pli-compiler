@@ -1,0 +1,36 @@
+/* OPTIONAL with tasks, secondary ENTRY points, ENTRY variables, and procedures in another file */
+ T: PROC OPTIONS(MAIN);
+   DCL E EVENT;
+   DCL GREET ENTRY(CHAR(*), FIXED BIN OPTIONAL);
+   DCL EV ENTRY(CHAR(*), FIXED BIN OPTIONAL) VARIABLE;
+   CALL WORK(*) EVENT(E);
+   WAIT(E);
+   CALL WORK(4) EVENT(E);
+   WAIT(E);
+   CALL TWO(1);
+   CALL ALT('x');
+   CALL ALT();
+   CALL GREET('one');
+   CALL GREET('two', 2);
+   EV = GREET;
+   CALL EV('three');
+   CALL EV('four', *);
+   CALL EV('five', 1);
+   /* with no ON-unit, using an omitted parameter ends the program with ERROR */
+   CALL BAD;
+ WORK: PROC(N);
+   DCL N FIXED BIN OPTIONAL;
+   PUT SKIP LIST('task', PRESENT(N));
+ END WORK;
+ TWO: PROC(A, B);
+   DCL A FIXED BIN, B FIXED BIN OPTIONAL, C CHAR(1) OPTIONAL;
+   PUT SKIP LIST('two', OMITTED(B));
+   RETURN;
+ ALT: ENTRY(C);
+   PUT SKIP LIST('alt', OMITTED(C));
+ END TWO;
+ BAD: PROC(Q);
+   DCL Q CHAR(5) OPTIONAL;
+   PUT SKIP LIST(Q);
+ END BAD;
+ END T;

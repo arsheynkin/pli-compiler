@@ -73,6 +73,8 @@ final class Symbols {
         /** the name as written, JSONNAME and JSONOMIT: for the JSON built-ins */
         String rawName, jsonName;
         boolean jsonOmit;
+        /** OPTIONAL parameter: its argument may be omitted, and then its storage is null */
+        boolean optional;
         Type type;
         List<Ast.Bound> dims; // null for scalars
         List<Ast.InitItem> init;

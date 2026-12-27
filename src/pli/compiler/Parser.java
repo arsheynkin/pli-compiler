@@ -496,6 +496,7 @@ final class Parser {
         into.builtin |= from.builtin;
         into.condition |= from.condition;
         into.unsigned |= from.unsigned;
+        into.optional |= from.optional;
         into.entry |= from.entry;
         into.isLabel |= from.isLabel;
         into.external |= from.external;
@@ -867,6 +868,9 @@ final class Parser {
                 case "CELL":
                     a.union = true;
                     break;
+                case "OPTIONAL":
+                    a.optional = true;
+                    break;
                 case "NONASSIGNABLE":
                 case "NONASGN":
                 case "ASSIGNABLE":
@@ -998,6 +1002,7 @@ final class Parser {
                 continue;
             }
             if (at(",") || at(")")) throw err("empty parameter descriptors are not supported; give the parameter's attributes");
+            if (at("*")) throw err("'*' parameter descriptors are not supported; give the parameter's attributes, e.g. CHAR(8) OPTIONAL");
             if (at("(")) d.dims = parseBounds();
             d.attrs = new Attrs();
             d.attrs.line = d.line;

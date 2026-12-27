@@ -1,0 +1,2 @@
+err_optional2.pli:4: error: GREET is called as ENTRY(CHAR(*), FIXED BIN(15) OPTIONAL), but its PROCEDURE statement in greet2.pli line 2 has parameters (CHAR(*), FIXED BIN(15))
+[exit 1]

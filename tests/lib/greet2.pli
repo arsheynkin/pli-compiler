@@ -1,0 +1,5 @@
+ /* for err_optional2.pli: TIMES is not OPTIONAL here */
+ GREET: PROC(NAME, TIMES);
+   DCL NAME CHAR(*), TIMES FIXED BIN;
+   PUT SKIP LIST(NAME, TIMES);
+ END GREET;

@@ -1,0 +1,5 @@
+/* a parameter the caller declares OPTIONAL must be OPTIONAL in the procedure too */
+E: PROC OPTIONS(MAIN);
+  DCL GREET ENTRY(CHAR(*), FIXED BIN OPTIONAL);
+  CALL GREET('one');
+END E;

@@ -1,0 +1,83 @@
+/* OPTIONAL parameters, omitted arguments (* or left off the end), OMITTED and PRESENT */
+ OPT: PROC OPTIONS(MAIN);
+   DCL X FIXED BIN(31) INIT(5);
+   DCL P PTR;
+   DCL VRTN ENTRY(FIXED BIN, PTR OPTIONAL, FLOAT, CHAR(8) OPTIONAL);
+   DCL 1 S, 2 A FIXED BIN, 2 B CHAR(4);
+   DCL ARR(3) FIXED BIN INIT(1,2,3);
+
+   P = ADDR(X);
+   CALL VRTN(10, *, 15.5, 'abcd');
+   CALL VRTN(10, *, 15.5, *);
+   CALL VRTN(10, P, 15.5, *);
+   CALL VRTN(10, *, 15.5);
+   CALL VRTN(10, P, 15.5);
+
+   /* internal procedures, trailing ones left off, functions */
+   PUT SKIP LIST(AREA(2), AREA(2, 3), AREA(2, *, 4));
+   S.A = 7; S.B = 'abcd';
+   CALL SHOW(S);
+   CALL SHOW();
+   CALL SHOW;
+   CALL TOTAL(ARR);
+   CALL TOTAL(*);
+   CALL OUTER(*, 'one');
+   CALL OUTER(3);
+
+   /* using an omitted parameter is an ERROR */
+   ON ERROR BEGIN;
+     PUT SKIP LIST('ERROR:', ONCODE());
+     GO TO DONE;
+   END;
+   CALL BAD();
+ DONE:
+   PUT SKIP LIST('done');
+
+ AREA: PROC(W, H, D) RETURNS(FIXED BIN);
+   DCL (W, H, D) FIXED BIN OPTIONAL;
+   DCL R FIXED BIN;
+   R = W;
+   IF PRESENT(H) THEN R = R * H; ELSE R = R * R;
+   IF ^OMITTED(D) THEN R = R * D;
+   RETURN(R);
+ END AREA;
+
+ SHOW: PROC(T);
+   DCL 1 T OPTIONAL, 2 A FIXED BIN, 2 B CHAR(4);
+   IF OMITTED(T) THEN PUT SKIP LIST('no structure');
+   ELSE PUT SKIP LIST('structure', T.A, T.B);
+ END SHOW;
+
+ TOTAL: PROC(V);
+   DCL V(*) FIXED BIN OPTIONAL;
+   IF OMITTED(V) THEN PUT SKIP LIST('no array');
+   ELSE PUT SKIP LIST('sum', SUM(V));
+ END TOTAL;
+
+ OUTER: PROC(N, C);
+   DCL N FIXED BIN OPTIONAL, C CHAR(*) OPTIONAL;
+   CALL INNER(N, C);   /* passed on, omitted or not */
+   CALL NESTED;
+  INNER: PROC(M, D);
+    DCL M FIXED BIN OPTIONAL, D CHAR(*) OPTIONAL;
+    PUT SKIP LIST('inner', OMITTED(M), OMITTED(D));
+  END INNER;
+  NESTED: PROC;  /* uses OUTER's parameters */
+    PUT SKIP LIST('nested', PRESENT(N), PRESENT(C));
+    IF PRESENT(N) THEN PUT LIST(N);
+  END NESTED;
+ END OUTER;
+
+ BAD: PROC(Q);
+   DCL Q FIXED BIN OPTIONAL;
+   Q = Q + 1;
+ END BAD;
+ END OPT;
+
+ VRTN: PROC(FB, P, FL, C1);
+   DCL FB FIXED BIN, P PTR OPTIONAL, FL FLOAT, C1 CHAR(8) OPTIONAL;
+   DCL V FIXED BIN(31) BASED;
+   PUT SKIP LIST(FB, FL);
+   IF ^OMITTED(C1) THEN PUT LIST(C1);
+   IF ^OMITTED(P) THEN PUT LIST(P->V);
+ END VRTN;

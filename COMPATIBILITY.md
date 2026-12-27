@@ -38,8 +38,9 @@ of IBM structures will need changes.
 The [README](README.md#supported-language) lists everything in detail. In summary:
 
 * **Program structure:** `PROCEDURE`, `BEGIN`, nested and external procedures,
-  `RECURSIVE`, secondary `ENTRY` points, `PACKAGE`, `FETCH` and `RELEASE`, and
-  `OPTIONS(MAIN)` with a parameter string.
+  `RECURSIVE`, secondary `ENTRY` points, `PACKAGE`, `FETCH` and `RELEASE`,
+  `OPTIONAL` parameters with `OMITTED` and `PRESENT`, and `OPTIONS(MAIN)` with a
+  parameter string.
 * **Data:** `FIXED BINARY` and `FIXED DECIMAL` (including scaled), `FLOAT`,
   `CHARACTER`, `BIT`, `VARYING` and `VARYINGZ`, `WIDECHAR`, `GRAPHIC`, `PICTURE`,
   `COMPLEX`, `POINTER`, `OFFSET`, `AREA`, `LABEL`, `ENTRY`, `FILE`, `EVENT`, `TASK`,
@@ -132,6 +133,10 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   condition instead.
 * **`*PROCESS` options are ignored**, except `CHARSET(48)` and `JSON(...)`. So
   `RULES(...)`, `LIMITS(...)`, `DEFAULT(...)` and the like have no effect.
+* **Using an omitted `OPTIONAL` parameter raises `ERROR`.** IBM PL/I passes a null
+  pointer and leaves the result undefined, usually a protection exception. A
+  `*` parameter descriptor, as in `ENTRY(* OPTIONAL)`, is not accepted: give the
+  parameter's attributes.
 
 ## Not supported
 
@@ -141,7 +146,6 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.
 * **Built-in functions missing**, among those in IBM's current Language Reference:
-  * `OMITTED` and `PRESENT`, since `OPTIONAL` parameters are not supported.
   * `STACKADDR`: there is no stack storage to point to.
   * XML: `XMLCHAR` and `PLISAXA`–`PLISAXD`.
 * **Built-in functions that differ:**

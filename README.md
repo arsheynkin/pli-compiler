@@ -881,6 +881,13 @@ starting I–N are `FIXED BIN(15)`, others `FLOAT DEC(6)`, with a warning).
   argument of the same type. `ALLOCATE` and `FREE` in the procedure act on the
   argument's own stack of allocations.
 * `(0:*)` bounds on a parameter are taken from the argument, as `(*)` bounds are.
+* `OPTIONAL` parameters (`DCL C CHAR(8) OPTIONAL;`, and `ENTRY(FIXED BIN, PTR OPTIONAL)`
+  in a declaration) can be omitted: write `*` for the argument, as in
+  `CALL P(10, *, 1.5)`, or leave off trailing ones, as in `CALL P(10)`. `OMITTED(C)` and
+  `PRESENT(C)` tell the procedure which were given. An omitted parameter can be passed on
+  to another `OPTIONAL` parameter. Using one any other way raises `ERROR`. When a
+  procedure is in another file, a parameter its `ENTRY` declaration makes `OPTIONAL` must
+  be `OPTIONAL` in the procedure too, or linking fails.
 * `DCL (U0, U1) CONDITION;` declares programmer-named conditions. `SIGNAL CONDITION(U1)`
   with no ON-unit writes a message and goes on, as in PL/I. `ATTENTION` is accepted but
   never raised.

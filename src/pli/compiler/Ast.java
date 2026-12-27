@@ -145,6 +145,8 @@ final class Ast {
         String jsonName;
         /** JSONOMIT: the JSONPUT functions leave the item out when it is the null string or 0 */
         boolean jsonOmit;
+        /** OPTIONAL: a parameter whose argument may be omitted (* or left off the end) */
+        boolean optional;
         boolean controlled, based, isPtr, isEvent, isTask, isArea;
         Expr basedPtr;      // BASED(p): the default pointer
         Integer areaSize;   // AREA(n); -1 for AREA(*)

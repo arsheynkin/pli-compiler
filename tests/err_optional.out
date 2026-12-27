@@ -1,0 +1,2 @@
+err_optional.pli:5: error: argument 1 of VRTN is omitted (*), but its parameter is not OPTIONAL
+[exit 1]

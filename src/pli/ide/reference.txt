@@ -76,6 +76,8 @@ PROCEDURES
    Arguments are passed by reference; write CALL P((X)) to pass a copy.
    Mark self-calling procedures RECURSIVE.
    Array parameters:  DCL A(*) FIXED BIN;   string parameters:  DCL S CHAR(*);
+   Optional:  DCL N FIXED BIN OPTIONAL;  CALL P(1, *);  CALL P(1);  (* or left off the end)
+              IF OMITTED(N) THEN ...;   IF PRESENT(N) THEN ...;
 
 OPERATORS (highest first)
    **   prefix + - ^(not)
@@ -293,7 +295,7 @@ BUILT-IN FUNCTIONS
                LOCATION(MEMBER)  UNALLOCATED(P)  RAISE2(X, N)  LOWER2(X, N)
                SUBSTR(S, 2, 3) = 'abc';   (assigning into part of a string)
    Arrays:     SUM PROD HBOUND LBOUND DIM
-   Storage:    ADDR NULL EMPTY ALLOCATION POINTER OFFSET STORAGE CURRENTSTORAGE
+   Storage:    ADDR NULL EMPTY ALLOCATION OMITTED PRESENT POINTER OFFSET STORAGE CURRENTSTORAGE
                POINTERADD POINTERDIFF POINTERVALUE BINARYVALUE UNSPEC HEX
    More:       STRING SEARCH SEARCHR TALLY HIGH LOW COLLATE RANK BYTE BOOL
                ALL ANY POLY ADD MULTIPLY PRECISION WIDECHAR GRAPHIC

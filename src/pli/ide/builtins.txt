@@ -77,6 +77,8 @@ NULL|NULL()|the pointer to nothing
 SYSNULL|SYSNULL()|the pointer to nothing
 EMPTY|EMPTY()|an empty area
 ALLOCATION|ALLOCATION(x)|how many generations of a CONTROLLED variable are allocated
+OMITTED|OMITTED(x)|'1'B if the argument for OPTIONAL parameter x was omitted
+PRESENT|PRESENT(x)|'1'B if the argument for OPTIONAL parameter x was given
 POINTER|POINTER(offset [, area])|the pointer for an offset
 OFFSET|OFFSET(pointer [, area])|the offset of a pointer in an area
 POINTERADD|POINTERADD(p, n)|p moved by n bytes
