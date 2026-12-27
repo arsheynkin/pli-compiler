@@ -1,6 +1,6 @@
 # plic: a PL/I compiler for the JVM
 
-[![tests](https://github.com/arsheykin/pli-compiler/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/arsheykin/pli-compiler/actions/workflows/tests.yml)
+[![tests](https://github.com/arsheynkin/pli-compiler/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/arsheynkin/pli-compiler/actions/workflows/tests.yml)
 
 `plic` compiles a large, practical subset of PL/I straight to JVM bytecode. There is
 no intermediate Java source. The output is a self-contained, runnable `.jar`.
@@ -18,7 +18,7 @@ ROSETTA=0 tests/run.sh          # the same, without the Rosetta Code programs
 
 ## Download
 
-Each [release](https://github.com/arsheykin/pli-compiler/releases) has:
+Each [release](https://github.com/arsheynkin/pli-compiler/releases) has:
 * `plic-VERSION.zip` and `plic-VERSION.tar.gz`: the compiler, the IDE, launchers for
   Linux and macOS (`plic`, `pli-ide`) and Windows (`plic.cmd`, `pli-ide.cmd`), the examples
   and this documentation.

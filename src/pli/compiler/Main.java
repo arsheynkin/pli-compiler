@@ -18,7 +18,7 @@ import java.util.jar.Manifest;
 
 /** Command-line entry point: plic [options] source.pli [more sources and object libraries] */
 public final class Main {
-    static final String VERSION = "0.1";
+    static final String VERSION = "0.2";
 
     private static void usage() {
         System.err.println(String.join("\n",
