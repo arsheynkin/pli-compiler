@@ -28,7 +28,7 @@ HTTPERROR: status 0, no response in 0.5 seconds (HTTP_TIMEOUT sets the time) (GE
 returned                0
 HTTPERROR: status 0, cannot connect (no server, or it refused the connection) (GET http://127.0.0.1:1/)
 HTTPERROR: status 0, not an http:// or https:// URL (GET ftp://example.com/)
-HTTPERROR: status 0, not a URL: Illegal character in authority at index 7: http://bad url (GET http://bad url)
+HTTPERROR: status 0, not a URL: illegal character in authority (GET http://bad url)
 6                       errors
 then                    200                     ""
 1000                    ERROR

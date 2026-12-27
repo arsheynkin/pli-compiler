@@ -108,7 +108,7 @@ public final class Http {
         try {
             uri = new URI(u);
         } catch (URISyntaxException e) {
-            return fail(what, "not a URL: " + e.getMessage());
+            return fail(what, "not a URL: " + e.getReason().toLowerCase(Locale.ROOT)); // the reason: the position it gives differs between JDKs
         }
         if (uri.getScheme() == null || !(uri.getScheme().equalsIgnoreCase("http") || uri.getScheme().equalsIgnoreCase("https"))
                 || uri.getHost() == null)
