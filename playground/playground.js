@@ -338,5 +338,5 @@ stopBtn.addEventListener('click', () => {
   }
   showRunner(runner, null);
   setRunning(false);
-  setStatus('Ready. The first run takes longer: about 10 seconds.');
+  setStatus('Ready. The first run can take half a minute while Java loads.');
 })();

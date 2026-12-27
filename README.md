@@ -43,8 +43,8 @@ editor, the examples, and output with interactive input. It runs the same `plic.
 in the browser, with [CheerpJ](https://cheerpj.com/), a Java virtual machine in
 WebAssembly. Nothing is sent to a server: programs are compiled and run on the visitor's
 own machine.
-* A run takes a few seconds, and the first one about ten. CPU-heavy programs run many
-  times slower than under a normal JVM.
+* A run takes about 5–15 seconds, and the first one up to half a minute while CheerpJ
+  loads. CPU-heavy programs run many times slower than under a normal JVM.
 * Lines typed in the **Input** box go to `SYSIN`, also before the program asks for them.
   **End input** (Ctrl+D) ends it, so the next `GET` raises `ENDFILE`. **Stop** ends the
   program with return code 130.
