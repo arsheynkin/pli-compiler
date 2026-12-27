@@ -37,6 +37,8 @@ Code's (GNU FDL 1.3).
 ./pli-ide                       # or: java -cp plic.jar pli.ide.Ide [file.pli]
 ```
 
+On Linux, `./install-desktop.sh` adds the IDE to the desktop's application menu.
+
 The IDE has these features:
 * A syntax-highlighted editor with line numbers, auto-indent, undo/redo, go to line
   (Ctrl+L) and comment toggling (Ctrl+/).

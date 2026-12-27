@@ -9,10 +9,11 @@ V=$(sed -n 's/.*static final String VERSION = "\(.*\)";.*/\1/p' src/pli/compiler
 N=plic-$V
 rm -rf dist
 mkdir -p "dist/$N"
-cp plic.jar plic pli-ide plic.cmd pli-ide.cmd LICENSE README.md COMPATIBILITY.md "dist/$N/"
+cp plic.jar plic pli-ide plic.cmd pli-ide.cmd install-desktop.sh LICENSE README.md COMPATIBILITY.md "dist/$N/"
+cp -r icons "dist/$N/icons"
 cp -rL examples "dist/$N/examples"
 rm -f "dist/$N"/examples/*.jar
-chmod 755 "dist/$N/plic" "dist/$N/pli-ide"
+chmod 755 "dist/$N/plic" "dist/$N/pli-ide" "dist/$N/install-desktop.sh"
 (cd dist && tar --owner=0 --group=0 --numeric-owner -czf "$N.tar.gz" "$N" && zip -qr "$N.zip" "$N")
 cp plic.jar dist/plic.jar
 (cd dist && sha256sum "$N.tar.gz" "$N.zip" plic.jar > SHA256SUMS)
