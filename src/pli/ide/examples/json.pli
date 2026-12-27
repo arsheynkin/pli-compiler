@@ -1,0 +1,67 @@
+/* JSON with IBM's built-in functions: write a structure as JSON text, read JSON text
+   into a structure, build text piece by piece, and find an error in invalid text.
+   The functions work on a buffer of UTF-8 text, a pointer and a number of bytes, and
+   return how many bytes they wrote or read. */
+JSONDEMO: PROCEDURE OPTIONS(MAIN);
+   DCL BUF CHAR(2000), TEXT CHAR(2000) VAR;
+   DCL (N, I) FIXED BIN(31), TOTAL FIXED DEC(9,2);
+
+   /* 1. A structure as JSON. JSONNAME gives a member a name PL/I cannot have, and
+         JSONOMIT leaves a member out when it is blank or 0. */
+   DCL 1 JOB,
+         2 NAME CHAR(8) INIT('PAYROLL'),
+         2 CLASS CHAR(1) INIT('A'),
+         2 PRIORITY FIXED BIN(15) INIT(5),
+         2 CPU_SECONDS FIXED DEC(7,2) INIT(12.75),
+         2 RESTART BIT(1) INIT('1'B),
+         2 NOTE CHAR(20) VAR JSONOMIT INIT(''),
+         2 STEPS(3) CHAR(8) VAR INIT('COMPILE', 'LINK', 'GO'),
+         2 JOB_ID JSONNAME('job-id') CHAR(8) INIT('JOB01234');
+   N = JSONPUTVALUE(ADDR(BUF), LENGTH(BUF), JOB);
+   PUT SKIP LIST('A structure, as JSON (' || TRIM(N) || ' bytes):');
+   PUT SKIP LIST(SUBSTR(BUF, 1, N));
+   /* the fourth argument chooses the case of the names */
+   N = JSONPUTVALUE(ADDR(BUF), LENGTH(BUF), JOB, 'LOWER');
+   PUT SKIP LIST(SUBSTR(BUF, 1, N));
+
+   /* 2. JSON text into an array of structures, then a total. The names must be in the
+         structure's order; members can be left out, and null leaves a value as it is. */
+   DCL 1 ORDER(5),
+         2 ITEM CHAR(12) VAR INIT((5)(1)''),
+         2 QTY FIXED BIN(31) INIT((5)0),
+         2 PRICE FIXED DEC(7,2) INIT((5)0);
+   TEXT = UTF8('[ {"ITEM": "keypunch", "QTY": 2, "PRICE": 450.00},' ||
+               '  {"ITEM": "cards", "QTY": 2000, "PRICE": 0.01},' ||
+               '  {"ITEM": "manual", "PRICE": 12.50},' ||
+               '  {"ITEM": "tape reel", "QTY": 3, "PRICE": null} ]');
+   N = JSONGETVALUE(ADDRDATA(TEXT), LENGTH(TEXT), ORDER);
+   PUT SKIP(2) LIST('JSON text into a structure (' || TRIM(N) || ' bytes read):');
+   TOTAL = 0;
+   DO I = 1 TO HBOUND(ORDER) WHILE(ITEM(I) ^= '');
+      PUT SKIP EDIT(ITEM(I), QTY(I), ORDER.PRICE(I), QTY(I) * ORDER.PRICE(I))
+         (A(12), F(6), F(9,2), F(10,2));
+      TOTAL = TOTAL + QTY(I) * ORDER.PRICE(I);
+   END;
+   PUT SKIP EDIT('Total', TOTAL) (A(27), F(10,2));
+
+   /* 3. Text built piece by piece: each call adds what it wrote to the pointer */
+   DCL COUNT FIXED BIN(31) INIT(4), WHEN CHAR(10) INIT('1964-04-07');
+   N = 0;
+   N += JSONPUTOBJECTSTART(ADDR(BUF) + N, LENGTH(BUF) - N);
+   N += JSONPUTMEMBER(ADDR(BUF) + N, LENGTH(BUF) - N, COUNT, 'LOWER');
+   N += JSONPUTCOMMA(ADDR(BUF) + N, LENGTH(BUF) - N);
+   N += JSONPUTMEMBER(ADDR(BUF) + N, LENGTH(BUF) - N, WHEN, 'LOWER');
+   N += JSONPUTOBJECTEND(ADDR(BUF) + N, LENGTH(BUF) - N);
+   PUT SKIP(2) LIST('Built piece by piece:', SUBSTR(BUF, 1, N));
+
+   /* 4. Invalid text: JSONVALID gives the position of the first bad byte, and the
+         JSONGET functions raise ERROR, with that position in ONSUBCODE */
+   TEXT = UTF8('{"ITEM": "lamp", "QTY": two}');
+   PUT SKIP(2) LIST('JSONVALID finds a problem at byte', JSONVALID(ADDRDATA(TEXT), LENGTH(TEXT)));
+   ON ERROR BEGIN;
+      PUT SKIP LIST('ERROR raised, ONSUBCODE =', ONSUBCODE());
+      GO TO DONE;
+   END;
+   N = JSONGETVALUE(ADDRDATA(TEXT), LENGTH(TEXT), ORDER(1));
+DONE:
+END JSONDEMO;

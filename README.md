@@ -270,7 +270,7 @@ The IDE has these features:
   the program and shows where each external procedure was found. The list is saved
   next to the program as `NAME.deps`, so `plic` uses it too (see below). An error in a
   dependency can be clicked to open that file at the line.
-* **Examples** opens 43 bundled programs (see `examples/`), and **Help ▸ Quick
+* **Examples** opens 44 bundled programs (see `examples/`), and **Help ▸ Quick
   Reference** (F1) summarises the language.
 * **File ▸ Export Runnable Jar** writes a stand-alone `.jar`.
 
@@ -722,6 +722,7 @@ N = JSONGETVALUE(ADDR(BUF), N, ORDER);   /* and back */
 * The variable cannot have `COMPLEX`, `WIDECHAR` or `GRAPHIC` items, `UNION`s, unnamed
   members, or non-computational items such as pointers.
 
+`examples/json.pli` shows each part, and runs in the playground too.
 `tests/json_ibm.pli` runs the examples of IBM's Language Reference, with the results it
 gives. `tests/json_types.pli` and `tests/json_skip.pli` try the other parts.
 
