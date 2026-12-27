@@ -2,6 +2,8 @@ name: tests
 
 on:
   push:
+    # tags are tested by the release workflow
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 

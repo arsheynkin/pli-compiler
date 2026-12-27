@@ -1,6 +1,6 @@
 name: release
 
-# Pushing a tag such as v1.2 builds, tests and publishes a GitHub release.
+# Pushing a tag such as v0.2 builds, tests and publishes a GitHub release.
 # The tag must match Main.VERSION, so the release and `plic --version` agree.
 on:
   push:

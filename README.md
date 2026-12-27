@@ -1166,7 +1166,7 @@ object library made with `plic -c plugin.pli -o PLUGIN.jar`, while the program r
 ## Making a release
 
 1. Set `VERSION` in `src/pli/compiler/Main.java` and commit it.
-2. Tag the commit with the same version and push the tag: `git tag v1.3 && git push origin v1.3`.
+2. Tag the commit with the same version and push the tag: `git tag v0.2 && git push origin v0.2`.
 
 The `release` workflow builds `plic.jar` and checks that the tag matches `plic --version`.
 It then runs the tests, packages the release with `./dist.sh` and publishes it on GitHub.
