@@ -95,6 +95,9 @@ final class Preprocessor {
     private int counter;
     private final Date now = new Date();
 
+    /** the source is in the 48-character set: so are the files it includes (not plic's own) */
+    boolean charset48;
+
     Preprocessor(List<Path> includeDirs) {
         this.includeDirs = includeDirs;
     }
@@ -1521,6 +1524,7 @@ final class Preprocessor {
         } else {
             try {
                 text = Linker.readSource(found);
+                if (charset48) text = Charset48.convert(text);
             } catch (IOException e) {
                 throw err(from.name, line, "%INCLUDE " + what + ": cannot read " + found + ": " + e.getMessage());
             }

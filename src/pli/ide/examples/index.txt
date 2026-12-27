@@ -29,6 +29,7 @@ pipeline.pli    | Tasking         | Producer and consumer tasks signalling with 
 inventory.pli   | Files           | Inventory: keyed (INDEXED) file and a paged report
 external.pli    | External procedures | Several external procedures, ENTRY and EXTERNAL
 macros.pli      | Language        | The preprocessor: %DCL, %IF, %DO, macro procedures
+keypunch.pli    | Language        | As punched on cards: the 48-character set (GT, CAT, .. and ,.)
 datadir.pli     | Files           | Data-directed I/O: GET DATA and PUT DATA
 invoice.pli     | Business        | Invoice: arrays of structures, PICTURE editing, DEFINED
 complex.pli     | Numeric         | COMPLEX numbers: quadratic roots, AC circuit, roots of unity

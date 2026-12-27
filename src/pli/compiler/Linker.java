@@ -60,6 +60,9 @@ final class Linker {
     /** -D NAME=VALUE: preprocessor variables set before the source is read */
     final Map<String, String> defines = new LinkedHashMap<>();
 
+    /** --charset=48: the sources are in the 48-character set (see Charset48) */
+    boolean charset48;
+
     // ------------------------------------------------------------------ compiling
 
     static String readSource(Path p) throws IOException {
@@ -80,10 +83,21 @@ final class Linker {
 
     /** Compile one source file; dir: its directory (where %INCLUDE looks first), or null */
     Unit compileSource(String text, String fileName, Path dir, boolean separate) {
+        if (!(charset48 || Charset48.requested(text))) return compileSource(text, fileName, dir, separate, false);
+        try {
+            return compileSource(Charset48.convert(text), fileName, dir, separate, true);
+        } catch (CompileError e) {
+            throw Charset48.explain(e);
+        }
+    }
+
+    private Unit compileSource(String text, String fileName, Path dir, boolean separate, boolean cs48) {
         Preprocessor.LineMap map = null;
         List<String> ppWarnings = new ArrayList<>();
         if (Preprocessor.needed(text, defines)) {
-            Preprocessor.Result pr = new Preprocessor(includeDirs).run(text, fileName, dir, defines);
+            Preprocessor pp = new Preprocessor(includeDirs);
+            pp.charset48 = cs48;
+            Preprocessor.Result pr = pp.run(text, fileName, dir, defines);
             text = pr.text;
             map = pr.map;
             ppWarnings.addAll(pr.warnings);

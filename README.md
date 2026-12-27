@@ -270,7 +270,7 @@ The IDE has these features:
   the program and shows where each external procedure was found. The list is saved
   next to the program as `NAME.deps`, so `plic` uses it too (see below). An error in a
   dependency can be clicked to open that file at the line.
-* **Examples** opens 41 bundled programs (see `examples/`), and **Help ▸ Quick
+* **Examples** opens 42 bundled programs (see `examples/`), and **Help ▸ Quick
   Reference** (F1) summarises the language.
 * **File ▸ Export Runnable Jar** writes a stand-alone `.jar`.
 
@@ -291,6 +291,7 @@ plic [options] main.pli [other.pli ... lib.jar ...] [-- program arguments]
 * `-c` compiles the sources into an object library (a jar). A library has no MAIN
   procedure and can be linked into a program later.
 * `--no-deps` ignores `NAME.deps` files.
+* `--charset=48` reads the sources in the 48-character set (see below).
 * `-cp PATH` gives the jars and directories that hold Java classes the program calls
   (see below). Separate several entries with `:` (`;` on Windows).
 
@@ -658,6 +659,39 @@ statements and rewrites the source text:
 Compile errors and run-time conditions give the line in the file it came from, for
 example `at line 7 of emprec.inc`.
 
+### The 48-character set
+
+The first PL/I compilers also took programs punched on keypunches and printed on
+printers that had no `> < ¬ | & : ; %`. A program in this 48-character set spells
+those operators as words and pairs of characters:
+
+| 48 | 60 | 48 | 60 | 48 | 60 |
+|----|----|----|----|----|----|
+| `GT` | `>` | `NE` | `¬=` | `NOT` | `¬` |
+| `GE` | `>=` | `NG` | `¬>` | `AND` | `&` |
+| `LT` | `<` | `NL` | `¬<` | `OR` | `\|` |
+| `LE` | `<=` | `CAT` | `\|\|` | `PT` | `->` |
+| `..` | `:` | `,.` | `;` | `//` | `%` |
+
+```pli
+*PROCESS CHARSET(48);
+ OLD.. PROCEDURE OPTIONS(MAIN),.
+    DECLARE I FIXED BINARY,.
+    DO I = 1 TO 10,.
+       IF I GT 3 AND NOT (I = 5) THEN PUT SKIP LIST('I IS ' CAT I),.
+    END,.
+ END OLD,.
+```
+
+A `*PROCESS` line with `CHARSET(48)` (or `CS(48)`, as IBM's PL/I (F) compiler
+spelled the option) before the first statement chooses it for that file and the
+files it includes; `--charset=48` chooses it for all the sources. As in PL/I (F),
+the source is converted before the preprocessor runs. Strings and comments are left
+as they are. `,.` followed by a digit stays a comma and a number (`INIT(1,.5)`). The
+operator words are reserved, so they cannot be names, and the 60-character symbols
+can still be used. `examples/keypunch.pli` is a longer example. Later IBM compilers dropped the 48-character set: Enterprise PL/I
+uses `//` for a comment to the end of the line.
+
 ```sh
 ./plic -r main.pli util.pli           # two units, run at once
 ./plic -c util.pli -o util.jar        # object library
@@ -672,7 +706,7 @@ variables are set up before the main procedure starts.
 
 | Stage | File | |
 |---|---|---|
-| Lexer | `Lexer.java` | case-insensitive; `/* */` comments; `'..'B` bit and `'..'X` hex strings; `¬ ~ ^` all mean NOT; `*PROCESS` lines are skipped |
+| Lexer | `Lexer.java` | case-insensitive; `/* */` comments; `'..'B` bit and `'..'X` hex strings; `¬ ~ ^` all mean NOT; `*PROCESS` lines are skipped; `Charset48.java` converts the 48-character set first |
 | Parser | `Parser.java` | recursive descent; keywords are not reserved (`IF = 1;` is an assignment) |
 | Resolver | `Resolver.java`, `Builtins.java`, `TypeRules.java` | scopes, implicit declarations, PL/I conversion rules, closure analysis for nested procedures |
 | Code generator | `CodeGen.java`, `Code.java`, `ClassFile.java` | writes class files directly (version 49, so no stack-map frames are needed) |

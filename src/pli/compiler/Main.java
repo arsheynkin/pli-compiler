@@ -41,6 +41,8 @@ public final class Main {
                 "  -d DIR      also write the generated .class files into DIR",
                 "  -w          suppress warnings",
                 "  --no-deps   ignore NAME.deps files (the dependencies the IDE records)",
+                "  --charset=48  the sources are in the 48-character set (GT, CAT, ..);",
+                "              a *PROCESS CHARSET(48); line does the same for one file",
                 "  -h, --help  show this help",
                 "",
                 "Several sources and object libraries are linked into one program; an external",
@@ -56,7 +58,7 @@ public final class Main {
     static boolean isOption(String a) {
         switch (a) {
             case "--": case "-o": case "-d": case "-L": case "-I": case "-D": case "-r": case "--run": case "-c": case "-w":
-            case "--no-deps": case "-cp": case "--class-path":
+            case "--no-deps": case "-cp": case "--class-path": case "--charset=48": case "--charset=60":
                 return true;
             default:
                 return (a.startsWith("-L") || a.startsWith("-I") || a.startsWith("-D")) && a.length() > 2;
@@ -83,7 +85,7 @@ public final class Main {
         List<String> includeDirs = new ArrayList<>();
         java.util.Map<String, String> defines = new java.util.LinkedHashMap<>();
         List<String> progArgs = new ArrayList<>();
-        boolean dashdash = false, noDeps = false;
+        boolean dashdash = false, noDeps = false, charset48 = false;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if (dashdash) {
@@ -145,6 +147,12 @@ public final class Main {
                 case "--no-deps":
                     noDeps = true;
                     break;
+                case "--charset=48":
+                    charset48 = true;
+                    break;
+                case "--charset=60":
+                    charset48 = false;
+                    break;
                 case "-h":
                 case "--help":
                     usage();
@@ -181,6 +189,7 @@ public final class Main {
         Linker linker = new Linker();
         for (String d : includeDirs) linker.includeDirs.add(Paths.get(d));
         linker.defines.putAll(defines);
+        linker.charset48 = charset48;
         List<Linker.Unit> units = new ArrayList<>();
         List<Path> sources = new ArrayList<>();
         for (String in : inputs) if (!in.toLowerCase(Locale.ROOT).endsWith(".jar")) sources.add(Paths.get(in));
