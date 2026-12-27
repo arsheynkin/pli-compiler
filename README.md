@@ -1150,3 +1150,11 @@ object library made with `plic -c plugin.pli -o PLUGIN.jar`, while the program r
   declared maximum, wide characters, or extents set at run time) cannot be overlaid.
 * `DEFINE` has only three forms in Enterprise PL/I: `DEFINE STRUCTURE`, `DEFINE ALIAS`
   and `DEFINE ORDINAL`. All three are supported.
+
+## License
+
+This project is licensed under the [Apache License 2.0](LICENSE).
+
+Compiled programs contain a copy of the runtime. Your own programs can still use any license
+you like. The runtime inside them stays under Apache-2.0, which mainly asks that you include
+its license text when you distribute it.
