@@ -270,7 +270,7 @@ The IDE has these features:
   the program and shows where each external procedure was found. The list is saved
   next to the program as `NAME.deps`, so `plic` uses it too (see below). An error in a
   dependency can be clicked to open that file at the line.
-* **Examples** opens 42 bundled programs (see `examples/`), and **Help ▸ Quick
+* **Examples** opens 43 bundled programs (see `examples/`), and **Help ▸ Quick
   Reference** (F1) summarises the language.
 * **File ▸ Export Runnable Jar** writes a stand-alone `.jar`.
 
@@ -608,6 +608,52 @@ A bridge can wrap a database without JDBC, or an HTTP service, or fake one for t
 report, a parameter query and a transaction that is rolled back. To run it, download
 `h2-*.jar` and run `plic -r examples/database.pli -cp h2.jar`. `tests/fetch-libs.sh`
 fetches the jar for the tests; without it, those tests are skipped.
+
+### HTTP and REST (PLIHTTP)
+
+`%INCLUDE PLIHTTP;` declares a small HTTP library for calling REST services. Like
+PLIDB it comes with plic, and it uses Java's own HTTP client, so it needs nothing else.
+
+```pli
+DEMO: PROC OPTIONS(MAIN);
+  %INCLUDE PLIHTTP;
+  DCL S FIXED BIN(31);
+  ON CONDITION(HTTPERROR) PUT SKIP LIST('failed: ' || HTTP_MSG());
+  CALL HTTP_HEADER('Authorization', 'Bearer ' || TOKEN);
+  S = HTTP_POST('https://api.example.com/orders', '{"item": "pen", "count": 3}');
+  IF S = 201 THEN PUT SKIP LIST('created at ' || HTTP_RESPONSE_HEADER('Location'));
+  S = HTTP_GET('https://api.example.com/orders?status=open');
+  PUT SKIP LIST(HTTP_BODY());
+END DEMO;
+```
+
+* **Requests** return the status code: `HTTP_GET(url)`, `HTTP_DELETE(url)`,
+  `HTTP_POST(url, body)`, `HTTP_PUT(url, body)` and `HTTP_PATCH(url, body)`.
+  `HTTP_REQUEST(method, url)` or `HTTP_REQUEST(method, url, body)` sends any other method.
+  Redirects are followed.
+* **The body** goes as UTF-8. Its `Content-Type` is `application/json` if it starts with
+  `{` or `[`, and `text/plain` otherwise, unless a header says otherwise.
+* `CALL HTTP_HEADER(name, value)` adds a header to the next request only.
+  `CALL HTTP_TIMEOUT(seconds)` sets how long a request may take (at first 60 seconds).
+* **The response** is kept until the next request of the same task:
+  * `HTTP_BODY()` returns the body, decoded by its charset (UTF-8 if none). A body of
+    more than 32767 characters, a string's limit, is read in parts with
+    `HTTP_BODY(start, length)` and `HTTP_BODY_LENGTH()`, or written to a file with
+    `CALL HTTP_SAVE(file)` and read from there.
+  * `HTTP_RESPONSE_HEADER(name)` gives a header (case does not matter), or the null string.
+  * `HTTP_STATUS()` repeats the status code.
+* **Errors.** A request that fails (no connection, a time-out, a bad URL) or gets a status
+  of 400 or more raises `CONDITION(HTTPERROR)`. `HTTP_MSG()` says what went wrong, for
+  example `HTTP 404 Not Found (GET https://...)`.
+  * If the ON-unit returns, the request returns the status, or 0 when there was no
+    response. The body of an error response can still be read.
+  * With no ON-unit, the error raises `ERROR` with the same message.
+  * Using the library wrongly, such as a header name with a blank, raises `ERROR`.
+
+`examples/rest.pli` asks GitHub's API about this repository. `tests/http_rest.pli`
+tries each part against a small local server, `tests/java/plitest/TestServer.java`.
+To read the body of a GET request as a file instead, see **Network files** under
+[Supported language](#supported-language).
 
 ### The preprocessor
 

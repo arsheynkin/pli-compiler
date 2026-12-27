@@ -1,0 +1,37 @@
+GET                     200
+GET /echo?q=1
+served by TestServer, type text/plain; charset=UTF-8
+POST                    200
+POST /echo
+content-type: application/json
+x-lang: PL/I
+x-token: abc123
+body: {"name": "Ada", "year": 1964}
+PUT                     200
+PUT /echo
+content-type: text/plain; charset=UTF-8
+body: plain text
+PATCH /echo
+content-type: application/xml
+body: <a/>
+DELETE /echo
+OPTIONS /echo
+moved                   200                     GET /echo?from=moved
+café                    4
+40003                   789END                  '1'B
+saved                   40003                   END
+HTTPERROR: status 404, HTTP 404 Not Found (GET BASE/status/404)
+returned                404                     {"error": 404}
+HTTPERROR: status 503, HTTP 503 Service Unavailable (POST BASE/status/503)
+returned                503
+HTTPERROR: status 0, no response in 0.5 seconds (HTTP_TIMEOUT sets the time) (GET BASE/slow)
+returned                0
+HTTPERROR: status 0, cannot connect (no server, or it refused the connection) (GET http://127.0.0.1:1/)
+HTTPERROR: status 0, not an http:// or https:// URL (GET ftp://example.com/)
+HTTPERROR: status 0, not a URL: Illegal character in authority at index 7: http://bad url (GET http://bad url)
+6                       errors
+then                    200                     ""
+1000                    ERROR
+1000                    ERROR, not HTTPERROR
+done
+[exit 0]

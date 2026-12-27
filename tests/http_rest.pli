@@ -1,0 +1,91 @@
+/* PLIHTTP against a local test server (tests/java/plitest/TestServer.java) */
+HTTPT: PROC OPTIONS(MAIN);
+  %INCLUDE PLIHTTP;
+  DCL START ENTRY RETURNS(CHAR(100) VAR) OPTIONS(JAVA) EXT('plitest.TestServer.start');
+  DCL (BASE, PART) CHAR(100) VAR, S FIXED BIN(31), ERRORS FIXED BIN(31) INIT(0);
+
+  ON CONDITION(HTTPERROR) BEGIN;
+    ERRORS = ERRORS + 1;
+    PUT SKIP LIST('HTTPERROR: status ' || HTTP_STATUS() || ', ' || NOPORT(HTTP_MSG()));
+  END;
+
+  BASE = START();
+  S = HTTP_GET(BASE || '/echo?q=1');
+  PUT SKIP LIST('GET', S); PUT SKIP LIST(HTTP_BODY());
+  PUT SKIP LIST('served by ' || HTTP_RESPONSE_HEADER('x-served-by') || ', type ' || HTTP_RESPONSE_HEADER('Content-Type'));
+
+  CALL HTTP_HEADER('X-Token', 'abc123');
+  CALL HTTP_HEADER('X-Lang', 'PL/I');
+  S = HTTP_POST(BASE || '/echo', '{"name": "Ada", "year": 1964}');
+  PUT SKIP LIST('POST', S); PUT SKIP LIST(HTTP_BODY());
+
+  S = HTTP_PUT(BASE || '/echo', 'plain text');           /* the headers went with the POST only */
+  PUT SKIP LIST('PUT', S); PUT SKIP LIST(HTTP_BODY());
+
+  CALL HTTP_HEADER('Content-Type', 'application/xml');
+  S = HTTP_PATCH(BASE || '/echo', '<a/>');
+  PUT SKIP LIST(HTTP_BODY());
+  S = HTTP_DELETE(BASE || '/echo');
+  PUT SKIP LIST(HTTP_BODY());
+  S = HTTP_REQUEST('options', BASE || '/echo');
+  PUT SKIP LIST(HTTP_BODY());
+
+  S = HTTP_GET(BASE || '/moved');                          /* redirects are followed */
+  PUT SKIP LIST('moved', S, HTTP_BODY());
+  S = HTTP_GET(BASE || '/latin1');                         /* the charset of the response */
+  PUT SKIP LIST(HTTP_BODY(), LENGTH(HTTP_BODY()));
+
+  S = HTTP_GET(BASE || '/big');                            /* more than 32767 characters */
+  PART = HTTP_BODY(39998, 10);
+  PUT SKIP LIST(HTTP_BODY_LENGTH(), PART, HTTP_BODY(50000, 5) = '');
+  CALL HTTP_SAVE('big.tmp');
+  BEGIN;
+    DCL F FILE, LINE CHAR(50000) VAR;
+    OPEN FILE(F) TITLE('big.tmp') INPUT;
+    GET FILE(F) EDIT(LINE) (L);
+    PUT SKIP LIST('saved', LENGTH(LINE), SUBSTR(LINE, LENGTH(LINE) - 2));
+    CLOSE FILE(F);
+  END;
+
+  /* errors: a status of 400 or more, a time-out, no server, a bad URL */
+  S = HTTP_GET(BASE || '/status/404');
+  PUT SKIP LIST('returned', S, HTTP_BODY());
+  S = HTTP_POST(BASE || '/status/503', 'x');
+  PUT SKIP LIST('returned', S);
+  CALL HTTP_TIMEOUT(0.5);
+  S = HTTP_GET(BASE || '/slow');
+  PUT SKIP LIST('returned', S);
+  S = HTTP_GET('http://127.0.0.1:1/');
+  S = HTTP_GET('ftp://example.com/');
+  S = HTTP_GET('http://bad url');
+  PUT SKIP LIST(ERRORS, 'errors');
+  S = HTTP_GET(BASE || '/echo');
+  PUT SKIP LIST('then', S, '"' || HTTP_MSG() || '"');
+
+  /* misuse raises ERROR */
+  ON ERROR BEGIN;
+    PUT SKIP LIST(ONCODE(), 'ERROR');
+    GO TO NEXT;
+  END;
+  CALL HTTP_HEADER('Bad Name', 'x');
+NEXT:
+  REVERT ERROR;
+  /* with no HTTPERROR unit, an error raises ERROR */
+  REVERT CONDITION(HTTPERROR);
+  ON ERROR BEGIN;
+    PUT SKIP LIST(ONCODE(), 'ERROR, not HTTPERROR');
+    GO TO DONE;
+  END;
+  S = HTTP_GET(BASE || '/status/500');
+  PUT SKIP LIST('not reached');
+DONE:
+  PUT SKIP LIST('done');
+
+/* the message with the test server's address (its port differs each run) as BASE */
+NOPORT: PROC(M) RETURNS(CHAR(1000) VAR);
+  DCL M CHAR(*) VAR, I FIXED BIN(31);
+  I = INDEX(M, BASE);
+  IF I = 0 THEN RETURN(M);
+  RETURN(SUBSTR(M, 1, I - 1) || 'BASE' || SUBSTR(M, I + LENGTH(BASE)));
+END NOPORT;
+END HTTPT;

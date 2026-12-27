@@ -438,7 +438,7 @@ final class Linker {
     /**
      * the packages a program's jar carries: the run-time library and the database library (PLIDB)
      */
-    static final String[] RUNTIME_PACKAGES = {"pli/runtime/", "pli/db/"};
+    static final String[] RUNTIME_PACKAGES = {"pli/runtime/", "pli/db/", "pli/http/"};
 
     private static boolean runtimeEntry(String name) {
         if (!name.endsWith(".class")) return false;

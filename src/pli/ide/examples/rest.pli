@@ -1,0 +1,44 @@
+/* Calling a REST service with PLIHTTP: GitHub's public API, which needs no key.
+   It asks about this compiler's repository, then about one that does not exist.
+   It needs the internet (so it does not run in the playground). */
+REST: PROCEDURE OPTIONS(MAIN);
+   %INCLUDE PLIHTTP;
+   DCL API CHAR(40) VAR INIT('https://api.github.com/repos/');
+   DCL (STATUS, I) FIXED BIN(31), REPLY CHAR(32767) VAR;
+   DCL FIELDS(6) CHAR(20) VAR INIT('full_name', 'description', 'language',
+          'stargazers_count', 'forks_count', 'created_at');
+
+   /* an error (no network, or a status of 400 or more) comes as a condition */
+   ON CONDITION(HTTPERROR) PUT SKIP LIST('Request failed: ' || HTTP_MSG());
+
+   CALL HTTP_HEADER('Accept', 'application/vnd.github+json');
+   STATUS = HTTP_GET(API || 'arsheynkin/pli-compiler');
+   IF STATUS = 200 THEN DO;
+      REPLY = HTTP_BODY();
+      PUT SKIP LIST('Status', STATUS, HTTP_RESPONSE_HEADER('Content-Type'));
+      DO I = 1 TO HBOUND(FIELDS);
+         PUT SKIP EDIT(FIELDS(I), FIELD(REPLY, FIELDS(I))) (A(18), A);
+      END;
+      PUT SKIP EDIT('requests left', HTTP_RESPONSE_HEADER('X-RateLimit-Remaining'),
+         ' this hour') (A(18), A, A);
+   END;
+
+   STATUS = HTTP_GET(API || 'arsheynkin/no-such-repository');
+   PUT SKIP LIST('Status', STATUS, 'with', HTTP_BODY_LENGTH(), 'characters of reply');
+
+/* The value of a top-level field in a JSON object: a simple scan for this example.
+   (It does not handle escapes or nested objects; IBM's JSON built-ins are planned.) */
+FIELD: PROCEDURE(JSON, NAME) RETURNS(CHAR(1000) VAR);
+   DCL (JSON, NAME) CHAR(*) VAR, (P, Q) FIXED BIN(31);
+   P = INDEX(JSON, '"' || NAME || '":');
+   IF P = 0 THEN RETURN('(none)');
+   P = P + LENGTH(NAME) + 3;
+   DO WHILE(SUBSTR(JSON, P, 1) = ' '); P = P + 1; END;
+   IF SUBSTR(JSON, P, 1) = '"' THEN DO;                 /* a string */
+      Q = INDEX(SUBSTR(JSON, P + 1), '"');
+      RETURN(SUBSTR(JSON, P + 1, Q - 1));
+   END;
+   Q = VERIFY(SUBSTR(JSON, P), '0123456789.-eEtruefalsn'); /* a number, true, false, null */
+   RETURN(SUBSTR(JSON, P, Q - 1));
+END FIELD;
+END REST;

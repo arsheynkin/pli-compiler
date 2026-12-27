@@ -61,6 +61,8 @@ The [README](README.md#supported-language) lists everything in detail. In summar
 * **Preprocessor:** `%INCLUDE` and `%XINCLUDE`, `%DECLARE`, `%IF`, `%DO`, `%GO TO`,
   `%SELECT`, `%ITERATE` and `%LEAVE`, preprocessor procedures, `%REPLACE`,
   `%ACTIVATE` and `%DEACTIVATE`, `%NOTE`.
+* **The 48-character set** of PL/I (F) (`GT`, `CAT`, `..`, `,.`), which Enterprise
+  PL/I no longer has: see [the README](README.md#the-48-character-set).
 
 ## Differences in behaviour
 
@@ -156,6 +158,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   constructors and fields, Java objects (`HANDLE JAVA`), and PL/I procedures as
   [callbacks](README.md#callbacks).
 * [PLIDB](README.md#databases-plidb): SQL through JDBC, with a replaceable bridge.
+* [PLIHTTP](README.md#http-and-rest-plihttp): HTTP requests for REST services, with an
+  `HTTPERROR` condition. (IBM's programs do this through z/OS Client Web Enablement.)
 * Network files: `TITLE('tcp://host:port')` and `TITLE('https://...')`.
 * An IDE with a debugger, and program jars that run anywhere Java does.
 

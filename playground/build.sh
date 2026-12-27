@@ -19,9 +19,9 @@ cp playground/index.html playground/runner.html playground/playground.css playgr
 cp icons/pli-ide.svg "$OUT/icon.svg"
 
 # Examples that need what a browser page cannot give: Java classes beyond the JDK, a
-# window, a database driver, network connections. parallel.pli is left out because its
+# window, a database driver, network connections (network.pli, rest.pli). parallel.pli is left out because its
 # four CPU-bound tasks take about a minute here.
-SKIP="network.pli javacall.pli calculator.pli database.pli parallel.pli"
+SKIP="network.pli rest.pli javacall.pli calculator.pli database.pli parallel.pli"
 {
   printf '{"version": "%s", "examples": [' "$V"
   sep=""
