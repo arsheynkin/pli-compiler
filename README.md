@@ -5,6 +5,8 @@
 `plic` compiles a large, practical subset of PL/I straight to JVM bytecode. There is
 no intermediate Java source. The output is a self-contained, runnable `.jar`.
 
+![The plic IDE running the Mandelbrot example](docs/ide-dark.png)
+
 ```sh
 ./build.sh                      # builds plic.jar (needs only a JDK 17+)
 ./plic examples/hello.pli       # -> examples/hello.jar

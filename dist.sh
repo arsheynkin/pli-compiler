@@ -11,6 +11,7 @@ rm -rf dist
 mkdir -p "dist/$N"
 cp plic.jar plic pli-ide plic.cmd pli-ide.cmd install-desktop.sh LICENSE README.md COMPATIBILITY.md "dist/$N/"
 cp -r icons "dist/$N/icons"
+cp -r docs "dist/$N/docs"
 cp -rL examples "dist/$N/examples"
 rm -f "dist/$N"/examples/*.jar
 chmod 755 "dist/$N/plic" "dist/$N/pli-ide" "dist/$N/install-desktop.sh"
