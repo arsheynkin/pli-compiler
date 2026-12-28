@@ -538,6 +538,8 @@ final class Ast {
 
     static final class Program {
         List<ProcStmt> procs = new ArrayList<>();
+        /** the name of the PACKAGE statement, if there is one */
+        String packageName;
         /** warnings from parsing */
         List<String> warnings = new ArrayList<>();
     }

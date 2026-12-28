@@ -1770,18 +1770,25 @@ public final class PFile {
                 int nb = (prec + 2) / 2;
                 StringBuilder digits = new StringBuilder();
                 int sign = 0xC;
+                boolean bad = false;
                 for (int i = 0; i < nb; i++) {
                     int b = byteAt(r, at + i);
                     int hi = b >> 4, lo = b & 0xF;
-                    if (hi > 9) throw RT.signal("CONVERSION", "a record holds invalid packed decimal data for a FIXED DECIMAL field");
-                    digits.append((char) ('0' + hi));
+                    if (hi > 9) bad = true;
+                    digits.append((char) ('0' + Math.min(hi, 9)));
                     if (i == nb - 1) sign = lo;
                     else {
-                        if (lo > 9) throw RT.signal("CONVERSION", "a record holds invalid packed decimal data for a FIXED DECIMAL field");
-                        digits.append((char) ('0' + lo));
+                        if (lo > 9) bad = true;
+                        digits.append((char) ('0' + Math.min(lo, 9)));
                     }
                 }
-                if (sign < 0xA) throw RT.signal("CONVERSION", "a record holds invalid packed decimal data for a FIXED DECIMAL field");
+                if (sign < 0xA) bad = true;
+                if (bad) {
+                    // VALID notes it and reads 0; otherwise CONVERSION
+                    if (!RTX.validNote()) throw RT.signal("CONVERSION", "a record holds invalid packed decimal data for a FIXED DECIMAL field");
+                    digits.setLength(0);
+                    digits.append('0');
+                }
                 BigDecimal d = new BigDecimal(new BigInteger(digits.toString()), scale);
                 if (sign == 0xD || sign == 0xB) d = d.negate();
                 if (scale == 0 && p instanceof long[] || (p instanceof PArr && ((PArr) p).l != null)) store(p, j, d.longValue());
@@ -1808,7 +1815,9 @@ public final class PFile {
             }
             case 'Q': {
                 Pic pc = RT.fmtPic(it);
-                String t = pc.deedit(cm.chars(r, at, pc.len));
+                String chars = cm.chars(r, at, pc.len);
+                // VALID notes bad data and reads 0; otherwise CONVERSION
+                String t = RTX.validating() && !pc.valid(chars) && RTX.validNote() ? "0" : pc.deedit(chars);
                 store(p, j, pc.kind == Pic.Kind.FLOAT ? (Object) Double.parseDouble(t) : new BigDecimal(t));
                 pos[0] += pc.len;
                 break;

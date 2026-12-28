@@ -610,6 +610,7 @@ public final class Ide extends JFrame {
 
         JMenu help = new JMenu("Help");
         help.add(item("Language Quick Reference", "F1", this::showReference));
+        help.add(item("Built-in Functions", "shift F1", this::showBuiltins));
         help.add(item("About", null, () -> JOptionPane.showMessageDialog(this,
                 "PL/I IDE\n\nA small development environment for the plic PL/I compiler.\n"
                         + "Programs are compiled to JVM bytecode and run as a separate process.",
@@ -2610,6 +2611,27 @@ public final class Ide extends JFrame {
     }
 
     // ============================================================ reference
+
+    private BuiltinHelp builtinHelp;
+
+    /** Help ▸ Built-in Functions: at the built-in whose name the caret is on, if it is on one */
+    private void showBuiltins() {
+        int c = editor.getCaretPosition();
+        String w = wordAt(c);
+        if (w == null && c > 0) w = wordAt(c - 1);
+        if (builtinHelp == null) {
+            builtinHelp = new BuiltinHelp(monoFont(13), s -> {
+                if (!editor.isEditable()) return;
+                int k = s.indexOf("$0");
+                String t = s.replace("$0", "");
+                editor.replaceSelection(t);
+                if (k >= 0) editor.setCaretPosition(editor.getCaretPosition() - (t.length() - k));
+                toFront();
+                editor.requestFocusInWindow();
+            });
+        }
+        builtinHelp.open(this, w);
+    }
 
     private void showReference() {
         String ref = "";

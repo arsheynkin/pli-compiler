@@ -77,6 +77,7 @@ final class Resolver {
 
     void run(Program prog) {
         warnings.addAll(prog.warnings);
+        packageName = prog.packageName;
         int mains = 0;
         for (ProcStmt ps : prog.procs) if (ps.main) mains++;
         if (mains > 1) throw new CompileError(prog.procs.get(0).line, "more than one procedure has OPTIONS(MAIN)");
@@ -2253,7 +2254,7 @@ final class Resolver {
 
     /** built-in functions that take a whole array (they are not applied element by element) */
     private static final Set<String> ARRAY_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
-            "HBOUND", "DIM", "DIMENSION", "STRING", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
+            "HBOUND", "DIM", "DIMENSION", "STRING", "INARRAY", "BINSEARCH", "QUICKSORT", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
             "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
             "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE",
@@ -3432,6 +3433,33 @@ final class Resolver {
     /** the source file, and where the preprocessor's lines came from (null if it did not run): SOURCEFILE, SOURCELINE */
     String sourceName;
     Preprocessor.LineMap lineMap;
+    /** the name of the PACKAGE, if the source has one: PACKAGENAME */
+    String packageName;
+
+    /** ALLCOMPARE: unresolved references to each elementary member of the structure x refers to */
+    List<Ref> leafRefsOf(Expr x, Block b, Ctx ctx, String fn, int line) {
+        if (!(x instanceof Ref)) throw new CompileError(line, fn + " needs structures as its arguments");
+        Ref xr = (Ref) copyExpr(x);
+        Object o = lookup(xr, b);
+        if (!(o instanceof Var) || !((Var) o).structure) throw new CompileError(line, fn + " needs structures as its arguments");
+        Var v = (Var) o;
+        if (v.dims != null && (xr.args == null || xr.args.isEmpty())) throw new CompileError(line, fn + " needs structures, not arrays of structures");
+        List<Ref> out = new ArrayList<>();
+        int given = xr.args == null ? 0 : xr.args.size();
+        for (Var leaf : v.leaves) {
+            Ref lr = leafRef(xr, leaf, new ArrayList<>(), line);
+            if (leaf.dims != null && leaf.dims.size() > given) arrayLeaves.put(lr, Boolean.TRUE);
+            out.add(lr);
+        }
+        return out;
+    }
+
+    private final java.util.Map<Ref, Boolean> arrayLeaves = new java.util.IdentityHashMap<>();
+
+    /** whether the leaf reference r (from leafRefsOf) is an array */
+    boolean isArrayLeaf(Ref r) {
+        return arrayLeaves.containsKey(r);
+    }
 
     /**
      * The layout of structure s as IBM maps it (see pli.runtime.Mapping), or null: if IBM's mapping

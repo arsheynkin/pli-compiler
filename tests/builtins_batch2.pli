@@ -1,0 +1,72 @@
+ /* IBM built-ins, batch 2: arrays, structures, casts, buffers, Unicode, VALID */
+ builtins_batch2: proc options(main);
+   /* arrays */
+   dcl ccs(3) char(2) init('AT', 'DE', 'CH'), cc char(2);
+   dcl nums(0:6) fixed bin(31) init(42, 7, -3, 19, 7, 0, 100);
+   dcl fl(4) float bin(53) init(2.5, -1, 1e10, 0.125);
+   dcl dd(3) fixed dec(7,2) init(10.5, -2.25, 3);
+   dcl bb(4) bit(4) init('1100'b, '0001'b, '1111'b, '0110'b);
+   dcl vs(4) char(8) var init('pear', 'apple', 'fig', 'banana');
+   cc = 'DE';
+   put skip list(inarray(cc, ccs), inarray('FR', ccs), inarray(19, nums), inarray(18, nums), inarray(3, dd));
+   call quicksort(nums); call quicksort(fl); call quicksort(dd); call quicksort(bb); call quicksort(vs);
+   put skip list(nums); put skip list(fl); put skip list(dd); put skip list(bb); put skip list(vs);
+   put skip list(binsearch(nums, 19), binsearch(nums, 8), binsearch(nums, 7), binsearch(nums, 100, 3), binsearch(nums, 100, 0, 3));
+   put skip list(binsearch(vs, 'fig'), binsearch(fl, 2.5), binsearch(bb, '1111'b), binsearch(dd, -2.25));
+   dcl 1 s1, 2 a fixed bin(31) init(1), 2 b char(3) init('abc'), 2 c(2) fixed bin init(1, 2);
+   dcl 1 s2, 2 a fixed bin(31) init(1), 2 b char(3) init('abc'), 2 c(2) fixed bin init(1, 2);
+   dcl 1 s3, 2 a fixed bin(31) init(2), 2 b char(3) init('abd'), 2 c(2) fixed bin init(3, 4);
+   put skip list(allcompare(s1, s2), allcompare(s1, s3), allcompare(s1, s3, 'lt'), allcompare(s1, s3, 'GE'), allcompare(s1, s2, 'NE'));
+   /* casts */
+   dcl u8 unsigned fixed bin(8), u32 unsigned fixed bin(32), i15 fixed bin(15);
+   u8 = 255; u32 = 4294967295; i15 = -1;
+   put skip list(isigned(u8), isigned(u32), iunsigned(i15), iunsigned(-1));
+   put skip list(signed(3.75), signed(u8, 15), unsigned(200), unsigned(7.9, 8));
+   put skip list(precval(i15), precval(u32), precval(3.25), scaleval(3.25), scaleval(i15), precval(1e0));
+   dcl pk fixed dec(9,3);
+   put skip list(precval(pk), scaleval(pk), packagename());
+   /* buffers */
+   dcl buf char(40) init('the quick brown fox jumps over the dog');
+   dcl n fixed bin(31) init(38), out char(60), m fixed bin(31);
+   dcl qq char(5) init('brown');
+   put skip list(memindex(addr(buf), n, 'fox'), memindex(addr(buf), n, addr(qq), 5), memindex(addr(buf), n, 'cat'), memindex(addr(buf), 0, 'the'));
+   put skip list(memsearch(addr(buf), n, 'xyz'), memsearchr(addr(buf), n, 'xyz'), memverify(addr(buf), n, 'the '), memverifyr(addr(buf), n, 'dog '));
+   dcl sp char(20) init('  a   b    c  ');
+   m = memcollapse(addr(out), 60, addr(sp), 14, ' ');
+   put skip list(m, '[' || substr(out, 1, m) || ']');
+   m = memsqueeze(addr(out), 60, addr(sp), 14, ' ', 4);
+   put skip list(m, '[' || substr(out, 1, m) || ']', memsqueeze(sysnull(), 0, addr(sp), 14, ' '), memsqueeze(addr(out), 2, addr(sp), 14, ' '));
+   dcl ein char(50) var init('reserved from #date# till #date#.'), f char(6) init('#date#'), tt char(10) init('2026-12-28');
+   m = memreplace(addr(out), 60, addrdata(ein), length(ein), addr(f), 6, addr(tt), 10, 1, 0);
+   put skip list(m, substr(out, 1, m));
+   m = memreplace(addr(out), 60, addrdata(ein), length(ein), addr(f), 6, addr(tt), 10);
+   put skip list(m, substr(out, 1, m));
+   dcl ck char(8) init('ABCDEFGH');
+   put skip list(checksum(addr(ck), 8), checksum(addr(ck), 5), checksum(addr(ck), 0));
+   /* Unicode */
+   dcl u char(20) var, w widechar(10) var, u3 char(3), w2 widechar(2);
+   u = '4b_c3_a4_73_65'x;   /* Käse in UTF-8 */
+   put skip list(ulength(u), ulength8(u), ulength16(u), upos(u, 3), uwidth(u, 2), uvalid(u), uvalid('41_c3_28'x));
+   u3 = usubstr(u, 2, 2);
+   put skip list(hex(u3), utf8tochar(u), usupplementary(u), usupplementary('41_f0_9d_84_9e'x), ulength('41_f0_9d_84_9e'x));
+   w = utf8towchar(u);
+   w2 = usubstr(w, 2, 2);
+   put skip list(length(w), ulength(w), ulength8(w), hex(w2), utf8stg('c3'x), utf8stg('80'x), utf8stg('f0'x), utf8stg('a'));
+   w = utf8towchar('41_f0_9d_84_9e_42'x);
+   put skip list(length(w), ulength(w), upos(w, 3), uwidth(w, 2), usupplementary(w));
+   /* VALID */
+   dcl pic pic'999V99', pb char(5) based(addr(pic)), dv fixed dec(5,2) init(12.5);
+   pic = 123.45;
+   put skip list(valid(pic), valid(dv));
+   dcl 1 rec, 2 amt fixed dec(5,2), 2 code pic'99';
+   dcl rb char(5) based(addr(rec));
+   dcl rp ptr, 1 rr based(rp), 2 amt fixed dec(5,2), 2 code pic'99';
+   dcl raw char(5);
+   rp = addr(raw);
+   raw = '12345F'x || '42';
+   put skip list(valid(rr.amt), valid(rr.code), rr.amt);
+   raw = '1234AB'x || '4X';
+   put skip list(valid(rr.amt), valid(rr.code), heximage(addr(raw), 5));
+   raw = '67890C'x || '11';
+   put skip list(valid(rr.amt), valid(rr.code), rr.amt, rr.code);
+ end;

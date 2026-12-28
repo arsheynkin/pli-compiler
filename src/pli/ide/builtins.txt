@@ -1,7 +1,37 @@
-# Built-in functions for code completion: NAME|SIGNATURE|description ([...] is optional)
-ABS|ABS(x)|the absolute value of x
-SIGN|SIGN(x)|-1, 0 or 1: the sign of x
-SQRT|SQRT(x)|the square root of x
+# Built-in functions, for code completion and Help > Built-in Functions.
+# ## Category, then NAME|SIGNATURE|description|example ([...] is optional; the example may be left out)
+
+## Arithmetic
+ABS|ABS(x)|the absolute value of x|ABS(-7.5) = 7.5
+SIGN|SIGN(x)|-1, 0 or 1: the sign of x|SIGN(-3) = -1
+MOD|MOD(x, y)|the remainder of x / y, with the sign of y|MOD(-7, 3) = 2
+REM|REM(x, y)|the remainder of x / y, with the sign of x|REM(-7, 3) = -1
+MAX|MAX(x, y, ...)|the largest of its arguments|MAX(3, 9, 4) = 9
+MIN|MIN(x, y, ...)|the smallest of its arguments|MIN(3, 9, 4) = 3
+FLOOR|FLOOR(x)|the largest integer not greater than x|FLOOR(-2.5) = -3
+CEIL|CEIL(x)|the smallest integer not less than x|CEIL(2.1) = 3
+TRUNC|TRUNC(x)|x with its fraction dropped|TRUNC(-2.7) = -2
+ROUND|ROUND(x [, digits])|x rounded to digits places after the point|ROUND(2.345, 2) = 2.35
+ROUNDTOEVEN|ROUNDTOEVEN(x, n)|x rounded at digit n, halves to the even digit|ROUNDTOEVEN(2.345, 2) = 2.34
+ROUNDAWAYFROMZERO|ROUNDAWAYFROMZERO(x, n)|x rounded at digit n, halves away from zero (as ROUND)|ROUNDAWAYFROMZERO(-2.5, 0) = -3
+DIVIDE|DIVIDE(x, y, p [, q])|x / y with precision (p, q)|DIVIDE(10, 4, 5, 2) = 2.5
+ADD|ADD(x, y, p [, q])|x + y with precision (p, q)|ADD(1.25, 2, 5, 2) = 3.25
+SUBTRACT|SUBTRACT(x, y, p [, q])|x - y with precision p (and scale q)|SUBTRACT(10, 3.5, 5, 1) = 6.5
+MULTIPLY|MULTIPLY(x, y, p [, q])|x * y with precision (p, q)|MULTIPLY(1.5, 4, 5, 1) = 6
+PRECISION|PRECISION(x, p [, q])|x with precision (p, q)
+RANDOM|RANDOM([seed])|a pseudo-random number in [0, 1)|X = RANDOM(); (a number from 0 up to 1)
+MAXVAL|MAXVAL(x)|the largest value of the type of x|MAXVAL(I) = 32767, with I FIXED BIN(15)
+MINVAL|MINVAL(x)|the smallest value of the type of x|MINVAL(D) = -999.99, with D FIXED DEC(5,2)
+PRECVAL|PRECVAL(x)|the precision of x: 9 for FIXED DEC(9,3)|PRECVAL(D) = 5, with D FIXED DEC(5,2)
+SCALEVAL|SCALEVAL(x)|the scale factor of x: 3 for FIXED DEC(9,3); 0 for FLOAT|SCALEVAL(D) = 2, with D FIXED DEC(5,2)
+
+## Mathematics
+SQRT|SQRT(x)|the square root of x|SQRT(16) = 4
+SQRTF|SQRTF(x)|the square root of x (as SQRT)
+EXP|EXP(x)|e to the power x|EXP(0) = 1
+LOG|LOG(x)|the natural logarithm of x
+LOG2|LOG2(x)|the base-2 logarithm of x|LOG2(8) = 3
+LOG10|LOG10(x)|the base-10 logarithm of x|LOG10(1000) = 3
 SIN|SIN(x)|the sine of x (radians)
 COS|COS(x)|the cosine of x (radians)
 TAN|TAN(x)|the tangent of x (radians)
@@ -11,148 +41,301 @@ ATAN|ATAN(y [, x])|the arc tangent of y, or of y/x in the right quadrant
 SINH|SINH(x)|the hyperbolic sine of x
 COSH|COSH(x)|the hyperbolic cosine of x
 TANH|TANH(x)|the hyperbolic tangent of x
-EXP|EXP(x)|e to the power x
-LOG|LOG(x)|the natural logarithm of x
-LOG2|LOG2(x)|the base-2 logarithm of x
-LOG10|LOG10(x)|the base-10 logarithm of x
-FLOOR|FLOOR(x)|the largest integer not greater than x
-CEIL|CEIL(x)|the smallest integer not less than x
-TRUNC|TRUNC(x)|x with its fraction dropped
-ROUND|ROUND(x [, digits])|x rounded to digits places after the point
-MOD|MOD(x, y)|the remainder of x / y, with the sign of y
-REM|REM(x, y)|the remainder of x / y, with the sign of x
-MAX|MAX(x, y, ...)|the largest of its arguments
-MIN|MIN(x, y, ...)|the smallest of its arguments
-DIVIDE|DIVIDE(x, y, p [, q])|x / y with precision (p, q)
+ATANH|ATANH(x)|the inverse hyperbolic tangent of x
+SIND|SIND(x)|the sine of x degrees|SIND(90) = 1
+COSD|COSD(x)|the cosine of x degrees|COSD(180) = -1
+TAND|TAND(x)|the tangent of x degrees
+ATAND|ATAND(x [, y])|the arc tangent in degrees (of x/y, in the right quadrant, with y)|ATAND(1) = 45
+GAMMA|GAMMA(x)|the gamma function: GAMMA(n+1) is n factorial|GAMMA(5) = 24
+LOGGAMMA|LOGGAMMA(x)|the natural logarithm of GAMMA(x), for x > 0
+ERF|ERF(x)|the error function|ERF(0) = 0
+ERFC|ERFC(x)|the complementary error function, 1 - ERF(x)
+
+## Floating point
+HUGE|HUGE(x)|the largest floating-point value|HUGE(X) is about 1.8E+308 for FLOAT BIN(53)
+TINY|TINY(x)|the smallest positive normal floating-point value
+EPSILON|EPSILON(x)|the gap between 1 and the next larger floating-point value
+ISNAN|ISNAN(x)|'1'B if the float x is not a number|ISNAN(1) = '0'B
+ISINF|ISINF(x)|'1'B if the float x is infinite
+ISFINITE|ISFINITE(x)|'1'B if the float x is neither infinite nor NaN
+ISNORMAL|ISNORMAL(x)|'1'B if the float x is not zero, subnormal, infinite or NaN
+ISZERO|ISZERO(x)|'1'B if the float x is zero|ISZERO(0) = '1'B
+EXPONENT|EXPONENT(x)|the exponent e of the float x: RADIX(x)**(e-1) <= ABS(x) < RADIX(x)**e|EXPONENT(8) = 4
+PLACES|PLACES(x)|the digits (of RADIX(x)) a float like x holds|PLACES(X) = 53, with X FLOAT BIN(53)
+RADIX|RADIX(x)|the base of the float format: 2, or 16 with DEFAULT(HEXADEC)|RADIX(X) = 2, with X FLOAT BIN(53)
+MAXEXP|MAXEXP(x)|the largest value EXPONENT(x) can have
+MINEXP|MINEXP(x)|the smallest value EXPONENT(x) can have
+PRED|PRED(x)|the float just below x
+SUCC|SUCC(x)|the float just above x|SUCC(X) - X = EPSILON(X), with X FLOAT holding 1
+
+## Complex numbers
+REAL|REAL(z)|the real part of a complex number|REAL(3+4I) = 3
+IMAG|IMAG(z)|the imaginary part of a complex number|IMAG(3+4I) = 4
+CONJG|CONJG(z)|the complex conjugate of z
+COMPLEX|COMPLEX(re, im)|a complex number|COMPLEX(1, 2) * COMPLEX(1, -2) = 5
+CPLX|CPLX(re, im)|a complex number (COMPLEX)
+
+## Conversion
+FIXED|FIXED(x [, p [, q]])|x converted to fixed point|FIXED(3.75, 5) = 3
 FLOAT|FLOAT(x [, p])|x converted to floating point
-FIXED|FIXED(x [, p [, q]])|x converted to fixed point
 BINARY|BINARY(x [, p [, q]])|x converted to binary
 DECIMAL|DECIMAL(x [, p [, q]])|x converted to decimal
-PRECISION|PRECISION(x, p [, q])|x with precision (p, q)
-RANDOM|RANDOM([seed])|a pseudo-random number in [0, 1)
-LENGTH|LENGTH(s)|the length of a string
-SUBSTR|SUBSTR(s, position [, length])|part of a string, from position (1 is the first character)
-INDEX|INDEX(s, find [, start])|where find first occurs in s (from position start), or 0
-VERIFY|VERIFY(s, chars [, start])|the first character of s (from start) not in chars, or 0
-SEARCH|SEARCH(s, chars [, start])|the first character of s that is in chars, or 0
-SEARCHR|SEARCHR(s, chars [, start])|the last character of s that is in chars, or 0
-TALLY|TALLY(s, find)|how many times find occurs in s
-TRIM|TRIM(s)|s without leading and trailing blanks
-LTRIM|LTRIM(s)|s without leading blanks
-RTRIM|RTRIM(s)|s without trailing blanks
-UPPERCASE|UPPERCASE(s)|s in capitals
-LOWERCASE|LOWERCASE(s)|s in small letters
-TRANSLATE|TRANSLATE(s, to, from)|s with each character of from replaced by the one of to
-REVERSE|REVERSE(s)|s backwards
-REPEAT|REPEAT(s, n)|s followed by n more copies of itself
-COPY|COPY(s, n)|n copies of s
-LEFT|LEFT(s, n)|s left-justified in n characters
-RIGHT|RIGHT(s, n)|s right-justified in n characters
-CENTER|CENTER(s, n)|s centred in n characters
-CHARACTER|CHARACTER(x [, length])|x converted to a character string
-BIT|BIT(x [, length])|x converted to a bit string
-BOOL|BOOL(x, y, op)|a bit-by-bit operation on x and y given as a 4-bit truth table
-HIGH|HIGH(n)|n copies of the highest character
-LOW|LOW(n)|n copies of the lowest character
+FIXEDBIN|FIXEDBIN(x [, p [, q]])|x as FIXED BINARY(p, q)|FIXEDBIN(3.75, 15, 2) = 3.75
+FIXEDDEC|FIXEDDEC(x [, p [, q]])|x as FIXED DECIMAL(p, q)|FIXEDDEC(10.0/3, 5, 3) = 3.333
+FLOATBIN|FLOATBIN(x [, p])|x as FLOAT BINARY(p)
+FLOATDEC|FLOATDEC(x [, p])|x as FLOAT DECIMAL(p)
+SIGNED|SIGNED(x [, p [, q]])|x as a SIGNED FIXED BINARY(p, q)
+UNSIGNED|UNSIGNED(x [, p])|x as an UNSIGNED FIXED BINARY(p)|UNSIGNED(200) = 200
+ISIGNED|ISIGNED(x)|the bits of the integer x, taken as a signed integer|ISIGNED(U) = -1, with U UNSIGNED FIXED BIN(8) holding 255
+IUNSIGNED|IUNSIGNED(x)|the bits of the integer x, taken as an unsigned integer|IUNSIGNED(I) = 65535, with I FIXED BIN(15) holding -1
+CHARACTER|CHARACTER(x [, length])|x converted to a character string|CHARACTER(42) = '42' (trimmed here: IBM gives '   42')
+BIT|BIT(x [, length])|x converted to a bit string|BIT(5, 4) = '0101'B
+WIDECHAR|WIDECHAR(x [, length])|x converted to a WIDECHAR (UTF-16) string
+GRAPHIC|GRAPHIC(x [, length])|x converted to a GRAPHIC string
+UNSPEC|UNSPEC(x)|the bits that represent x|UNSPEC(I) is '00000000000000000000000000000101'B for I FIXED BIN(31) holding 5
+HEX|HEX(x [, separator])|the hexadecimal representation of x|HEX('AB') = '4142'
+UNHEX|UNHEX(hex [, separator])|the characters whose bytes the hexadecimal digits give (the reverse of HEX)|UNHEX('4142') = 'AB'
+BINARYVALUE|BINARYVALUE(p)|a pointer or ordinal as an integer
+BINVALUE|BINVALUE(p)|a pointer or ordinal as an integer (BINARYVALUE)
+POINTERVALUE|POINTERVALUE(n)|an integer as a pointer
+PTRVALUE|PTRVALUE(n)|an integer as a pointer (POINTERVALUE)
+VALID|VALID(x)|'1'B if the PICTURE or FIXED DECIMAL variable x holds valid data|IF ^VALID(PRICE) THEN ...; (PRICE: a PICTURE field of a record)
+
+## Integers as bits
+IAND|IAND(x, y, ...)|the bits of the integers ANDed together|IAND(12, 10) = 8
+IOR|IOR(x, y, ...)|the bits of the integers ORed together|IOR(12, 10) = 14
+IEOR|IEOR(x, y, ...)|the bits of the integers exclusive-ORed together|IEOR(12, 10) = 6
+INOT|INOT(x)|the integer with every bit inverted|INOT(0) = -1
+ISLL|ISLL(x, n)|x shifted left n bits|ISLL(1, 4) = 16
+ISRL|ISRL(x, n)|x shifted right n bits (zeros come in)|ISRL(16, 2) = 4
+ISRA|ISRA(x, n)|x shifted right n bits, keeping the sign|ISRA(-16, 2) = -4
+RAISE2|RAISE2(x, n)|x times 2**n (an arithmetic shift left)|RAISE2(3, 2) = 12
+LOWER2|LOWER2(x, n)|x divided by 2**n (an arithmetic shift right)|LOWER2(12, 2) = 3
+POPCNT|POPCNT(x)|in each byte of the FIXED BIN x, the number of its bits that are 1|POPCNT(I) = 16843265 ('01010201'x), with I FIXED BIN(31) holding '01020304'x
+ICLZ|ICLZ(x)|the number of leading zero bits of the FIXED BIN x|ICLZ(1) = 31
+BOOL|BOOL(x, y, op)|a bit-by-bit operation on x and y given as a 4-bit truth table|BOOL('1100'B, '1010'B, '0110'B) = '0110'B
+
+## Strings
+LENGTH|LENGTH(s)|the length of a string|LENGTH('hello') = 5
+MAXLENGTH|MAXLENGTH(s)|the declared length of s (of a VARYING string too)
+SUBSTR|SUBSTR(s, position [, length])|part of a string, from position (1 is the first character)|SUBSTR('abcdef', 2, 3) = 'bcd'
+SUBTO|SUBTO(s, from [, to])|the characters of s from position from to position to|SUBTO('abcdef', 2, 4) = 'bcd'
+INDEX|INDEX(s, find [, start])|where find first occurs in s (from position start), or 0|INDEX('banana', 'an') = 2
+INDEXR|INDEXR(s, find [, start])|where find last occurs in s (searching leftwards from start), or 0|INDEXR('banana', 'an') = 4
+VERIFY|VERIFY(s, chars [, start])|the first character of s (from start) not in chars, or 0|VERIFY('  42', ' ') = 3
+VERIFYR|VERIFYR(s, chars [, start])|the last character of s (from start leftwards) not in chars, or 0|VERIFYR('42  ', ' ') = 2
+SEARCH|SEARCH(s, chars [, start])|the first character of s that is in chars, or 0|SEARCH('hello, world', ',;') = 6
+SEARCHR|SEARCHR(s, chars [, start])|the last character of s that is in chars, or 0|SEARCHR('a.b.c', '.') = 4
+TALLY|TALLY(s, find)|how many times find occurs in s|TALLY('banana', 'a') = 3
+TRIM|TRIM(s)|s without leading and trailing blanks|TRIM('  hi  ') = 'hi'
+LTRIM|LTRIM(s)|s without leading blanks|LTRIM('  hi') = 'hi'
+RTRIM|RTRIM(s)|s without trailing blanks|RTRIM('hi  ') = 'hi'
+UPPERCASE|UPPERCASE(s)|s in capitals|UPPERCASE('Hello') = 'HELLO'
+LOWERCASE|LOWERCASE(s)|s in small letters|LOWERCASE('Hello') = 'hello'
+UPPERASCII|UPPERASCII(s)|s with a-z in upper case|UPPERASCII('abc') = 'ABC'
+LOWERASCII|LOWERASCII(s)|s with A-Z in lower case
+UPPERLATIN1|UPPERLATIN1(s)|s with the ASCII and Latin-1 letters in upper case
+LOWERLATIN1|LOWERLATIN1(s)|s with the ASCII and Latin-1 letters in lower case
+TRANSLATE|TRANSLATE(s, to, from)|s with each character of from replaced by the one of to|TRANSLATE('a-b-c', '.', '-') = 'a.b.c'
+REVERSE|REVERSE(s)|s backwards|REVERSE('abc') = 'cba'
+REPEAT|REPEAT(s, n)|s followed by n more copies of itself|REPEAT('ab', 2) = 'ababab'
+COPY|COPY(s, n)|n copies of s|COPY('ab', 3) = 'ababab'
+LEFT|LEFT(s, n)|s left-justified in n characters|LEFT('ab', 5, '*') = 'ab***'
+RIGHT|RIGHT(s, n)|s right-justified in n characters|RIGHT('ab', 5, '*') = '***ab'
+CENTER|CENTER(s, n)|s centred in n characters|CENTER('ab', 6, '*') = '**ab**'
+CENTERLEFT|CENTERLEFT(s, n [, pad])|s centred in n characters, an odd extra character on the right (as CENTER)
+CENTERRIGHT|CENTERRIGHT(s, n [, pad])|s centred in n characters, an odd extra character on the left
+CENTRE|CENTRE(s, n [, pad])|s centred in n characters (CENTER)
+CENTRELEFT|CENTRELEFT(s, n [, pad])|as CENTERLEFT
+CENTRERIGHT|CENTRERIGHT(s, n [, pad])|as CENTERRIGHT
+REPLACE|REPLACE(s, old, new [, start [, times]])|s with old replaced by new (times: how many, 0 for all; default 1)|REPLACE('a-b-c', '-', '+', 1, 0) = 'a+b+c'
+REPLACEBY2|REPLACEBY2(s, pairs, chars)|s with each character of chars replaced by the two characters that follow it in pairs|REPLACEBY2('a&b', '+-', '&') = 'a+-b'
+SCRUBOUT|SCRUBOUT(s, chars [, start])|s with the characters in chars removed (from position start on)|SCRUBOUT('(555) 123-4567', '() -') = '5551234567'
+COLLAPSE|COLLAPSE(s, c [, start])|s with each run of the character c made one, and c trimmed from both ends|COLLAPSE('  a   b  ', ' ') = 'a b'
+SQUEEZE|SQUEEZE(s, c [, start])|s with each run of the character c made one|SQUEEZE('  a   b  ', ' ') = ' a b '
+STRING|STRING(x)|a structure or array as one string|STRING(S) is the members of structure S joined into one string
+HIGH|HIGH(n)|n copies of the highest character|HIGH(2) = 'FFFF'X
+LOW|LOW(n)|n copies of the lowest character|LOW(2) = '0000'X
 COLLATE|COLLATE()|all characters in collating order
-UNSPEC|UNSPEC(x)|the bits that represent x
-HEX|HEX(x [, separator])|the hexadecimal representation of x
-STRING|STRING(x)|a structure or array as one string
-RANK|RANK(c)|the code of character c
-BYTE|BYTE(n)|the character with code n
-SUM|SUM(array)|the sum of the elements of an array
-PROD|PROD(array)|the product of the elements of an array
-ALL|ALL(array)|whether every bit string element is all 1s
-ANY|ANY(array)|whether any bit string element has a 1
+RANK|RANK(c)|the code of character c|RANK('A') = 65
+BYTE|BYTE(n)|the character with code n|BYTE(65) = 'A'
+CHARVAL|CHARVAL(n)|the character with code n (as BYTE)
+WCHARVAL|WCHARVAL(n)|the WIDECHAR character with code n
+ASCII|ASCII(n)|the character with code n (as BYTE)
+UUID|UUID()|a version 5 universally unique identifier, CHAR(36)|UUID() looks like 'c9a1e7d4-...-5...' (36 characters)
+UUID4|UUID4()|a random (version 4) universally unique identifier, CHAR(36)
+
+## Tests
+BETWEEN|BETWEEN(x, a, b)|'1'B if a <= x <= b|BETWEEN(5, 1, 10) = '1'B
+BETWEENEXCLUSIVE|BETWEENEXCLUSIVE(x, a, b)|'1'B if a < x < b|BETWEENEXCLUSIVE(10, 1, 10) = '0'B
+BETWEENLEFTEXCLUSIVE|BETWEENLEFTEXCLUSIVE(x, a, b)|'1'B if a < x <= b
+BETWEENRIGHTEXCLUSIVE|BETWEENRIGHTEXCLUSIVE(x, a, b)|'1'B if a <= x < b
+INLIST|INLIST(x, y1, y2, ...)|'1'B if x equals one of the y's|INLIST('b', 'a', 'b', 'c') = '1'B
+IFTHENELSE|IFTHENELSE(test, a, b)|a if test is true (any bit '1'), else b|IFTHENELSE(2 > 1, 'yes', 'no') = 'yes'
+ALLCOMPARE|ALLCOMPARE(x, y [, 'op'])|'1'B if each elementary member of structure x compares with y's: op is EQ (default), NE, LT, LE, GT or GE|IF ALLCOMPARE(OLD, NEW) THEN ...; (every member equal)
+
+## Arrays
+SUM|SUM(array)|the sum of the elements of an array|SUM(A) is the total of A's elements: 6 for A = 1, 2, 3
+PROD|PROD(array)|the product of the elements of an array|PROD(A) is the product of A's elements: 6 for A = 1, 2, 3
+ALL|ALL(array)|whether every bit string element is all 1s|IF ALL(A > 0) THEN ...;
+ANY|ANY(array)|whether any bit string element has a 1|IF ANY(A = 0) THEN ...;
 POLY|POLY(a, x)|the polynomial with coefficients a, at x
-HBOUND|HBOUND(array [, dimension])|the upper bound of a dimension
-LBOUND|LBOUND(array [, dimension])|the lower bound of a dimension
-DIM|DIM(array [, dimension])|the number of elements in a dimension
-DATE|DATE()|today: YYMMDD
+HBOUND|HBOUND(array [, dimension])|the upper bound of a dimension|HBOUND(A) = 10, with A(10)
+LBOUND|LBOUND(array [, dimension])|the lower bound of a dimension|LBOUND(A) = 0, with A(0:9)
+DIM|DIM(array [, dimension])|the number of elements in a dimension|DIM(A) = 10, with A(0:9)
+DIMENSION|DIMENSION(array [, n])|the number of elements in dimension n (DIM)
+INARRAY|INARRAY(x, array)|'1'B if x equals an element of the array|INARRAY(CODE, CODES): is CODE one of the elements of CODES?
+BINSEARCH|BINSEARCH(array, x [, n [, m]])|where x is in the sorted array (from element n, m elements), counting from 1; 0 if it is not|K = BINSEARCH(NAMES, 'fig'); (NAMES sorted: 0 if not there)
+QUICKSORT|CALL QUICKSORT(array)|sort a one-dimensional array in place, in ascending order|CALL QUICKSORT(NAMES);
+
+## Unicode
+UTF8|UTF8(s [, codepage])|s encoded in UTF-8, one character for each byte|UTF8('ä') = 'C3A4'X
+ULENGTH|ULENGTH(s)|the number of UTF-8 (CHARACTER) or UTF-16 (WIDECHAR) characters in s|ULENGTH('4B_C3_A4_73_65'X) = 4 (Käse in UTF-8)
+ULENGTH8|ULENGTH8(s)|the bytes s would need in UTF-8
+ULENGTH16|ULENGTH16(s)|the WIDECHARs s would need in UTF-16
+UPOS|UPOS(s, n)|where the nth UTF character of s starts, or 0|UPOS('4B_C3_A4_73_65'X, 3) = 4
+USUBSTR|USUBSTR(s, i, j)|j UTF characters of s, from the ith|USUBSTR('4B_C3_A4_73_65'X, 2, 1) = 'C3_A4'X
+UVALID|UVALID(s)|0 if s is valid UTF-8 (UTF-16 for WIDECHAR), else where the first bad data is|UVALID('41_C3_28'X) = 2
+UWIDTH|UWIDTH(s, n)|the bytes (or WIDECHARs) of the nth UTF character of s
+USUPPLEMENTARY|USUPPLEMENTARY(s)|where the first character outside the Basic Multilingual Plane is, or 0
+UTF8STG|UTF8STG(c)|the bytes of a UTF-8 character that starts with the byte c (0: none does)|UTF8STG('C3'X) = 2
+UTF8TOCHAR|UTF8TOCHAR(s [, codepage])|UTF-8 text as CHARACTER text
+UTF8TOWCHAR|UTF8TOWCHAR(s)|UTF-8 text as WIDECHAR (UTF-16)
+
+## Dates and times
+DATE|DATE()|today: YYMMDD|DATE() is today as YYMMDD
 TIME|TIME()|the time: HHMMSSmmm
-DATETIME|DATETIME([pattern])|the date and time: YYYYMMDDHHMISS999, or as in pattern ('DD Mmm YYYY')
-ADDR|ADDR(x)|a pointer to x
+DATETIME|DATETIME([pattern])|the date and time: YYYYMMDDHHMISS999, or as in pattern ('DD Mmm YYYY')|DATETIME('DD.MM.YYYY') is today as 28.12.2026
+TIMESTAMP|TIMESTAMP()|now, as 'YYYY-MM-DD-HH.MI.SS.999999'|TIMESTAMP() is now as 2026-12-28-13.30.05.123456
+DAYS|DAYS([date [, pattern]])|the Lilian day number of a date (today if none); pattern default 'YYYYMMDDHHMISS999'|DAYS('20261228', 'YYYYMMDD') = 162243
+SECS|SECS([date [, pattern]])|seconds since 14 October 1582 of a date and time (now if none)
+MICROSECS|MICROSECS([date [, pattern [, window]]])|microseconds since 14 October 1582 of a date (default: now)
+DAYSTODATE|DAYSTODATE(days [, pattern])|a Lilian day number as a date (default pattern 'YYYYMMDD')|DAYSTODATE(162243) = '20261228'
+SECSTODATE|SECSTODATE(secs [, pattern])|seconds (from SECS) as a date and time
+MICROSECSTODATE|MICROSECSTODATE(us [, pattern [, window]])|microseconds (from MICROSECS) as a date and time
+DAYSTOSECS|DAYSTOSECS(days)|a Lilian day number as seconds (as SECS gives them)
+SECSTODAYS|SECSTODAYS(secs)|seconds (from SECS) as a Lilian day number
+DAYSTOMICROSECS|DAYSTOMICROSECS(days)|days (from DAYS) as microseconds
+MICROSECSTODAYS|MICROSECSTODAYS(us)|microseconds as whole days
+WEEKDAY|WEEKDAY([days])|the day of the week: 1 is Sunday, 7 is Saturday (today if none)|WEEKDAY(DAYS('20261228', 'YYYYMMDD')) = 2 (a Monday)
+VALIDDATE|VALIDDATE(date [, pattern [, window]])|'1'B if date is a valid date in pattern (default 'YYYYMMDD')|VALIDDATE('20260230') = '0'B
+REPATTERN|REPATTERN(date, to [, from [, window]])|a date in pattern from, rewritten in pattern to|REPATTERN('20261228', 'DD.MM.YYYY', 'YYYYMMDD') = '28.12.2026'
+Y4DATE|Y4DATE(yymmdd [, window])|a date YYMMDD as YYYYMMDD, the century from the window|Y4DATE('991231', 1950) = '19991231'
+Y4YEAR|Y4YEAR(yy [, window])|a two-digit year as four digits
+Y4JULIAN|Y4JULIAN(yyddd [, window])|a date YYDDD as YYYYDDD
+MAXDATE|MAXDATE(pattern)|the latest date of the pattern ('9999-12-31...')|MAXDATE('YYYYMMDD') = '99991231'
+MINDATE|MINDATE(pattern)|the earliest date of the pattern ('1582-10-14...')|MINDATE('YYYYMMDD') = '15821014'
+UTCDATETIME|UTCDATETIME()|Coordinated Universal Time now, as 'YYYYMMDDHHMISS999'
+UTCSECS|UTCSECS()|Coordinated Universal Time now, in seconds (as SECS)
+UTCMICROSECS|UTCMICROSECS()|Coordinated Universal Time now, in microseconds (as MICROSECS)
+JULIANTOSMF|JULIANTOSMF(yyyyddd)|a date in SMF's 4-byte packed format (0cyydddF)
+SMFTOJULIAN|SMFTOJULIAN(smf)|an SMF date as 'YYYYDDD'|SMFTOJULIAN(JULIANTOSMF('2026362')) = '2026362'
+STCKTODATE|STCKTODATE(stck [, pattern])|the date and time of a z/OS store-clock (STCK) value
+
+## Storage and pointers
+ADDR|ADDR(x)|a pointer to x|P = ADDR(X);
 ADDRDATA|ADDRDATA(x)|a pointer to the data of x (past a VARYING string's length)
-NULL|NULL()|the pointer to nothing
+NULL|NULL()|the pointer to nothing|IF P = NULL() THEN ...;
 SYSNULL|SYSNULL()|the pointer to nothing
 EMPTY|EMPTY()|an empty area
 ALLOCATION|ALLOCATION(x)|how many generations of a CONTROLLED variable are allocated
-OMITTED|OMITTED(x)|'1'B if the argument for OPTIONAL parameter x was omitted
-PRESENT|PRESENT(x)|'1'B if the argument for OPTIONAL parameter x was given
+ALLOCN|ALLOCN(x)|how many generations of x are allocated (ALLOCATION)
 POINTER|POINTER(offset [, area])|the pointer for an offset
 OFFSET|OFFSET(pointer [, area])|the offset of a pointer in an area
-POINTERADD|POINTERADD(p, n)|p moved by n bytes
+POINTERADD|POINTERADD(p, n)|p moved by n bytes|Q = POINTERADD(P, 4); (4 bytes further)
+PTRADD|PTRADD(p, n)|p moved by n bytes (POINTERADD)
+POINTERSUBTRACT|POINTERSUBTRACT(p, n)|p moved back by n bytes
+PTRSUBTRACT|PTRSUBTRACT(p, n)|p moved back by n bytes (POINTERSUBTRACT)
 POINTERDIFF|POINTERDIFF(p, q)|the distance between two pointers
-STORAGE|STORAGE(x)|the size of x in bytes
+PTRDIFF|PTRDIFF(p, q)|the distance between two pointers (POINTERDIFF)
+STORAGE|STORAGE(x)|the size of x in bytes|STORAGE(I) = 4, with I FIXED BIN(31)
+STG|STG(x)|the size of x in bytes (STORAGE)
 SIZE|SIZE(x)|the size of x in bytes
 CURRENTSTORAGE|CURRENTSTORAGE(x)|the current size of x in bytes
-REAL|REAL(z)|the real part of a complex number
-IMAG|IMAG(z)|the imaginary part of a complex number
-CONJG|CONJG(z)|the complex conjugate of z
-COMPLEX|COMPLEX(re, im)|a complex number
-COMPLETION|COMPLETION(event)|whether an event has completed ('1'B) or not
-STATUS|STATUS(event)|the status of an event
-PRIORITY|PRIORITY([task])|the priority of a task
+CSTG|CSTG(x)|the current size of x in bytes (CURRENTSTORAGE)
+CURRENTSIZE|CURRENTSIZE(x)|the current size of x in bytes (CURRENTSTORAGE)
+LOCATION|LOCATION(member)|the byte offset of a member in its structure|LOCATION(S.B) = 4, with 1 S, 2 A FIXED BIN(31), 2 B CHAR(2)
+BITLOCATION|BITLOCATION(member)|the bit, in its byte, at which a member starts (0 here)
+UNALLOCATED|UNALLOCATED(p)|'1'B unless p points to storage from ALLOCATE or NEW that is not freed
+PLIFREE|CALL PLIFREE(p)|free the storage p points to (from ALLOCATE or NEW)
+
+## Buffers
+HEXIMAGE|HEXIMAGE(p, n [, separator])|the n bytes at p in hexadecimal|HEXIMAGE(ADDR(I), 4) = '00000005' for I FIXED BIN(31) holding 5
+COMPARE|COMPARE(p, q, n)|-1, 0 or 1: the n bytes at p compared with the n bytes at q|COMPARE(ADDR(A), ADDR(B), 10): 0 if the first 10 bytes are equal
+PLIMOVE|CALL PLIMOVE(to, from, n)|copy n bytes from the pointer from to the pointer to|CALL PLIMOVE(ADDR(TO), ADDR(FROM), STORAGE(FROM));
+PLIOVER|CALL PLIOVER(to, from, n)|copy n bytes, the areas may overlap (as PLIMOVE)
+PLIFILL|CALL PLIFILL(to, c, n)|fill n bytes at the pointer to with the character c
+MEMINDEX|MEMINDEX(p, n, x) or (p, n, q, m)|where the string x (the m bytes at q) first occurs in the n bytes at p, or 0|MEMINDEX(ADDR(BUF), N, 'fox'): where 'fox' is in the N bytes of BUF
+MEMSEARCH|MEMSEARCH(p, n, chars)|the first of the n bytes at p that is one of chars, or 0
+MEMSEARCHR|MEMSEARCHR(p, n, chars)|the last of the n bytes at p that is one of chars, or 0
+MEMVERIFY|MEMVERIFY(p, n, chars)|the first of the n bytes at p that is not one of chars, or 0
+MEMVERIFYR|MEMVERIFYR(p, n, chars)|the last of the n bytes at p that is not one of chars, or 0
+MEMCOLLAPSE|MEMCOLLAPSE(p, m, q, n, c [, i])|COLLAPSE of the n bytes at q, written to the m bytes at p; returns the bytes written (-1: too small)
+MEMSQUEEZE|MEMSQUEEZE(p, m, q, n, c [, i])|SQUEEZE of the n bytes at q, written to the m bytes at p; returns the bytes written (-1: too small)
+MEMREPLACE|MEMREPLACE(p, m, q, n, f, x, t, y [, s [, i]])|the n bytes at q, with the x bytes at f replaced by the y bytes at t, written to p
+CHECKSUM|CHECKSUM(q, n)|the 32-bit checksum of the n bytes at q (as the z/Architecture CKSM instruction)|CHECKSUM(ADDR(C), 8) = 2257095308, with C CHAR(8) holding 'ABCDEFGH'
+BASE64ENCODE|BASE64ENCODE(p, m, q, n)|the n bytes at q as base 64 text at p (m bytes); returns the bytes written, or -1|N = BASE64ENCODE(ADDR(OUT), STG(OUT), ADDR(IN), STG(IN));
+BASE64DECODE|BASE64DECODE(p, m, q, n)|the base 64 text at q decoded into p (m bytes); returns the bytes written, or -1
+HEXDECODE|HEXDECODE(p, m, q, n)|the hexadecimal digits at q decoded into p (m bytes); returns the bytes written, or -1
+PLIASCII|CALL PLIASCII(x, y, n)|the n bytes of EBCDIC at y, translated to ASCII at x
+PLIEBCDIC|CALL PLIEBCDIC(x, y, n)|the n bytes of ASCII at y, translated to EBCDIC at x
+
+## Types
+ORDINALNAME|ORDINALNAME(x)|the name of an ordinal value|ORDINALNAME(C) = 'RED', with C ORDINAL COLOR holding RED
+ORDINALPRED|ORDINALPRED(x)|the ordinal value before x
+ORDINALSUCC|ORDINALSUCC(x)|the ordinal value after x
+FIRST|FIRST(:ordinal-type:)|the first value of an ordinal type
+LAST|LAST(:ordinal-type:)|the last value of an ordinal type
+NEW|type.NEW()|a handle to new storage for a structure type
+
+## Conditions
+ONCODE|ONCODE()|the code of the condition being handled|ON ERROR PUT SKIP LIST(ONCODE());
+ONCHAR|ONCHAR()|the character that raised CONVERSION|ON CONVERSION BEGIN; ONCHAR() = '0'; END;
+ONSOURCE|ONSOURCE()|the string that raised CONVERSION
+ONWCHAR|ONWCHAR()|the WIDECHAR character that raised CONVERSION
+ONWSOURCE|ONWSOURCE()|the WIDECHAR string that raised CONVERSION
+ONLOC|ONLOC()|the procedure where the condition was raised
 ONFILE|ONFILE()|the file of the I/O condition being handled
 ONKEY|ONKEY()|the key of the I/O condition being handled
+ONCOUNT|ONCOUNT()|the number of conditions still to be handled (always 0 here)
+ONSUBCODE|ONSUBCODE()|more detail on the condition: after the JSON built-ins, the index of the bad byte
 DATAFIELD|DATAFIELD()|the item GET DATA could not use
+PLIRETC|PLIRETC(code)|set the program's return code (CALL PLIRETC(n))|CALL PLIRETC(8); (the program ends with exit code 8)
+PLIRETV|PLIRETV()|the return code set by PLIRETC
+PLIDUMP|CALL PLIDUMP(options, title)|write the title and the active procedures to standard error
+
+## Files
 LINENO|LINENO(file)|the current line of a PRINT file
 PAGENO|PAGENO(file)|the current page of a PRINT file
 COUNT|COUNT(file)|the number of items the last GET or PUT transmitted
-ONCODE|ONCODE()|the code of the condition being handled
-ONCHAR|ONCHAR()|the character that raised CONVERSION
-ONSOURCE|ONSOURCE()|the string that raised CONVERSION
-ONLOC|ONLOC()|the procedure where the condition was raised
-PLIRETV|PLIRETV()|the return code set by PLIRETC
-PLIRETC|PLIRETC(code)|set the program's return code (CALL PLIRETC(n))
-PLISRTA|PLISRTA(sort, record, storage, rc)|CALL it to sort the file SORTIN into SORTOUT, as in ' SORT FIELDS=(1,10,CH,A) '; rc is 0, or 16 if it failed
-PLISRTB|PLISRTB(sort, record, storage, rc, e15)|CALL it to sort the records that procedure e15 returns into SORTOUT
-PLISRTC|PLISRTC(sort, record, storage, rc, e35)|CALL it to sort SORTIN, passing each record in order to procedure e35
-PLISRTD|PLISRTD(sort, record, storage, rc, e15, e35)|CALL it to sort the records e15 returns, passing them in order to e35
-GETENV|GETENV(name)|the value of an environment variable, or the null string
-PUTENV|PUTENV('NAME=value')|set an environment variable for this program; '1'B if it was set
-BINARYVALUE|BINARYVALUE(p)|a pointer or ordinal as an integer
-POINTERVALUE|POINTERVALUE(n)|an integer as a pointer
-ORDINALNAME|ORDINALNAME(x)|the name of an ordinal value
-ORDINALPRED|ORDINALPRED(x)|the ordinal value before x
-ORDINALSUCC|ORDINALSUCC(x)|the ordinal value after x
-ADD|ADD(x, y, p [, q])|x + y with precision (p, q)
-MULTIPLY|MULTIPLY(x, y, p [, q])|x * y with precision (p, q)
-DAYS|DAYS([date [, pattern]])|the Lilian day number of a date (today if none); pattern default 'YYYYMMDDHHMISS999'
-SECS|SECS([date [, pattern]])|seconds since 14 October 1582 of a date and time (now if none)
-DAYSTODATE|DAYSTODATE(days [, pattern])|a Lilian day number as a date (default pattern 'YYYYMMDD')
-SECSTODATE|SECSTODATE(secs [, pattern])|seconds (from SECS) as a date and time
-WEEKDAY|WEEKDAY([days])|the day of the week: 1 is Sunday, 7 is Saturday (today if none)
-IAND|IAND(x, y, ...)|the bits of the integers ANDed together
-IOR|IOR(x, y, ...)|the bits of the integers ORed together
-IEOR|IEOR(x, y, ...)|the bits of the integers exclusive-ORed together
-INOT|INOT(x)|the integer with every bit inverted
-ISLL|ISLL(x, n)|x shifted left n bits
-ISRL|ISRL(x, n)|x shifted right n bits (zeros come in)
-ISRA|ISRA(x, n)|x shifted right n bits, keeping the sign
-ASCII|ASCII(n)|the character with code n (as BYTE)
-HUGE|HUGE(x)|the largest floating-point value
-TINY|TINY(x)|the smallest positive normal floating-point value
-EPSILON|EPSILON(x)|the gap between 1 and the next larger floating-point value
-PROCEDURENAME|PROCEDURENAME()|the name of the procedure it is in
+SAMEKEY|SAMEKEY(file)|'1'B if the next record of a keyed file has the same key (always '0'B here)
+
+## Tasks and events
+COMPLETION|COMPLETION(event)|whether an event has completed ('1'B) or not
+CPLN|CPLN(event)|whether an event has completed (COMPLETION)
+STATUS|STATUS(event)|the status of an event
+PRIORITY|PRIORITY([task])|the priority of a task
+
+## Program
+PROCEDURENAME|PROCEDURENAME()|the name of the procedure it is in|PUT LIST(PROCEDURENAME()); (the procedure it is in)
 PROCNAME|PROCNAME()|the name of the procedure it is in (PROCEDURENAME)
-GAMMA|GAMMA(x)|the gamma function: GAMMA(n+1) is n factorial
-LOGGAMMA|LOGGAMMA(x)|the natural logarithm of GAMMA(x), for x > 0
-ERF|ERF(x)|the error function
-ERFC|ERFC(x)|the complementary error function, 1 - ERF(x)
-SIND|SIND(x)|the sine of x degrees
-COSD|COSD(x)|the cosine of x degrees
-TAND|TAND(x)|the tangent of x degrees
-ATAND|ATAND(x [, y])|the arc tangent in degrees (of x/y, in the right quadrant, with y)
+PACKAGENAME|PACKAGENAME()|the name of the PACKAGE (or of the outermost procedure)
+MAINNAME|MAINNAME()|the name of the MAIN procedure
+SOURCEFILE|SOURCEFILE()|the name of the source file of the statement
+SOURCELINE|SOURCELINE()|the line number of the statement|PUT LIST('line', SOURCELINE());
+ISMAIN|ISMAIN()|'1'B in a procedure with OPTIONS(MAIN)
+OMITTED|OMITTED(x)|'1'B if the argument for OPTIONAL parameter x was omitted
+PRESENT|PRESENT(x)|'1'B if the argument for OPTIONAL parameter x was given
+CODEPAGE|CODEPAGE()|the code page of CHARACTER data (819, or that of DEFAULT(EBCDIC))
+GETENV|GETENV(name)|the value of an environment variable, or the null string|GETENV('HOME') is the home directory
+PUTENV|PUTENV('NAME=value')|set an environment variable for this program; '1'B if it was set
+
+## JSON
 JSONPUTVALUE|JSONPUTVALUE(p, n, x [, case])|write x as JSON (UTF-8) at p: the bytes written (n = 0: needed)
 JSONPUTMEMBER|JSONPUTMEMBER(p, n, x [, case])|write "name":value of x at p: the bytes written
 JSONGETVALUE|JSONGETVALUE(p, n [, x])|read a JSON value at p into x (or over it): the bytes read
 JSONGETMEMBER|JSONGETMEMBER(p, n [, x])|read "name":value at p into x (or over it): the bytes read
-JSONVALID|JSONVALID(p, n)|0 if the n bytes at p are valid JSON, else the index of the first bad byte
-XMLCHAR|XMLCHAR(x, p, n)|structure x written as XML to the n bytes at p; returns the bytes written (or needed)
-XMLSCRUB|XMLSCRUB(p, m, q, n)|the n bytes at q, escaped for XML, written to the m bytes at p
-PLISAXA|PLISAXA(e, token, p, n [, codepage])|CALL it to parse the n bytes of XML at p, calling the 24 ENTRY members of structure e
-PLISAXB|PLISAXB(e, token, file [, codepage])|CALL it to parse the XML file named file, calling the 24 ENTRY members of structure e
+JSONVALID|JSONVALID(p, n)|0 if the n bytes at p are valid JSON, else the index of the first bad byte|JSONVALID(ADDR(TEXT), LENGTH(TEXT)) = 0 for valid JSON
 JSONPUTOBJECTSTART|JSONPUTOBJECTSTART(p, n)|write { at p: 1
 JSONPUTOBJECTEND|JSONPUTOBJECTEND(p, n)|write } at p: 1
 JSONPUTARRAYSTART|JSONPUTARRAYSTART(p, n)|write [ at p: 1
@@ -165,67 +348,22 @@ JSONGETARRAYSTART|JSONGETARRAYSTART(p, n)|read [ (after blanks): the bytes read,
 JSONGETARRAYEND|JSONGETARRAYEND(p, n)|read ] (after blanks): the bytes read, or 0
 JSONGETCOLON|JSONGETCOLON(p, n)|read : (after blanks): the bytes read, or 0
 JSONGETCOMMA|JSONGETCOMMA(p, n)|read , (after blanks): the bytes read, or 0
-VERIFYR|VERIFYR(s, chars [, start])|the last character of s (from start leftwards) not in chars, or 0
-REPLACE|REPLACE(s, old, new [, start [, times]])|s with old replaced by new (times: how many, 0 for all; default 1)
-COLLAPSE|COLLAPSE(s, c [, start])|s with each run of the character c made one, and c trimmed from both ends
-SQUEEZE|SQUEEZE(s, c [, start])|s with each run of the character c made one
-UNHEX|UNHEX(hex [, separator])|the characters whose bytes the hexadecimal digits give (the reverse of HEX)
-UPPERASCII|UPPERASCII(s)|s with a-z in upper case
-LOWERASCII|LOWERASCII(s)|s with A-Z in lower case
-UPPERLATIN1|UPPERLATIN1(s)|s with the ASCII and Latin-1 letters in upper case
-LOWERLATIN1|LOWERLATIN1(s)|s with the ASCII and Latin-1 letters in lower case
-UUID|UUID()|a version 5 universally unique identifier, CHAR(36)
-UUID4|UUID4()|a random (version 4) universally unique identifier, CHAR(36)
-MAINNAME|MAINNAME()|the name of the MAIN procedure
-CODEPAGE|CODEPAGE()|the code page of CHARACTER data (819, or that of DEFAULT(EBCDIC))
-BASE64ENCODE|BASE64ENCODE(p, m, q, n)|the n bytes at q as base 64 text at p (m bytes); returns the bytes written, or -1
-BASE64DECODE|BASE64DECODE(p, m, q, n)|the base 64 text at q decoded into p (m bytes); returns the bytes written, or -1
-HEXDECODE|HEXDECODE(p, m, q, n)|the hexadecimal digits at q decoded into p (m bytes); returns the bytes written, or -1
-PLIASCII|CALL PLIASCII(x, y, n)|the n bytes of EBCDIC at y, translated to ASCII at x
-PLIEBCDIC|CALL PLIEBCDIC(x, y, n)|the n bytes of ASCII at y, translated to EBCDIC at x
-ISNAN|ISNAN(x)|'1'B if the float x is not a number
-ISINF|ISINF(x)|'1'B if the float x is infinite
-ISFINITE|ISFINITE(x)|'1'B if the float x is neither infinite nor NaN
-ISNORMAL|ISNORMAL(x)|'1'B if the float x is not zero, subnormal, infinite or NaN
-ISZERO|ISZERO(x)|'1'B if the float x is zero
-EXPONENT|EXPONENT(x)|the exponent e of the float x: RADIX(x)**(e-1) <= ABS(x) < RADIX(x)**e
-PLACES|PLACES(x)|the digits (of RADIX(x)) a float like x holds
-RADIX|RADIX(x)|the base of the float format: 2, or 16 with DEFAULT(HEXADEC)
-MAXEXP|MAXEXP(x)|the largest value EXPONENT(x) can have
-MINEXP|MINEXP(x)|the smallest value EXPONENT(x) can have
-PRED|PRED(x)|the float just below x
-SUCC|SUCC(x)|the float just above x
-MAXVAL|MAXVAL(x)|the largest value of the type of x
-MINVAL|MINVAL(x)|the smallest value of the type of x
-POPCNT|POPCNT(x)|in each byte of the FIXED BIN x, the number of its bits that are 1
-ICLZ|ICLZ(x)|the number of leading zero bits of the FIXED BIN x
-ROUNDTOEVEN|ROUNDTOEVEN(x, n)|x rounded at digit n, halves to the even digit
-ROUNDAWAYFROMZERO|ROUNDAWAYFROMZERO(x, n)|x rounded at digit n, halves away from zero (as ROUND)
-FIXEDBIN|FIXEDBIN(x [, p [, q]])|x as FIXED BINARY(p, q)
-FIXEDDEC|FIXEDDEC(x [, p [, q]])|x as FIXED DECIMAL(p, q)
-FLOATBIN|FLOATBIN(x [, p])|x as FLOAT BINARY(p)
-FLOATDEC|FLOATDEC(x [, p])|x as FLOAT DECIMAL(p)
-SUBTRACT|SUBTRACT(x, y, p [, q])|x - y with precision p (and scale q)
-DIMENSION|DIMENSION(array [, n])|the number of elements in dimension n (DIM)
-BETWEEN|BETWEEN(x, a, b)|'1'B if a <= x <= b
-BETWEENEXCLUSIVE|BETWEENEXCLUSIVE(x, a, b)|'1'B if a < x < b
-BETWEENLEFTEXCLUSIVE|BETWEENLEFTEXCLUSIVE(x, a, b)|'1'B if a < x <= b
-BETWEENRIGHTEXCLUSIVE|BETWEENRIGHTEXCLUSIVE(x, a, b)|'1'B if a <= x < b
-INLIST|INLIST(x, y1, y2, ...)|'1'B if x equals one of the y's
-IFTHENELSE|IFTHENELSE(test, a, b)|a if test is true (any bit '1'), else b
-TIMESTAMP|TIMESTAMP()|now, as 'YYYY-MM-DD-HH.MI.SS.999999'
-UTCDATETIME|UTCDATETIME()|Coordinated Universal Time now, as 'YYYYMMDDHHMISS999'
-UTCSECS|UTCSECS()|Coordinated Universal Time now, in seconds (as SECS)
-UTCMICROSECS|UTCMICROSECS()|Coordinated Universal Time now, in microseconds (as MICROSECS)
-MICROSECS|MICROSECS([date [, pattern [, window]]])|microseconds since 14 October 1582 of a date (default: now)
-MICROSECSTODATE|MICROSECSTODATE(us [, pattern [, window]])|microseconds (from MICROSECS) as a date and time
-MICROSECSTODAYS|MICROSECSTODAYS(us)|microseconds as whole days
-DAYSTOMICROSECS|DAYSTOMICROSECS(days)|days (from DAYS) as microseconds
-MAXDATE|MAXDATE(pattern)|the latest date of the pattern ('9999-12-31...')
-MINDATE|MINDATE(pattern)|the earliest date of the pattern ('1582-10-14...')
-JULIANTOSMF|JULIANTOSMF(yyyyddd)|a date in SMF's 4-byte packed format (0cyydddF)
-SMFTOJULIAN|SMFTOJULIAN(smf)|an SMF date as 'YYYYDDD'
-STCKTODATE|STCKTODATE(stck [, pattern])|the date and time of a z/OS store-clock (STCK) value
-SOURCEFILE|SOURCEFILE()|the name of the source file of the statement
-SOURCELINE|SOURCELINE()|the line number of the statement
-ISMAIN|ISMAIN()|'1'B in a procedure with OPTIONS(MAIN)
+
+## XML
+XMLCHAR|XMLCHAR(x, p, n)|structure x written as XML to the n bytes at p; returns the bytes written (or needed)
+XMLSCRUB|XMLSCRUB(p, m, q, n)|the n bytes at q, escaped for XML, written to the m bytes at p
+PLISAXA|PLISAXA(e, token, p, n [, codepage])|CALL it to parse the n bytes of XML at p, calling the 24 ENTRY members of structure e
+PLISAXB|PLISAXB(e, token, file [, codepage])|CALL it to parse the XML file named file, calling the 24 ENTRY members of structure e
+
+## Sorting
+PLISRTA|PLISRTA(sort, record, storage, rc)|CALL it to sort the file SORTIN into SORTOUT, as in ' SORT FIELDS=(1,10,CH,A) '; rc is 0, or 16 if it failed
+PLISRTB|PLISRTB(sort, record, storage, rc, e15)|CALL it to sort the records that procedure e15 returns into SORTOUT
+PLISRTC|PLISRTC(sort, record, storage, rc, e35)|CALL it to sort SORTIN, passing each record in order to procedure e35
+PLISRTD|PLISRTD(sort, record, storage, rc, e15, e35)|CALL it to sort the records e15 returns, passing them in order to e35
+
+## Preprocessor
+COMPILEDATE|COMPILEDATE()|preprocessor: the date and time of the compilation
+COMPILETIME|COMPILETIME()|preprocessor: the date and time of the compilation, as DD MMM YY HH.MM.SS
+COUNTER|COUNTER()|preprocessor: 00001, 00002, ...: a new number at each use|%DCL N CHAR; %N = COUNTER(); (00001, then 00002, ...)
+PARMSET|PARMSET(name)|preprocessor: '1'B if the parameter was given in the call of the macro procedure
+QUOTE|QUOTE(s)|preprocessor: s as a string constant, with its quotes doubled

@@ -409,7 +409,23 @@ public final class Pic {
     }
 
     private RuntimeException bad(String s) {
+        if (QUIET.get() != null) return new IllegalArgumentException(s);
         return RT.signal("CONVERSION", "'" + s + "' does not match PICTURE '" + text + "'");
+    }
+
+    private static final ThreadLocal<Boolean> QUIET = new ThreadLocal<>();
+
+    /** VALID: whether s is an edited value of this picture (no condition is raised) */
+    public boolean valid(String s) {
+        QUIET.set(Boolean.TRUE);
+        try {
+            deedit(s);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        } finally {
+            QUIET.remove();
+        }
     }
 
     private String deeditPart(Part pt, String s, int at) {

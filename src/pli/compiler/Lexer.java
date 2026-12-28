@@ -240,7 +240,7 @@ final class Lexer {
             pos += 2;
             int w = suf2 == 'X' ? 4 : suf2 - '0';
             StringBuilder bits = new StringBuilder();
-            for (char d : sb.toString().toCharArray()) {
+            for (char d : sb.toString().replace("_", "").toCharArray()) {
                 int v = Character.digit(d, 16);
                 if (v < 0 || v >= 1 << w)
                     throw new CompileError(startLine, "invalid digit '" + d + "' in bit string constant '" + sb + "'B" + suf2);
@@ -260,6 +260,7 @@ final class Lexer {
             pos += hx ? 2 : 1;
             String t = sb.toString();
             if (hx) {
+                t = t.replace("_", ""); // '0041_0042'WX
                 if (t.length() % 4 != 0) throw new CompileError(startLine, "a WX string needs 4 hexadecimal digits per character");
                 StringBuilder r = new StringBuilder();
                 try {
@@ -272,8 +273,9 @@ final class Lexer {
             out.add(new Token(T.WSTRING, t, startLine));
         } else if (suf == 'X' && !identPart(peek(1))) {
             pos++;
-            String hex = sb.toString();
+            String hex = sb.toString().replace("_", ""); // 'C1_C2'X
             if (hex.length() % 2 != 0) throw new CompileError(startLine, "hex string must have an even number of digits");
+            if (!hex.matches("[0-9A-Fa-f]*")) throw new CompileError(startLine, "invalid hexadecimal string '" + sb + "'X");
             StringBuilder r = new StringBuilder();
             pli.runtime.CharMap cm = CODE_PAGE.get();
             for (int i = 0; i < hex.length(); i += 2) r.append(cm.toChar(Integer.parseInt(hex.substring(i, i + 2), 16)));

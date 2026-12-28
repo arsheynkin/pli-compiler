@@ -225,7 +225,9 @@ public final class Views {
         v.len = len;
         v.avail = avail;
         v.temp = temp;
-        v.snap = slice;
+        // the bytes as the value re-encodes them: data in another form of the same value (a packed sign F
+        // rather than C) is not a change, to be written back over later stores into the storage
+        v.snap = PFile.encode(new Object[] {temp}, x.items[i]);
         Map<Object, View> m = VIEWS.get();
         m.put(temp, v);
         if (temp instanceof PArr) {

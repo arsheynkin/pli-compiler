@@ -682,7 +682,7 @@ final class Completion {
             if (in != null) {
                 for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
                     if (line.isBlank() || line.startsWith("#")) continue;
-                    String[] f = line.split("\\|", 3);
+                    String[] f = line.split("\\|", 4);
                     PliSymbols.Sym b = new PliSymbols.Sym(f[0].trim(), PliSymbols.Kind.BUILTIN);
                     b.signature = f[1].trim();
                     b.doc = f.length > 2 ? f[2].trim() : "";

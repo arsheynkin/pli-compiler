@@ -272,6 +272,11 @@ The IDE has these features:
   dependency can be clicked to open that file at the line.
 * **Examples** opens 44 bundled programs (see `examples/`), and **Help ▸ Quick
   Reference** (F1) summarises the language.
+* **Help ▸ Built-in Functions** (Shift+F1) describes all 323 built-in functions,
+  subroutines and pseudovariables by category, with their arguments and, for about
+  150 of them, an example. Type in its search box to find one by name or by what it
+  does. With the caret on a built-in's name, Shift+F1 opens its page. **Insert** (or
+  Enter, or a double-click) puts a call into the editor.
 * **File ▸ Export Runnable Jar** writes a stand-alone `.jar`.
 
 ## Command-line compiler
@@ -1512,7 +1517,22 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   `JULIANTOSMF`, `SMFTOJULIAN` (SMF's packed `0cyydddF`), `STCKTODATE(x [, pattern])`
   (a z/OS store-clock value).
 * **Program information:** `SOURCEFILE()`, `SOURCELINE()`, `ISMAIN()`, `MAINNAME()`,
-  `CODEPAGE()` (819, or the page of `DEFAULT(EBCDIC)`).
+  `PACKAGENAME()`, `CODEPAGE()` (819, or the page of `DEFAULT(EBCDIC)`).
+* **Arrays and structures:** `INARRAY(x, a)`, `BINSEARCH(a, x [, n [, m]])` (a sorted
+  array; the result counts from 1), `CALL QUICKSORT(a)` (in place), and
+  `ALLCOMPARE(s, t [, 'op'])`, which compares two structures member by member. The
+  arrays are one-dimensional, of `FIXED`, `FLOAT`, `CHARACTER` or `BIT` elements.
+* **Casts:** `SIGNED(x [, p [, q]])`, `UNSIGNED(x [, p])`, `ISIGNED(x)` and
+  `IUNSIGNED(x)` (the same bits, as a signed or unsigned integer), `PRECVAL(x)` and
+  `SCALEVAL(x)`. `VALID(x)` tells whether a `PICTURE` or `FIXED DECIMAL` variable holds
+  valid data: one read through a `BASED` overlay (a record) can hold any bytes.
+* **More buffers:** `MEMINDEX`, `MEMSEARCH`, `MEMSEARCHR`, `MEMVERIFY`, `MEMVERIFYR`,
+  `MEMCOLLAPSE`, `MEMSQUEEZE`, `MEMREPLACE`, and `CHECKSUM(q, n)`, the checksum of
+  z/Architecture's `CKSM` instruction.
+* **Unicode:** UTF-8 in `CHARACTER` and UTF-16 in `WIDECHAR` strings: `ULENGTH`,
+  `ULENGTH8`, `ULENGTH16`, `UPOS`, `USUBSTR`, `UVALID`, `UWIDTH`, `USUPPLEMENTARY`,
+  `UTF8STG`, `UTF8TOCHAR` and `UTF8TOWCHAR`.
+* Hexadecimal constants may have underscores between the digits: `'C1_C2'X`.
 * `SUM` and `PROD` also take `BIT` arrays (each element as a number, so `SUM` of a
   `BIT(1)` array counts its `'1'B`s), `COMPLEX` arrays, and array expressions such as
   `SUM(M(I,*) * N(*,J))`.

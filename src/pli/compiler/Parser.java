@@ -132,6 +132,7 @@ final class Parser {
      */
     private void parsePackage(Program prog) {
         String pkg = next().text;
+        prog.packageName = pkg;
         int line = next().line;
         next(); // PACKAGE
         while (!at(";")) {

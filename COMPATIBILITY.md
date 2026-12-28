@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 153 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 154 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -187,24 +187,21 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.
 * **Built-in functions missing.** IBM's current Language Reference names about 400
-  built-in functions, subroutines and pseudovariables; about 140 of them are not here yet:
-  * Memory: the `MEM...` family (`MEMINDEX`, `MEMSEARCH`, `MEMVERIFY`, `MEMREPLACE`,
-    `MEMCONVERT`, `MEMCU..`), `CHECKSUM`, `CS`, `CDS`, `LOCNEWSPACE`, `LOCNEWVALUE`,
-    `LOCSTG`, `LOCVAL`, `ALLOCSIZE`, `ALLOCNEXT`, `AVAILABLEAREA`, `CHECKSTG`, `ALLOC31`,
-    and the `OFFSET...` arithmetic.
-  * Strings and arrays: `ALLCOMPARE`, `INARRAY`, `BINSEARCH`, `QUICKSORT` (and their
-    `X` forms), `HBOUNDACROSS`, `LBOUNDACROSS`, `REGEX`, `EDIT`, `PICSPEC`, `MPSTR`,
-    `FOLDEDFULLMATCH`, `FOLDEDSIMPLEMATCH`, `VALID`, `VALIDVALUE`, `BYTELENGTH`.
-  * Unicode: `ULENGTH`, `UPOS`, `USUBSTR`, `UVALID`, `UWIDTH`, `UHIGH`, `ULOW`,
-    `USUPPLEMENTARY`, `UTF8STG`, `UTF8TOCHAR`, `UTF8TOWCHAR`, `WHIGH`, `WLOW`,
-    `WSCOLLAPSE`, `WSREPLACE`, and the `...8` and `...16` forms of `BASE64...`, `HEX`,
-    `HEXDECODE` and `HEXIMAGE`; also `CHARGRAPHIC`.
-  * Numbers: `SCALE`, `SCALEVAL`, `PRECVAL`, `SIGNED`, `UNSIGNED`, `ISIGNED`,
-    `IUNSIGNED`.
+  built-in functions, subroutines and pseudovariables; about 110 of them are not here yet:
+  * Memory: `MEMCONVERT`, `MEMCU12`–`MEMCU42`, `CS`, `CDS`, `LOCNEWSPACE`,
+    `LOCNEWVALUE`, `LOCSTG`, `LOCVAL`, `ALLOCSIZE`, `ALLOCNEXT`, `AVAILABLEAREA`,
+    `CHECKSTG`, `ALLOC31`, and the `OFFSET...` arithmetic.
+  * Strings and arrays: `BINSEARCHX` and `QUICKSORTX` (with a compare function),
+    `HBOUNDACROSS`, `LBOUNDACROSS`, `REGEX`, `EDIT`, `PICSPEC`, `MPSTR`,
+    `FOLDEDFULLMATCH`, `FOLDEDSIMPLEMATCH`, `VALIDVALUE`.
+  * Unicode: the `UCHAR` type and its `BYTELENGTH`, `UHIGH` and `ULOW`; `WHIGH`, `WLOW`,
+    `WSCOLLAPSE`, `WSREPLACE`, the `...8` and `...16` forms of `BASE64...`, `HEX`,
+    `HEXDECODE` and `HEXIMAGE`, and `CHARGRAPHIC`.
+  * Numbers: `SCALE`.
   * Conditions and program information: `ONAREA`, `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR`,
     `ONOFFSET`, `ONLINE`, `ONTEXT`, `ONGSOURCE`, `ONUCHAR`, `ONUSOURCE`, `ONCONDCOND`,
-    `ONCONDID`, `ONPACKAGE`, `ONPROCEDURE`, `ONSUBCODE2`, `PACKAGENAME`, `THREADID`,
-    `ENTRYADDR`, `NULLENTRY`, `VARGLIST`, `VARGSIZE`, `INDICATORS`, `SYSTEM`.
+    `ONCONDID`, `ONPACKAGE`, `ONPROCEDURE`, `ONSUBCODE2`, `THREADID`, `ENTRYADDR`,
+    `NULLENTRY`, `VARGLIST`, `VARGSIZE`, `INDICATORS`, `SYSTEM`.
   * Workstation files: `FILEOPEN`, `FILEREAD`, `FILEWRITE`, `FILESEEK`, `FILETELL`,
     `FILEID`, `FILENEW`, `FILEDDINT`, `FILEDDTEST`, `FILEDDWORD`.
   * z/OS only, with nothing to stand for here: `STACKADDR`, `REG12`, `GETJCLSYMBOL`,
@@ -213,11 +210,18 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
     `PLITRAN11`–`PLITRAN22`, and the XML parsers `PLISAXC` and `PLISAXD`, which use
     z/OS XML System Services. `XMLSCRUB16` is missing too, since `WIDECHAR` text has no
     byte layout here.
+  * Constants: `'FF'XN` and `'FF'XU` (hexadecimal integers) and `1011B` (binary fixed
+    point) are not supported.
 * **Built-in functions that differ:**
   * `ONCOUNT` is always 0, and `ONSUBCODE` is 0 except after the JSON built-ins find
     invalid text. `SAMEKEY` is always `'0'B` (keys
     are unique here).
   * `UTF8` ignores its code page: `CHARACTER` text is Latin-1.
+  * `PRECVAL` of a `FLOAT` value gives its precision in decimal digits (16 for
+    `FLOAT BIN(53)`), since that is how plic records it.
+  * `VALID` can only be `'0'B` for data read through a `BASED` overlay: a variable of
+    its own always holds a valid value here. `UTF8TOCHAR` turns a character that
+    Latin-1 (or the EBCDIC code page) lacks into `'1A'X`.
   * `PLISRTA`–`PLISRTD` compare `CH` fields in the order of their bytes: ASCII
     (Latin-1) by default, EBCDIC with `DEFAULT(EBCDIC)`. Only
     the formats `CH`, `AC`, `BI`, `FI`, `PD`, `ZD` and `FS` are supported, on whole

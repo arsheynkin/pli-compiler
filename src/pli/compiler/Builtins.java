@@ -170,6 +170,33 @@ final class Builtins {
         def(2, 2, "ROUNDTOEVEN");
         def(1, 1, "POPCNT", "ICLZ", "PRED", "SUCC", "PLACES", "RADIX", "MAXEXP", "MINEXP", "MAXVAL", "MINVAL");
         def(0, 0, "SOURCEFILE", "SOURCELINE", "ISMAIN");
+        // batch 2: buffers, Unicode, arrays, casts
+        simple("MEMINDEX", "memIndex", 3, "PJQJ", 'L');
+        simple("MEMSEARCH", "memSearch", 3, "PJS", 'L');
+        simple("MEMSEARCHR", "memSearchr", 3, "PJS", 'L');
+        simple("MEMVERIFY", "memVerify", 3, "PJS", 'L');
+        simple("MEMVERIFYR", "memVerifyr", 3, "PJS", 'L');
+        simple("MEMCOLLAPSE", "memCollapse", 5, "PJPJSJ", 'L');
+        simple("MEMSQUEEZE", "memSqueeze", 5, "PJPJSJ", 'L');
+        simple("MEMREPLACE", "memReplace", 8, "PJPJPJPJJJ", 'L');
+        simple("CHECKSUM", "checksum", 2, "PJ", 'L');
+        simple("ULENGTH", "ulength", 1, "U", 'J');
+        simple("ULENGTH8", "ulength8", 1, "U", 'J');
+        simple("ULENGTH16", "ulength16", 1, "U", 'J');
+        simple("UPOS", "upos", 2, "UJ", 'J');
+        simple("USUBSTR", "usubstr", 3, "UJJ", 'U');
+        simple("UVALID", "uvalid", 1, "U", 'J');
+        simple("UWIDTH", "uwidth", 2, "UJ", 'J');
+        simple("USUPPLEMENTARY", "usupplementary", 1, "U", 'J');
+        simple("UTF8TOCHAR", "utf8ToChar", 1, "SJ", 'S');
+        simple("UTF8TOWCHAR", "utf8ToWchar", 1, "S", 'W');
+        simple("UTF8STG", "utf8Stg", 1, "S", 'J');
+        def(2, 2, "INARRAY");
+        def(2, 4, "BINSEARCH");
+        def(1, 1, "QUICKSORT", "ISIGNED", "IUNSIGNED", "PRECVAL", "SCALEVAL", "VALID");
+        def(2, 3, "ALLCOMPARE");
+        def(1, 3, "SIGNED", "UNSIGNED");
+        def(0, 0, "PACKAGENAME");
     }
 
     /**
@@ -204,7 +231,7 @@ final class Builtins {
     static boolean isSubroutine(String n) {
         return n.equals("PLIRETC") || n.equals("PLIFREE") || n.equals("PLIMOVE") || n.equals("PLIOVER") || n.equals("PLIFILL")
                 || n.equals("PLIDUMP") || n.equals("PLISAXA") || n.equals("PLISAXB") || n.startsWith("PLISRT")
-                || n.equals("PLIASCII") || n.equals("PLIEBCDIC");
+                || n.equals("PLIASCII") || n.equals("PLIEBCDIC") || n.equals("QUICKSORT");
     }
 
     static boolean isBuiltin(String name) {
@@ -328,6 +355,62 @@ final class Builtins {
                 e.line = line;
                 break;
             }
+            case "PRECVAL": case "SCALEVAL": {
+                Type x = TypeRules.arithOperand(res.resolveExpr(a.get(0), b, ctx, false), line).unpictured();
+                if (x.kind == Kind.CPLX) x = Type.FLT16;
+                Type.BinScale bs = x.kind == Kind.BIN ? x.binScale() : null;
+                long v;
+                if (n.equals("PRECVAL")) v = bs != null ? bs.p : x.prec;
+                else v = x.kind == Kind.FLT ? 0 : bs != null ? bs.q : x.kind == Kind.DEC ? x.scale : 0;
+                e = v < 0 ? new Unary("-", num(String.valueOf(-v), line)) : num(String.valueOf(v), line);
+                e.line = line;
+                target = Type.BIN31;
+                break;
+            }
+            case "PACKAGENAME": {
+                String name = res.packageName;
+                if (name == null) {
+                    Symbols.Proc p = ctx.proc();
+                    while (p != null && p.parentProc != null) p = p.parentProc;
+                    name = p == null ? "" : p.name;
+                }
+                e = new StrLit(name.toUpperCase(), false);
+                e.line = line;
+                target = Type.chr(name.length(), false);
+                break;
+            }
+            case "ALLCOMPARE": {
+                // the leaves of x and y compared one by one, the results joined with &
+                String op = "=";
+                if (a.size() > 2) {
+                    if (!(a.get(2) instanceof StrLit) || ((StrLit) a.get(2)).bit)
+                        throw new CompileError(line, "ALLCOMPARE: the third argument must be a constant such as 'LT'");
+                    String z = ((StrLit) a.get(2)).value.trim().toUpperCase();
+                    switch (z) {
+                        case "EQ": op = "="; break;
+                        case "NE": op = "^="; break;
+                        case "LT": op = "<"; break;
+                        case "LE": op = "<="; break;
+                        case "GT": op = ">"; break;
+                        case "GE": op = ">="; break;
+                        default: throw new CompileError(line, "ALLCOMPARE: the comparison must be EQ, NE, LT, LE, GT or GE, not '" + z + "'");
+                    }
+                }
+                List<Ref> xs = res.leafRefsOf(a.get(0), b, ctx, raw, line), ys = res.leafRefsOf(a.get(1), b, ctx, raw, line);
+                if (xs.size() != ys.size())
+                    throw new CompileError(line, "ALLCOMPARE needs two structures with the same number of elementary members (" + xs.size() + " and " + ys.size() + ")");
+                e = null;
+                for (int i = 0; i < xs.size(); i++) {
+                    Expr c = bin(op, xs.get(i), ys.get(i), line);
+                    if (res.isArrayLeaf(xs.get(i))) {
+                        Ref all = new Ref(new ArrayList<>(List.of("ALL")), new ArrayList<>(List.of(c)));
+                        all.line = line;
+                        c = all;
+                    }
+                    e = e == null ? c : bin("&", e, c, line);
+                }
+                break;
+            }
             case "PLACES": case "RADIX": case "MAXEXP": case "MINEXP": {
                 Type x = TypeRules.arithOperand(res.resolveExpr(a.get(0), b, ctx, false), line);
                 if (x.kind != Kind.FLT) throw new CompileError(line, raw + " needs a REAL FLOAT value");
@@ -353,6 +436,34 @@ final class Builtins {
         r.extra = target;
         Type t = res.resolveExpr(e, b, ctx, false);
         return target != null ? target : t;
+    }
+
+    static final Type WCHARVAR = Type.chr(32767, true, Type.WIDE);
+
+    /**
+     * how INARRAY, BINSEARCH and QUICKSORT compare elements of type e (as they are held in a PArr):
+     * 'L' (long), 'U' (unsigned long), 'D' (double), 'B' (BigDecimal), 'S' (string); 0 if they cannot
+     */
+    static char sortKind(Type e) {
+        if (e.numericPic()) return 0;
+        switch (e.kind) {
+            case BIN: return e.decimalBase && e.ord() == null ? 0 : (e.flags & Type.UNSIGNED) != 0 ? 'U' : 'L';
+            case FLT: return 'D';
+            case DEC: return 'B';
+            case CHAR: case BIT: return 'S';
+            default: return 0;
+        }
+    }
+
+    /** ISIGNED, IUNSIGNED, POPCNT ...: x as a FIXED BINARY integer (x itself if it is one) */
+    static Type integerSource(Type x0, String raw, int line) {
+        Type x = TypeRules.arithOperand(x0, line);
+        if (x.kind == Kind.CPLX) throw new CompileError(line, raw + " needs a REAL value");
+        x = x.unpictured();
+        if (x.kind == Kind.BIN && !x.decimalBase && x.binScale() == null) return x;
+        Type c = conversion("FIXEDBIN", x, null, null, raw, line);
+        Type.BinScale bs = c.binScale();
+        return Type.bin(bs != null ? bs.p : c.prec);
     }
 
     private static Binary bin(String op, Expr l, Expr r, int line) {
@@ -479,21 +590,23 @@ final class Builtins {
         }
         Type special = resolveSpecial(res, r, n, raw, b, ctx);
         if (special != null) return special;
-        boolean arrayFirst = n.equals("SUM") || n.equals("PROD") || n.equals("HBOUND") || n.equals("LBOUND") || n.equals("DIM");
+        int arrayAt = n.equals("SUM") || n.equals("PROD") || n.equals("HBOUND") || n.equals("LBOUND") || n.equals("DIM")
+                || n.equals("BINSEARCH") || n.equals("QUICKSORT") ? 0 : n.equals("INARRAY") ? 1 : -1;
+        boolean arrayFirst = arrayAt == 0;
         List<Type> t = new ArrayList<>();
         for (int i = 0; i < a.size(); i++) {
-            Type ti = res.resolveExpr(a.get(i), b, ctx, arrayFirst && i == 0);
+            Type ti = res.resolveExpr(a.get(i), b, ctx, i == arrayAt);
             if (ti.kind == Kind.VOID) throw new CompileError(r.line, "argument " + (i + 1) + " of " + raw + " has no value");
             Simple si = SIMPLE.get(n);
-            boolean ptrArg = si != null && i < si.args.length() && si.args.charAt(i) == 'P' && ti.kind == Kind.PTR;
-            if (!ti.isData() && !(arrayFirst && i == 0) && !ptrArg)
+            boolean ptrArg = si != null && i < si.args.length() && "PQ".indexOf(si.args.charAt(i)) >= 0 && ti.kind == Kind.PTR;
+            if (!ti.isData() && i != arrayAt && !ptrArg)
                 throw new CompileError(r.line, "argument " + (i + 1) + " of " + raw + " cannot be a " + ti);
             t.add(ti);
         }
-        if (arrayFirst) {
-            Expr x = a.get(0);
+        if (arrayAt >= 0) {
+            Expr x = a.get(arrayAt);
             if (!(x instanceof Ref) || ((Ref) x).kind != RefKind.ARRAY)
-                throw new CompileError(r.line, raw + " needs an array (without subscripts) as its first argument");
+                throw new CompileError(r.line, raw + " needs an array (without subscripts) as its " + (arrayAt == 0 ? "first" : "second") + " argument");
         }
         int line = r.line;
         Simple sm = SIMPLE.get(n);
@@ -502,15 +615,22 @@ final class Builtins {
                 char k = sm.args.charAt(i);
                 if (k == 'P') {
                     if (t.get(i).kind != Kind.PTR) throw new CompileError(line, "argument " + (i + 1) + " of " + raw + " must be a POINTER");
-                } else if (k == 'S') {
-                    if (!t.get(i).isString() && !t.get(i).isNumeric())
-                        throw new CompileError(line, "argument " + (i + 1) + " of " + raw + " must be a string");
+                } else if (k == 'S' || k == 'Q' && t.get(i).kind != Kind.PTR) {
+                    if (!t.get(i).isString() && !t.get(i).isNumeric() || t.get(i).wide())
+                        throw new CompileError(line, "argument " + (i + 1) + " of " + raw + " must be a CHARACTER string");
+                } else if (k == 'U') {
+                    if (t.get(i).kind != Kind.CHAR || (t.get(i).flags & Type.GRAPHIC) != 0)
+                        throw new CompileError(line, "argument " + (i + 1) + " of " + raw + " must be a CHARACTER or WIDECHAR string");
+                } else if (k == 'Q') {
+                    // a pointer
                 } else {
                     TypeRules.arithOperand(t.get(i), line);
                 }
             }
             switch (sm.ret) {
                 case 'S': return sm.len > 0 ? Type.chr(sm.len, false) : Type.CHARVAR;
+                case 'W': return WCHARVAR;
+                case 'U': return t.get(0).wide() ? WCHARVAR : Type.CHARVAR;
                 case 'B': return Type.bit(1);
                 case 'J': return Type.BIN31;
                 case 'L': return Type.bin(63);
@@ -519,6 +639,49 @@ final class Builtins {
             }
         }
         switch (n) {
+            case "INARRAY": case "BINSEARCH": case "QUICKSORT": {
+                int at = n.equals("INARRAY") ? 1 : 0;
+                Ref arr = (Ref) a.get(at);
+                if (arr.var == null || arr.var.dims == null || arr.var.dims.size() != 1)
+                    throw new CompileError(line, raw + " needs a one-dimensional array");
+                Type e = t.get(at);
+                if (sortKind(e) == 0)
+                    throw new CompileError(line, raw + ": the elements must be FIXED, FLOAT, CHARACTER or BIT (not " + e + ")");
+                if (!n.equals("QUICKSORT")) {
+                    Type key = t.get(1 - at);
+                    if (sortKind(e) == 'S' ? !key.isString() && !key.isNumeric() : !key.isNumeric())
+                        throw new CompileError(line, raw + ": the value searched for cannot be compared with the elements (" + key + ")");
+                    for (int i = 2; i < t.size(); i++) TypeRules.arithOperand(t.get(i), line);
+                }
+                if (n.equals("QUICKSORT") && arr.var.based)
+                    throw new CompileError(line, "QUICKSORT of a BASED array is not supported");
+                return n.equals("INARRAY") ? Type.bit(1) : n.equals("BINSEARCH") ? Type.bin(63) : Type.VOID;
+            }
+            case "SIGNED": case "UNSIGNED": {
+                Type c = conversion("FIXEDBIN", t.get(0), a.size() > 1 ? needConst(r, 1) : null, a.size() > 2 ? needConst(r, 2) : null, raw, line);
+                Type.BinScale bs = c.binScale();
+                if (n.equals("SIGNED")) {
+                    if ((c.flags & Type.UNSIGNED) == 0) return c;
+                    return Type.bin(Math.min(63, c.prec));
+                }
+                if (bs != null && bs.q != 0) throw new CompileError(line, "UNSIGNED needs an integer (no scale factor)");
+                int p = bs != null ? bs.p : c.prec;
+                if ((c.flags & Type.UNSIGNED) == 0 && a.size() == 1 && (p == 7 || p == 15 || p == 31 || p == 63)) p++;
+                return Type.binUnsigned(Math.min(64, p));
+            }
+            case "ISIGNED": case "IUNSIGNED": {
+                Type x = integerSource(t.get(0), raw, line);
+                boolean uns = (x.flags & Type.UNSIGNED) != 0;
+                int p = x.prec;
+                if (n.equals("ISIGNED")) return Type.bin(uns && (p == 8 || p == 16 || p == 32 || p == 64) ? p - 1 : Math.min(p, 63));
+                return Type.binUnsigned(!uns && (p == 7 || p == 15 || p == 31 || p == 63) ? p + 1 : p);
+            }
+            case "VALID": {
+                Type x = t.get(0);
+                if (!(a.get(0) instanceof Ref) || !(x.numericPic() || x.kind == Kind.DEC || x.kind == Kind.BIN && x.decimalBase && x.ord() == null))
+                    throw new CompileError(line, "VALID needs a PICTURE or FIXED DECIMAL variable");
+                return Type.bit(1);
+            }
             case "FIXEDBIN": case "FIXEDDEC": case "FLOATBIN": case "FLOATDEC":
                 return conversion(n, t.get(0), a.size() > 1 ? needConst(r, 1) : null, a.size() > 2 ? needConst(r, 2) : null, raw, line);
             case "ROUNDTOEVEN": {
@@ -645,7 +808,8 @@ final class Builtins {
             case "BIT": {
                 if (a.size() > 1) return Type.bit(needConst(r, 1));
                 Type x = t.get(0);
-                if (x.kind == Kind.BIN) return Type.bit(x.prec);
+                if (x.kind == Kind.BIN) return Type.bit(x.decimalBase ? Math.min(63, (int) Math.ceil(x.prec * 3.32)) : x.prec);
+                if (x.kind == Kind.DEC) return Type.bit(Math.min(63, (int) Math.ceil(Math.max(1, x.prec - Math.max(0, x.scale)) * 3.32)));
                 if (x.kind == Kind.BOOL) return Type.bit(1);
                 if (x.kind == Kind.BIT) return x;
                 return Type.bit(-1);

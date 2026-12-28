@@ -361,9 +361,44 @@ public final class RTX {
         return sb.toString();
     }
 
-    public static BigDecimal picValueB(String chars, String pic) { return new BigDecimal(Pic.of(pic).deedit(chars)); }
+    public static BigDecimal picValueB(String chars, String pic) {
+        if (VALIDATING.get() != null && !Pic.of(pic).valid(chars)) {
+            validNote();
+            return BigDecimal.ZERO;
+        }
+        return new BigDecimal(Pic.of(pic).deedit(chars));
+    }
 
-    public static double picValueD(String chars, String pic) { return Double.parseDouble(Pic.of(pic).deedit(chars)); }
+    public static double picValueD(String chars, String pic) {
+        if (VALIDATING.get() != null && !Pic.of(pic).valid(chars)) {
+            validNote();
+            return 0;
+        }
+        return Double.parseDouble(Pic.of(pic).deedit(chars));
+    }
+
+    // ----------------------------------------------- VALID
+
+    /** while VALID(x) reads x: whether bad data was found ([0] is 1) */
+    private static final ThreadLocal<int[]> VALIDATING = new ThreadLocal<>();
+
+    public static void validBegin() { VALIDATING.set(new int[1]); }
+
+    static boolean validating() { return VALIDATING.get() != null; }
+
+    public static String validEnd() {
+        int[] v = VALIDATING.get();
+        VALIDATING.remove();
+        return v != null && v[0] != 0 ? "0" : "1";
+    }
+
+    /** bad data was found: true (and noted) while VALID reads its argument, else false (raise the condition) */
+    static boolean validNote() {
+        int[] v = VALIDATING.get();
+        if (v == null) return false;
+        v[0] = 1;
+        return true;
+    }
 
     // ==================================================================== ordinals
 
@@ -1212,4 +1247,361 @@ public final class RTX {
     public static String stckToDate(long x, String p) {
         return format(java.time.LocalDateTime.of(1900, 1, 1, 0, 0).plus(x >>> 12, java.time.temporal.ChronoUnit.MICROS), p);
     }
+
+    // ============================================================ IBM built-ins, batch 2
+
+    // ----------------------------------------------- MEM...: strings held in buffers
+
+    private static String bufText(Object p, long n, String fn) {
+        byte[] b = source(p, n, fn);
+        return CharMap.rep.chars(b, 0, b.length);
+    }
+
+    /** MEMINDEX(p, n, x) and MEMINDEX(p, n, q, m): where x (the m bytes at q) first occurs in the n bytes at p; 0 if not */
+    public static long memIndex(Object p, long n, String x) {
+        if (n == 0 || x.isEmpty()) return 0;
+        return bufText(p, n, "MEMINDEX").indexOf(x) + 1;
+    }
+
+    public static long memIndex(Object p, long n, String x, long m) {
+        return memIndex(p, n, x.substring(0, (int) Math.max(0, Math.min(m, x.length()))));
+    }
+
+    public static long memIndex(Object p, long n, Object q, long m) {
+        if (n == 0 || m <= 0) return 0;
+        return memIndex(p, n, bufText(q, m, "MEMINDEX"));
+    }
+
+    public static long memSearch(Object p, long n, String x) {
+        if (n == 0 || x.isEmpty()) return 0;
+        String b = bufText(p, n, "MEMSEARCH");
+        for (int i = 0; i < b.length(); i++) if (x.indexOf(b.charAt(i)) >= 0) return i + 1;
+        return 0;
+    }
+
+    public static long memSearchr(Object p, long n, String x) {
+        if (n == 0 || x.isEmpty()) return 0;
+        String b = bufText(p, n, "MEMSEARCHR");
+        for (int i = b.length() - 1; i >= 0; i--) if (x.indexOf(b.charAt(i)) >= 0) return i + 1;
+        return 0;
+    }
+
+    public static long memVerify(Object p, long n, String x) {
+        if (n == 0 || x.isEmpty()) return 0;
+        String b = bufText(p, n, "MEMVERIFY");
+        for (int i = 0; i < b.length(); i++) if (x.indexOf(b.charAt(i)) < 0) return i + 1;
+        return 0;
+    }
+
+    public static long memVerifyr(Object p, long n, String x) {
+        if (n == 0 || x.isEmpty()) return 0;
+        String b = bufText(p, n, "MEMVERIFYR");
+        for (int i = b.length() - 1; i >= 0; i--) if (x.indexOf(b.charAt(i)) < 0) return i + 1;
+        return 0;
+    }
+
+    /** MEMCOLLAPSE(p, m, q, n, z [, i]): COLLAPSE of the n bytes at q, written to the m bytes at p (see BASE64ENCODE) */
+    public static long memCollapse(Object p, long m, Object q, long n, String z) { return memCollapse(p, m, q, n, z, 1); }
+
+    public static long memCollapse(Object p, long m, Object q, long n, String z, long i) {
+        String r = squash(bufText(q, n, "MEMCOLLAPSE"), z, Math.max(i, 1), true, "MEMCOLLAPSE");
+        return target(p, m, CharMap.rep.bytes(r), "MEMCOLLAPSE");
+    }
+
+    public static long memSqueeze(Object p, long m, Object q, long n, String z) { return memSqueeze(p, m, q, n, z, 1); }
+
+    public static long memSqueeze(Object p, long m, Object q, long n, String z, long i) {
+        String r = squash(bufText(q, n, "MEMSQUEEZE"), z, Math.max(i, 1), false, "MEMSQUEEZE");
+        return target(p, m, CharMap.rep.bytes(r), "MEMSQUEEZE");
+    }
+
+    /** MEMREPLACE(p, m, q, n, f, x, t, y [, s [, i]]): REPLACE on buffers: the x bytes at f by the y bytes at t */
+    public static long memReplace(Object p, long m, Object q, long n, Object f, long x, Object t, long y) {
+        return memReplace(p, m, q, n, f, x, t, y, 1, 1);
+    }
+
+    public static long memReplace(Object p, long m, Object q, long n, Object f, long x, Object t, long y, long s) {
+        return memReplace(p, m, q, n, f, x, t, y, s, 1);
+    }
+
+    public static long memReplace(Object p, long m, Object q, long n, Object f, long x, Object t, long y, long s, long i) {
+        if (i < 0) throw RT.signal("ERROR", "MEMREPLACE: the number of replacements is negative (" + i + ")");
+        if (s < 1 || s > n + 1) return target(p, m, new byte[0], "MEMREPLACE");
+        byte[] src = source(q, n, "MEMREPLACE"), from = source(f, x, "MEMREPLACE"), to = source(t, y, "MEMREPLACE");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        out.write(src, 0, (int) s - 1);
+        int at = (int) s - 1;
+        long done = 0;
+        while (from.length > 0 && (i == 0 || done < i)) {
+            int k = indexOf(src, from, at);
+            if (k < 0) break;
+            out.write(src, at, k - at);
+            out.write(to, 0, to.length);
+            at = k + from.length;
+            done++;
+        }
+        out.write(src, at, src.length - at);
+        return target(p, m, out.toByteArray(), "MEMREPLACE");
+    }
+
+    private static int indexOf(byte[] b, byte[] x, int from) {
+        outer:
+        for (int i = from; i + x.length <= b.length; i++) {
+            for (int j = 0; j < x.length; j++) if (b[i + j] != x[j]) continue outer;
+            return i;
+        }
+        return -1;
+    }
+
+    /**
+     * CHECKSUM(q, n): the checksum of the n bytes at q, as z/Architecture's CKSM instruction makes it: the
+     * 4-byte words (the last one padded with zeros) added with the carry out of bit 0 added back in
+     */
+    public static long checksum(Object q, long n) {
+        byte[] b = source(q, n, "CHECKSUM");
+        long sum = 0;
+        for (int i = 0; i < b.length; i += 4) {
+            long w = 0;
+            for (int j = 0; j < 4; j++) w = w << 8 | (i + j < b.length ? b[i + j] & 0xFF : 0);
+            sum += w;
+            if (sum > 0xFFFFFFFFL) sum = (sum & 0xFFFFFFFFL) + 1;
+        }
+        return sum;
+    }
+
+    // ----------------------------------------------- Unicode: UTF-8 in CHARACTER, UTF-16 in WIDECHAR
+
+    /** the bytes of a CHARACTER string holding UTF-8 */
+    private static byte[] utf8b(String x) { return CharMap.rep.bytes(x); }
+
+    /** the length of the UTF-8 character at b[i], or 0 if it is not a valid one */
+    private static int utf8Char(byte[] b, int i) {
+        int c = b[i] & 0xFF, n;
+        if (c < 0x80) return 1;
+        if (c >= 0xC2 && c <= 0xDF) n = 2;
+        else if (c >= 0xE0 && c <= 0xEF) n = 3;
+        else if (c >= 0xF0 && c <= 0xF4) n = 4;
+        else return 0;
+        if (i + n > b.length) return 0;
+        for (int k = 1; k < n; k++) if ((b[i + k] & 0xC0) != 0x80) return 0;
+        int c1 = b[i + 1] & 0xFF;
+        if (c == 0xE0 && c1 < 0xA0 || c == 0xED && c1 > 0x9F || c == 0xF0 && c1 < 0x90 || c == 0xF4 && c1 > 0x8F) return 0;
+        return n;
+    }
+
+    /** the start (0-based) of each UTF-8 character of x; ERROR if x is not valid UTF-8 */
+    private static int[] utf8Starts(String x, String fn) {
+        byte[] b = utf8b(x);
+        int[] st = new int[b.length + 1];
+        int n = 0;
+        for (int i = 0; i < b.length; ) {
+            int w = utf8Char(b, i);
+            if (w == 0) throw RT.signal("ERROR", fn + ": the string is not valid UTF-8 (at byte " + (i + 1) + ")");
+            st[n++] = i;
+            i += w;
+        }
+        st[n] = b.length;
+        return java.util.Arrays.copyOf(st, n + 1); // the last is the end
+    }
+
+    private static void utf16Check(String x, String fn) {
+        int k = uvalidW0(x);
+        if (k != 0) throw RT.signal("ERROR", fn + ": the string is not valid UTF-16 (at position " + k + ")");
+    }
+
+    public static long ulength(String x) { return utf8Starts(x, "ULENGTH").length - 1; }
+
+    public static long ulengthW(String x) {
+        utf16Check(x, "ULENGTH");
+        return x.codePointCount(0, x.length());
+    }
+
+    public static long ulength8(String x) { return x.length(); }
+
+    public static long ulength8W(String x) {
+        utf16Check(x, "ULENGTH8");
+        return x.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    }
+
+    public static long ulength16(String x) { return utf8Decode(x, "ULENGTH16").length(); }
+
+    public static long ulength16W(String x) { return x.length(); }
+
+    public static long upos(String x, long n) {
+        int[] st = utf8Starts(x, "UPOS");
+        return n < 1 || n > st.length - 1 ? 0 : st[(int) n - 1] + 1;
+    }
+
+    public static long uposW(String x, long n) {
+        utf16Check(x, "UPOS");
+        if (n < 1 || n > x.codePointCount(0, x.length())) return 0;
+        return x.offsetByCodePoints(0, (int) n - 1) + 1;
+    }
+
+    public static String usubstr(String x, long i, long j) {
+        int[] st = utf8Starts(x, "USUBSTR");
+        int count = st.length - 1;
+        if (i < 1 || j < 0 || i + j - 1 > count)
+            throw RT.signal("ERROR", "USUBSTR(x, " + i + ", " + j + "): outside the " + count + " UTF-8 characters of x");
+        byte[] b = utf8b(x);
+        int from = st[(int) i - 1], to = st[(int) (i + j - 1)];
+        return CharMap.rep.chars(b, from, to - from);
+    }
+
+    public static String usubstrW(String x, long i, long j) {
+        utf16Check(x, "USUBSTR");
+        int count = x.codePointCount(0, x.length());
+        if (i < 1 || j < 0 || i + j - 1 > count)
+            throw RT.signal("ERROR", "USUBSTR(x, " + i + ", " + j + "): outside the " + count + " UTF-16 characters of x");
+        int from = x.offsetByCodePoints(0, (int) i - 1);
+        return x.substring(from, x.offsetByCodePoints(from, (int) j));
+    }
+
+    /** UVALID(x): 0 if x is valid UTF-8, else the position of the first byte that is not */
+    public static long uvalid(String x) {
+        byte[] b = utf8b(x);
+        for (int i = 0; i < b.length; ) {
+            int w = utf8Char(b, i);
+            if (w == 0) return i + 1;
+            i += w;
+        }
+        return 0;
+    }
+
+    public static long uvalidW(String x) { return uvalidW0(x); }
+
+    private static int uvalidW0(String x) {
+        for (int i = 0; i < x.length(); i++) {
+            char c = x.charAt(i);
+            if (Character.isHighSurrogate(c)) {
+                if (i + 1 >= x.length() || !Character.isLowSurrogate(x.charAt(i + 1))) return i + 1;
+                i++;
+            } else if (Character.isLowSurrogate(c)) {
+                return i + 1;
+            }
+        }
+        return 0;
+    }
+
+    public static long uwidth(String x, long n) {
+        int[] st = utf8Starts(x, "UWIDTH");
+        return n < 1 || n > st.length - 1 ? 0 : st[(int) n] - st[(int) n - 1];
+    }
+
+    public static long uwidthW(String x, long n) {
+        long k = uposW(x, n);
+        return k == 0 ? 0 : Character.charCount(x.codePointAt((int) k - 1));
+    }
+
+    /** USUPPLEMENTARY(x): the position of the first character outside the Basic Multilingual Plane; 0 if none */
+    public static long usupplementary(String x) {
+        byte[] b = utf8b(x);
+        for (int i = 0; i < b.length; i++) if ((b[i] & 0xF8) == 0xF0) return i + 1;
+        return 0;
+    }
+
+    public static long usupplementaryW(String x) {
+        for (int i = 0; i < x.length(); i++) if (Character.isHighSurrogate(x.charAt(i))) return i + 1;
+        return 0;
+    }
+
+    private static String utf8Decode(String x, String fn) {
+        utf8Starts(x, fn); // checks it
+        return new String(utf8b(x), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** UTF8TOCHAR(x [, c]): x (UTF-8) as CHARACTER text; a character the code page lacks becomes SUB ('1A'x) */
+    public static String utf8ToChar(String x) { return utf8ToChar(x, 0); }
+
+    public static String utf8ToChar(String x, long codePage) {
+        String u = utf8Decode(x, "UTF8TOCHAR");
+        StringBuilder sb = new StringBuilder(u.length());
+        CharMap m = CharMap.rep;
+        for (int i = 0; i < u.length(); ) {
+            int c = u.codePointAt(i);
+            i += Character.charCount(c);
+            sb.append(c <= 0xFF ? (char) c : m.toChar(m.ascii() ? 0x1A : 0x3F));
+        }
+        return sb.toString();
+    }
+
+    public static String utf8ToWchar(String x) { return utf8Decode(x, "UTF8TOWCHAR"); }
+
+    /** UTF8STG(c): how many bytes the UTF-8 character starting with the byte c has; 0 if none starts so */
+    public static long utf8Stg(String x) {
+        if (x.isEmpty()) return 0;
+        int c = utf8b(x.substring(0, 1))[0] & 0xFF;
+        return c < 0x80 ? 1 : c >= 0xC2 && c <= 0xDF ? 2 : c >= 0xE0 && c <= 0xEF ? 3 : c >= 0xF0 && c <= 0xF4 ? 4 : 0;
+    }
+
+    // ----------------------------------------------- arrays: INARRAY, BINSEARCH, QUICKSORT
+
+    private static int cmpS(String a, String b, boolean bit) { return bit ? RT.cmpBit(a, b) : RT.cmpStr(a, b); }
+
+    private static String bit(long i) { return i > 0 ? "1" : "0"; }
+
+    public static String inArrayL(PArr a, long x) { for (long v : a.l) if (v == x) return "1"; return "0"; }
+
+    public static String inArrayU(PArr a, long x) { return inArrayL(a, x); }
+
+    public static String inArrayD(PArr a, double x) { for (double v : a.d) if (v == x) return "1"; return "0"; }
+
+    public static String inArrayB(PArr a, BigDecimal x) { for (BigDecimal v : a.b) if (v.compareTo(x) == 0) return "1"; return "0"; }
+
+    public static String inArrayS(PArr a, String x, boolean bit) { for (String v : a.s) if (cmpS(v, x, bit) == 0) return "1"; return "0"; }
+
+    /** BINSEARCH's elements to look at: [from, to) as indexes into the PArr's vector */
+    private static int[] span(PArr a, long n, long m) {
+        int lo = a.lo[0];
+        if (n == Long.MIN_VALUE) n = lo;
+        if (m < 0) m = lo + a.size - n;
+        if (n < lo || m < 0 || n - lo + m > a.size)
+            throw RT.signal("SUBSCRIPTRANGE", "BINSEARCH: elements " + n + " to " + (n + m - 1) + " are outside the array (" + lo + ":" + (lo + a.size - 1) + ")");
+        return new int[] {(int) (n - lo), (int) (n - lo + m)};
+    }
+
+    private interface Cmp { int at(int i); }
+
+    private static long search(int[] sp, Cmp c) {
+        int lo = sp[0], hi = sp[1] - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            int r = c.at(mid);
+            if (r == 0) return mid + 1;
+            if (r < 0) lo = mid + 1;
+            else hi = mid - 1;
+        }
+        return 0;
+    }
+
+    public static long binSearchL(PArr a, long x, long n, long m) { return search(span(a, n, m), i -> Long.compare(a.l[i], x)); }
+
+    public static long binSearchU(PArr a, long x, long n, long m) { return search(span(a, n, m), i -> Long.compareUnsigned(a.l[i], x)); }
+
+    public static long binSearchD(PArr a, double x, long n, long m) { return search(span(a, n, m), i -> Double.compare(a.d[i], x)); }
+
+    public static long binSearchB(PArr a, BigDecimal x, long n, long m) { return search(span(a, n, m), i -> a.b[i].compareTo(x)); }
+
+    public static long binSearchS(PArr a, String x, boolean bit, long n, long m) { return search(span(a, n, m), i -> cmpS(a.s[i], x, bit)); }
+
+    public static void quickSortL(PArr a) { java.util.Arrays.sort(a.l); }
+
+    public static void quickSortU(PArr a) {
+        for (int i = 0; i < a.l.length; i++) a.l[i] ^= Long.MIN_VALUE;
+        java.util.Arrays.sort(a.l);
+        for (int i = 0; i < a.l.length; i++) a.l[i] ^= Long.MIN_VALUE;
+    }
+
+    public static void quickSortD(PArr a) { java.util.Arrays.sort(a.d); }
+
+    public static void quickSortB(PArr a) { java.util.Arrays.sort(a.b, BigDecimal::compareTo); }
+
+    public static void quickSortS(PArr a, boolean bit) { java.util.Arrays.sort(a.s, (x, y) -> cmpS(x, y, bit)); }
+
+    // ----------------------------------------------- casts
+
+    /** ISIGNED: the bits of an integer of that many bits, as a signed integer */
+    public static long isigned(long v, int bits) { return bits >= 64 ? v : v << (64 - bits) >> (64 - bits); }
+
+    public static long iunsigned(long v, int bits) { return bits >= 64 ? v : v & ((1L << bits) - 1); }
 }

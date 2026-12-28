@@ -1170,7 +1170,8 @@ final class CodeGen {
                     switch (f) {
                         case BOOL: code.invokestatic(RT, "boolToBit", "(I)" + S); return;
                         case BIN:
-                            code.iconst(from.prec);
+                            // FIXED DECIMAL(p) held as a long: as FIXED BINARY(CEIL(p * 3.32)), as IBM converts it
+                            code.iconst(from.decimalBase ? Math.min(63, (int) Math.ceil(from.prec * 3.32)) : from.prec);
                             code.invokestatic(RT, "longToBit", "(JI)" + S);
                             return;
                         case FLT:
@@ -1180,7 +1181,7 @@ final class CodeGen {
                             return;
                         case DEC:
                             code.invokevirtual(BD, "longValue", "()J");
-                            code.iconst(Math.min(63, (int) Math.ceil(from.prec * 3.32)));
+                            code.iconst(Math.min(63, (int) Math.ceil(Math.max(1, from.prec - Math.max(0, from.scale)) * 3.32)));
                             code.invokestatic(RT, "longToBit", "(JI)" + S);
                             return;
                         case CHAR: code.invokestatic(RT, "strToBit", "(" + S + ")" + S); return;
@@ -2349,16 +2350,29 @@ final class CodeGen {
             Builtins.Simple sm = Builtins.simpleOf(n);
             if (sm != null) {
                 StringBuilder d = new StringBuilder("(");
+                String method = sm.method;
                 for (int i = 0; i < a.size(); i++) {
-                    switch (sm.args.charAt(i)) {
+                    char k = sm.args.charAt(i);
+                    if (k == 'Q') k = a.get(i).type.kind == Kind.PTR ? 'P' : 'S';
+                    switch (k) {
+                        case 'U':
+                            // CHARACTER (UTF-8) or WIDECHAR (UTF-16): the method for WIDECHAR ends in W
+                            if (a.get(i).type.wide()) {
+                                genAs(a.get(i), Builtins.WCHARVAR);
+                                method += "W";
+                            } else {
+                                genAs(a.get(i), Type.CHARVAR);
+                            }
+                            d.append(S);
+                            break;
                         case 'S': genAs(a.get(i), Type.CHARVAR); d.append(S); break;
                         case 'D': genAs(a.get(i), Type.FLT16); d.append('D'); break;
                         case 'P': genExpr(a.get(i)); d.append(OBJ); break;
                         default: genAs(a.get(i), Type.bin(63)); d.append('J');
                     }
                 }
-                d.append(')').append(sm.ret == 'S' || sm.ret == 'B' ? S : sm.ret == 'D' ? "D" : sm.ret == 'V' ? "V" : "J");
-                bx(sm.method, d.toString());
+                d.append(')').append("SBWU".indexOf(sm.ret) >= 0 ? S : sm.ret == 'D' ? "D" : sm.ret == 'V' ? "V" : "J");
+                bx(method, d.toString());
                 return;
             }
             if (n.startsWith("XML")) {
@@ -2642,13 +2656,61 @@ final class CodeGen {
                     return;
                 }
                 case "FIXED": case "BINARY": case "DECIMAL": case "FLOAT": case "CHAR": case "BIT":
-                case "FIXEDBIN": case "FIXEDDEC": case "FLOATBIN": case "FLOATDEC":
+                case "FIXEDBIN": case "FIXEDDEC": case "FLOATBIN": case "FLOATDEC": case "SIGNED": case "UNSIGNED":
                     genAs(a.get(0), rt);
                     fit(rt);
                     return;
                 case "PLI$EXPR":
                     genAs(a.get(0), rt);
                     return;
+                case "INARRAY": case "BINSEARCH": case "QUICKSORT": {
+                    int at = n.equals("INARRAY") ? 1 : 0;
+                    Ref arr = (Ref) a.get(at);
+                    Type e = arr.var.type;
+                    char k = Builtins.sortKind(e);
+                    boolean bit = e.kind == Kind.BIT;
+                    String kd = k == 'D' ? "D" : k == 'B' ? BDD : k == 'S' ? S : "J";
+                    storage(arr);
+                    if (n.equals("QUICKSORT")) {
+                        if (k == 'S') code.iconst(bit ? 1 : 0);
+                        bx("quickSort" + k, "(" + PARRD + (k == 'S' ? "Z" : "") + ")V");
+                        return;
+                    }
+                    Expr key = a.get(1 - at);
+                    switch (k) {
+                        case 'D': genAs(key, Type.FLT16); break;
+                        case 'B': genAs(key, Type.DECDYN); break;
+                        case 'S': genAs(key, bit ? Type.bit(-1) : Type.CHARVAR); break;
+                        default: genAs(key, e.unpictured());
+                    }
+                    if (k == 'S') code.iconst(bit ? 1 : 0);
+                    String z = k == 'S' ? "Z" : "";
+                    if (n.equals("INARRAY")) {
+                        bx("inArray" + k, "(" + PARRD + kd + z + ")" + S);
+                        return;
+                    }
+                    if (a.size() > 2) genAs(a.get(2), Type.bin(63));
+                    else code.lconst(Long.MIN_VALUE);
+                    if (a.size() > 3) genAs(a.get(3), Type.bin(63));
+                    else code.lconst(-1);
+                    bx("binSearch" + k, "(" + PARRD + kd + z + "JJ)J");
+                    return;
+                }
+                case "ISIGNED": case "IUNSIGNED": {
+                    Type x = Builtins.integerSource(a.get(0).type, n, r.line);
+                    genAs(a.get(0), x);
+                    code.iconst(8 * x.bytes());
+                    bx(n.toLowerCase(), "(JI)J");
+                    return;
+                }
+                case "VALID": {
+                    // the value is read with bad data noted rather than raising CONVERSION
+                    bx("validBegin", "()V");
+                    genAs(a.get(0), Type.DECDYN);
+                    code.op(POP, -1);
+                    bx("validEnd", "()" + S);
+                    return;
+                }
                 case "ROUNDTOEVEN": {
                     Type x = TypeRules.arithOperand(a.get(0).type, r.line);
                     int k = Builtins.constInt(a.get(1));
