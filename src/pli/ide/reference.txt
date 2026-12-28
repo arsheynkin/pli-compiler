@@ -118,6 +118,8 @@ PICTURE
    9 digit   Z blank if leading zero   * '*' if leading zero   V decimal point
    , . / B   insertion     $ + - S   static (once) or drifting (repeated)
    CR DB     after a negative value  (5)9  repeat    9V.99ES99  floating point
+   T I R     a digit with the sign overpunched (zoned decimal): T always, I if +, R if -
+             PIC '9999T' holds -98765 as '9876N' ({ A..I for +0..+9, } J..R for -0..-9)
    X A 9     character pictures: PIC 'AA9999' (A letter, 9 digit, X anything)
    SIZE is raised when a value has too many digits for its picture.
 
@@ -207,7 +209,9 @@ RECORD FILES
                                          (also TYPE(LL), TYPE(VARMS), TYPE(VARLS))
    TITLE('/f.txt,CHARSET(EBCDIC)')       EBCDIC text (CHARSET ASCII, EBCDIC or ASIS)
    *PROCESS DEFAULT(EBCDIC, HEXADEC) CODEPAGE(1047);   data as z/OS holds it
-                                         (plic --mainframe also maps structures as IBM)
+   *PROCESS MAP(IBM);                    structures mapped by IBM's rules
+   *PROCESS MAINFRAME;                   all three (also plic --mainframe, and
+                                         Run > Mainframe Data in the IDE)
    DCL D FILE RECORD DIRECT KEYED ENV(REGIONAL(1) RECSIZE(20));
    WRITE FILE(D) FROM(R) KEYFROM(7);     region number 0, 1, 2, ...
    READ FILE(D) INTO(R) KEY(7);  DELETE FILE(D) KEY(7);

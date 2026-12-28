@@ -43,3 +43,4 @@ rest.pli        | Files           | Calling a REST service (GitHub's API): PLIHT
 javacall.pli    | Language        | Calling Java methods: OPTIONS(JAVA) entries
 calculator.pli  | Language        | A Swing calculator in PL/I alone: Java objects and callbacks
 database.pli    | Files           | An SQL database through the PLIDB library (JDBC; needs a driver jar such as H2)
+mainframe.pli   | Files           | Mainframe data: z/OS records with EBCDIC, packed and zoned decimal, RDWs

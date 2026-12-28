@@ -21,7 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class Pic {
     public enum Kind { FIXED, FLOAT, CHARACTER }
 
-    private enum Tk { DIGIT, DRIFT_FIRST, DRIFT_DIGIT, SIGN, INSERT, POINT, CRDB }
+    /** OVERPUNCH: T, I or R, a digit that carries the sign (zoned decimal, as z/OS records have it) */
+    private enum Tk { DIGIT, DRIFT_FIRST, DRIFT_DIGIT, SIGN, INSERT, POINT, CRDB, OVERPUNCH }
 
     private static final class El {
         final Tk tk;
@@ -160,6 +161,13 @@ public final class Pic {
                 case ',': case '.': case '/': case 'B':
                     el = new El(Tk.INSERT, c);
                     break;
+                case 'T': case 'I': case 'R':
+                    // T: the sign is overpunched on the digit; I: only if positive; R: only if negative
+                    if (++signs > 1 || pt.signed) throw new IllegalArgumentException("a picture can have only one sign (T, I and R are one)");
+                    pt.signed = true;
+                    pt.hasNine = true;
+                    el = new El(Tk.OVERPUNCH, c);
+                    break;
                 default:
                     if (!signChar(c)) throw new IllegalArgumentException("'" + c + "' is not a picture character");
                     if (c != '$') pt.signed = true;
@@ -167,11 +175,11 @@ public final class Pic {
                         el = new El(firstDrift ? Tk.DRIFT_FIRST : Tk.DRIFT_DIGIT, c);
                         firstDrift = false;
                     } else {
-                        if (c != '$' && ++signs > 1) throw new IllegalArgumentException("a picture can have only one sign");
+                        if (c != '$' && (++signs > 1 || hasOverpunch(pt))) throw new IllegalArgumentException("a picture can have only one sign");
                         el = new El(Tk.SIGN, c);
                     }
             }
-            if (el.tk == Tk.DIGIT || el.tk == Tk.DRIFT_DIGIT) {
+            if (el.tk == Tk.DIGIT || el.tk == Tk.DRIFT_DIGIT || el.tk == Tk.OVERPUNCH) {
                 pt.p++;
                 if (point) pt.q++;
             }
@@ -185,6 +193,17 @@ public final class Pic {
             pt.len += 2;
         }
         return pt;
+    }
+
+    private static boolean hasOverpunch(Part pt) {
+        for (El el : pt.els) if (el.tk == Tk.OVERPUNCH) return true;
+        return false;
+    }
+
+    /** digit d with the sign overpunched: '{', 'A'..'I' positive; '}', 'J'..'R' negative */
+    private static char overpunch(char d, boolean neg) {
+        if (d == '0') return neg ? '}' : '{';
+        return (char) ((neg ? 'J' : 'A') + d - '1');
     }
 
     public boolean numeric() { return kind != Kind.CHARACTER; }
@@ -328,6 +347,15 @@ public final class Pic {
                 case SIGN:
                     out[pos++] = symbol(el.c, neg);
                     break;
+                case OVERPUNCH: {
+                    char d = digits.charAt(di++);
+                    if (!started && pending != 0 && lastBlank >= 0) out[lastBlank] = symbol(pending, neg);
+                    pending = 0;
+                    started = true;
+                    boolean punch = el.c == 'T' || (el.c == 'I') != neg;
+                    out[pos++] = punch ? overpunch(d, neg) : d;
+                    break;
+                }
                 case CRDB:
                     if (neg) {
                         out[pos++] = el.c;
@@ -398,6 +426,16 @@ public final class Pic {
                         if (c == '-') neg = true;
                         b.append('0');
                     } else throw bad(s);
+                    pos++;
+                    break;
+                case OVERPUNCH:
+                    // a digit, or a digit with its sign overpunched (either sign is read, whatever the letter)
+                    if (Character.isDigit(c)) b.append(c);
+                    else if (c == '{') b.append('0');
+                    else if (c == '}') { b.append('0'); neg = true; }
+                    else if (c >= 'A' && c <= 'I') b.append((char) ('1' + c - 'A'));
+                    else if (c >= 'J' && c <= 'R') { b.append((char) ('1' + c - 'J')); neg = true; }
+                    else throw bad(s);
                     pos++;
                     break;
                 case POINT:

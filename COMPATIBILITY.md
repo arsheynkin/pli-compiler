@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 150 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 152 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -33,7 +33,7 @@ written by z/OS programs can be read as they are ([details](README.md#mainframe-
 | Tasking (`TASK`, `EVENT`, `WAIT`, `ATTACH`) | Supported, on Java threads |
 | `EXEC SQL` | Supported, translated to JDBC calls: static and dynamic SQL, cursors, `WHENEVER`, the SQLCA ([details](README.md#embedded-sql-exec-sql)) |
 | `EXEC CICS`, `EXEC DLI` | Not supported |
-| EBCDIC, hexadecimal floating point, IBM structure mapping | Options (`--mainframe`); the default is ASCII, IEEE and no padding ([details](README.md#mainframe-data)) |
+| EBCDIC, hexadecimal floating point, IBM structure mapping | Options (`--mainframe` or `*PROCESS MAINFRAME`); the default is ASCII, IEEE and no padding ([details](README.md#mainframe-data)) |
 | Compiler options (`*PROCESS`) | Accepted; only `CHARSET(48)`, `JSON(...)`, `XML(...)`, `DEFAULT(EBCDIC\|ASCII, HEXADEC\|IEEE)` and `CODEPAGE` have an effect |
 
 ## Supported
@@ -154,7 +154,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   them unless a prefix enables them. Code that relies on unchecked subscripts raises a
   condition instead.
 * **`*PROCESS` options are ignored**, except `CHARSET(48)`, `JSON(...)`, `XML(...)`,
-  `CODEPAGE(...)`, and `EBCDIC`, `ASCII`, `HEXADEC` and `IEEE` in `DEFAULT(...)`. So
+  `CODEPAGE(...)`, and `EBCDIC`, `ASCII`, `HEXADEC` and `IEEE` in `DEFAULT(...)`.
+  `MAP(IBM)` and `MAINFRAME` are `plic`'s own, for IBM's mapping. So
   `RULES(...)`, `LIMITS(...)`, the other `DEFAULT(...)` suboptions and the like have no
   effect.
 * **Using an omitted `OPTIONAL` parameter raises `ERROR`.** IBM PL/I passes a null

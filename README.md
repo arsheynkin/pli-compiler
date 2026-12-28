@@ -938,14 +938,23 @@ z/OS programs can be read as they are with these options:
 
 | Option | `*PROCESS` | Effect |
 |---|---|---|
-| `--map=ibm` | | Structures are mapped by IBM's rules: `ALIGNED` items (the default for all but strings and pictures) on their halfword, fullword or doubleword, `UNALIGNED` bit strings packed into bits, and arrays of structures interleaved |
+| `--map=ibm` | `MAP(IBM)` | Structures are mapped by IBM's rules: `ALIGNED` items (the default for all but strings and pictures) on their halfword, fullword or doubleword, `UNALIGNED` bit strings packed into bits, and arrays of structures interleaved |
 | `--ebcdic`, `--ebcdic=CP` | `DEFAULT(EBCDIC)`, `CODEPAGE(CP)` | Characters are held in EBCDIC: code page 037 by default, or 1140, 1047, 500 or 1148 |
 | `--hexadec` | `DEFAULT(HEXADEC)` | `FLOAT` values are held in IBM's hexadecimal floating point; `FLOAT BIN(21)` takes 4 bytes |
-| `--mainframe` | | All three |
+| `--mainframe` | `MAINFRAME` | All three |
+
+`MAP(IBM)` (and `MAP(PLIC)`, the default) and `MAINFRAME` are `plic`'s own `*PROCESS`
+options; IBM's compilers always map structures their way. An option for one of the
+three overrides `MAINFRAME`, wherever it is on the line:
 
 ```
 plic --mainframe -r payroll.pli
+*PROCESS MAINFRAME DEFAULT(IEEE);
 ```
+
+In the IDE, **Run > Mainframe Data** compiles every program as `--mainframe`. The
+example `examples/mainframe.pli` writes a file of employee records the way a z/OS
+program would, shows the bytes of one, and reads them back.
 
 * **Mapping:** IBM's pairing rules leave as little padding as they can. In
   `DCL 1 S, 2 C CHAR(1), 2 F FIXED BIN(31);`, the structure starts 3 bytes past a
@@ -1196,6 +1205,10 @@ be an earlier `FIXED` scalar of the same structure.
 character value (`PUT LIST`, `||`, assignment to `CHAR`) is the edited form.
 * Picture characters: `9 Z * Y`, `V`, the insertion characters `, . / B`, static and
   drifting `$ + - S`, `CR` and `DB`, `E` and `K`, and repetition factors `(5)9`.
+* `T`, `I` and `R` are digits that carry the sign, overpunched as in zoned decimal:
+  `{` and `A`–`I` for +0 to +9, `}` and `J`–`R` for −0 to −9. `T` always carries it,
+  `I` only when the value is positive, and `R` only when it is negative. So
+  `PIC '9999T'` holds −98765 as `9876N`, which is `F9F8F7F6D5` in EBCDIC.
 * Assigning to a picture raises `SIZE` if the value has too many integer digits.
   A character picture raises `CONVERSION` for a character that does not fit its `X`,
   `A` or `9`.

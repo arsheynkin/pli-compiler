@@ -1,0 +1,16 @@
+Each record is 41 bytes after its RDW.
+NAME starts at byte 4, SALARY at 21, RATE at 36 (on its fullword).
+
+The first record, as its bytes:
+000003E9 C1D5D5C1 40D2D6E6 C1D3E2D2 C140C4F0 F1000525 000CF0F4 F0F0F0F0 C0000000 41140000 C0
+
+ID   NAME           DEPT     SALARY     BONUS   RATE  FLAGS
+1001 ANNA KOWALSKA  D01     5250.00    400.00   1.25  full time, manager
+1002 BORIS IVANOV   D01     3980.50      0.00   1.00  full time
+1003 CHEN WEI       D02     4410.75   -150.25   0.50  part time
+1004 DIANA ROSS     D02     6120.00   1200.00   1.50  full time, manager
+   4 employees        19761.25   1449.75
+
+In EBCDIC, lower case sorts before upper case, and letters before digits:
+'a' < 'A' is 1, 'Z' < '0' is 1, and RANK('A') is 193.
+[exit 0]

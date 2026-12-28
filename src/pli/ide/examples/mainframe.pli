@@ -1,0 +1,72 @@
+*PROCESS MAINFRAME;
+/* Mainframe data: records exactly as a z/OS program writes them.
+
+   *PROCESS MAINFRAME (or plic --mainframe, or Run > Mainframe Data in the IDE)
+   holds data the way z/OS does: characters in EBCDIC, FLOAT in IBM's hexadecimal
+   floating point, and structures laid out by IBM's mapping rules, with each ALIGNED
+   item on its boundary. TYPE(LLZZ) reads and writes variable-length records with a
+   4-byte record descriptor word (RDW), as they come from z/OS in a binary transfer.
+
+   The first half plays the z/OS program that writes the file; the second half
+   reads it back, as a program here would read a file brought over from z/OS.    */
+MFDATA: PROC OPTIONS(MAIN);
+   DCL 1 EMP,                          /* the record, as both programs declare it */
+         2 ID       FIXED BIN(31),     /* fullword binary                         */
+         2 NAME     CHAR(14),          /* EBCDIC text                             */
+         2 DEPT     CHAR(3),
+         2 SALARY   FIXED DEC(9,2),    /* packed decimal                          */
+         2 BONUS    PIC'9999V99T',     /* zoned decimal, sign overpunched (T)     */
+         2 RATE     FLOAT BIN(21),     /* short hexadecimal floating point        */
+         2 FLAGS,                      /* two bits that share one byte            */
+           3 FULLTIME BIT(1),
+           3 MANAGER  BIT(1);
+   DCL IMAGE CHAR(STORAGE(EMP)) BASED(ADDR(EMP));
+   DCL OUT FILE RECORD OUTPUT, IN FILE RECORD INPUT;
+   DCL EOF BIT(1) INIT('0'B);
+   DCL (TOTAL, BONUSES) FIXED DEC(11,2) INIT(0);
+   DCL COUNT FIXED BIN INIT(0);
+   DCL KIND(0:1) CHAR(9) INIT('part time', 'full time'), ROLE(0:1) CHAR(9) VAR INIT('', ', manager');
+
+   /* ------------------------------------------------ the z/OS program's side */
+   OPEN FILE(OUT) TITLE('/employees.dat,TYPE(LLZZ),APPEND(N)');
+   CALL HIRE(1001, 'ANNA KOWALSKA', 'D01', 5250.00,   400.00, 1.25, '1'B, '1'B);
+   CALL HIRE(1002, 'BORIS IVANOV',  'D01', 3980.50,     0,    1.00, '1'B, '0'B);
+   CALL HIRE(1003, 'CHEN WEI',      'D02', 4410.75,  -150.25, 0.5,  '0'B, '0'B);
+   CALL HIRE(1004, 'DIANA ROSS',    'D02', 6120.00,  1200.00, 1.5,  '1'B, '1'B);
+   CLOSE FILE(OUT);
+
+   /* --------------------------------------- reading the file, record by record */
+   PUT EDIT('Each record is ', STORAGE(EMP), ' bytes after its RDW.',
+            'NAME starts at byte ', LOCATION(NAME), ', SALARY at ', LOCATION(SALARY),
+            ', RATE at ', LOCATION(RATE), ' (on its fullword).')
+           (A, F(2), A, SKIP, A, F(1), A, F(2), A, F(2), A);
+   ON ENDFILE(IN) EOF = '1'B;
+   OPEN FILE(IN) TITLE('/employees.dat,TYPE(LLZZ)');
+   READ FILE(IN) INTO(EMP);
+   PUT SKIP(2) LIST('The first record, as its bytes:');
+   PUT SKIP LIST(HEX(IMAGE, ' '));
+   PUT SKIP(2) EDIT('ID', 'NAME', 'DEPT', 'SALARY', 'BONUS', 'RATE', 'FLAGS')
+                   (A(5), A(15), A(5), X(4), A(6), X(5), A(5), X(3), A(4), X(2), A);
+   DO WHILE(^EOF);
+      PUT SKIP EDIT(ID, NAME, DEPT, SALARY, BONUS, RATE, KIND(FULLTIME), ROLE(MANAGER))
+                   (F(4), X(1), A(15), A(5), F(10,2), F(10,2), F(7,2), X(2), A, A);
+      TOTAL = TOTAL + SALARY;
+      BONUSES = BONUSES + BONUS;
+      COUNT = COUNT + 1;
+      READ FILE(IN) INTO(EMP);
+   END;
+   CLOSE FILE(IN);
+   PUT SKIP EDIT(COUNT, ' employees', TOTAL, BONUSES) (F(4), A, X(6), F(10,2), F(10,2));
+
+   PUT SKIP(2) LIST('In EBCDIC, lower case sorts before upper case, and letters before digits:');
+   PUT SKIP EDIT('''a'' < ''A'' is ', 'a' < 'A', ', ''Z'' < ''0'' is ', 'Z' < '0',
+                 ', and RANK(''A'') is ', RANK('A'), '.') (A, B, A, B, A, F(3), A);
+
+HIRE: PROC(I, N, D, S, B, R, FT, M);
+   DCL I FIXED BIN(31), (N, D) CHAR(*), (S, B) FIXED DEC(9,2), R FLOAT BIN(21),
+       (FT, M) BIT(1);
+   ID = I; NAME = N; DEPT = D; SALARY = S; BONUS = B; RATE = R;
+   FULLTIME = FT; MANAGER = M;
+   WRITE FILE(OUT) FROM(EMP);
+END HIRE;
+END MFDATA;

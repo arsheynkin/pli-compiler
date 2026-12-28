@@ -545,6 +545,15 @@ public final class Ide extends JFrame {
         runMenu.add(item("Add Watch...", "ctrl shift W", this::addWatchDialog));
         runMenu.addSeparator();
         runMenu.add(item("Dependencies...", "ctrl shift D", this::editDeps));
+        JCheckBoxMenuItem mainframeItem = new JCheckBoxMenuItem("Mainframe Data (EBCDIC, IBM Mapping)", prefs.getBoolean("mainframe", false));
+        mainframeItem.setToolTipText("<html>Compile as <code>plic --mainframe</code>: characters in EBCDIC, FLOAT in hexadecimal"
+                + " floating point,<br>and structures mapped by IBM's rules, so records from z/OS can be read as they are</html>");
+        Compiler.mainframe = mainframeItem.isSelected();
+        mainframeItem.addActionListener(e -> {
+            prefs.putBoolean("mainframe", mainframeItem.isSelected());
+            Compiler.mainframe = mainframeItem.isSelected();
+        });
+        runMenu.add(mainframeItem);
         runMenu.addSeparator();
         runMenu.add(item("Clear Output", "ctrl K", () -> console.setText("")));
         mb.add(runMenu);

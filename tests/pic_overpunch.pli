@@ -1,0 +1,26 @@
+ /* zoned decimal with an overpunched sign: the picture characters T, I and R */
+ pic_overpunch: proc options(main);
+   dcl a pic'999T', b pic'T999', c pic'99I', d pic'99R', e pic'9V9T';
+   dcl s char(4), x fixed dec(5,1);
+   dcl va(5) fixed dec(5,1) init(123, -123, 0, -40, 7);
+   dcl i fixed bin;
+   do i = 1 to 5;
+     a = va(i); b = va(i); c = va(i); d = va(i); e = va(i) / 100;
+     put skip edit(va(i), a, b, c, d, e) (f(7,1), 5 (x(2), a));
+   end;
+   dcl oa pic'999T' based(addr(s));
+   s = '012}'; put skip list(oa + 0);
+   s = '123J'; x = oa; put skip list(x);
+   oa = 45; put skip list(s);
+   dcl 1 r, 2 name char(3), 2 amt pic'S999V99', 2 qty pic'9999T';
+   dcl rb char(14) based(addr(r));
+   rb = 'abc-123450012{'; put skip list(r.name, r.amt, r.qty);
+   rb = 'xyz+001230001}'; put skip list(r.name, r.amt, r.qty);
+   r.qty = -98765; put skip list(rb);
+   put skip edit(-12.5) (p'S99V9');
+   put skip edit(-12.5, 12.5) (p'99V9T', x(1), p'99V9T');
+   s = '12K4';
+   on conversion begin; put skip list('CONVERSION', oncode()); goto done; end;
+   x = oa;
+ done:
+ end;

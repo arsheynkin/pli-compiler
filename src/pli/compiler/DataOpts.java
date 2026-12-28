@@ -52,7 +52,10 @@ final class DataOpts {
         return n;
     }
 
-    /** DEFAULT(EBCDIC|ASCII, HEXADEC|IEEE) and CODEPAGE(n) on the *PROCESS lines before the first statement */
+    /**
+     * DEFAULT(EBCDIC|ASCII, HEXADEC|IEEE), CODEPAGE(n), MAP(IBM|PLIC) and MAINFRAME on the *PROCESS
+     * lines before the first statement
+     */
     void fromProcess(String text) {
         for (String line : text.split("\n", -1)) {
             String t = line.trim();
@@ -61,6 +64,12 @@ final class DataOpts {
             if (!(u.startsWith("*PROCESS") || u.startsWith("%PROCESS"))) {
                 if (u.startsWith("/*")) continue;
                 return;
+            }
+            // MAINFRAME: all three; the options for each, wherever they are on the line, override it
+            if (java.util.regex.Pattern.compile("(^|[\\s,;])MAINFRAME\\b").matcher(u.substring(8)).find()) {
+                ibmMap = true;
+                hexadec = true;
+                if (codePage == 0) codePage = 37;
             }
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(DEFAULT|DFT)\\s*\\(([^)]*)\\)").matcher(u);
             while (m.find()) {
@@ -74,6 +83,9 @@ final class DataOpts {
                     }
                 }
             }
+            // MAP(IBM): plic's own option (IBM's compilers always map structures so)
+            m = java.util.regex.Pattern.compile("\\bMAP\\s*\\(\\s*(IBM|PLIC)\\s*\\)").matcher(u);
+            while (m.find()) ibmMap = m.group(1).equals("IBM");
             m = java.util.regex.Pattern.compile("\\b(CODEPAGE|CP)\\s*\\(\\s*([^)]*)\\)").matcher(u);
             if (m.find() && codePage != 0) codePage = codePage(m.group(2), "CODEPAGE");
         }

@@ -53,6 +53,9 @@ public final class Compiler {
         }
     }
 
+    /** as plic --mainframe: EBCDIC, hexadecimal floating point and IBM's structure mapping (*PROCESS can still say otherwise) */
+    public static volatile boolean mainframe;
+
     /** Compile PL/I source text. Never throws for errors in the program; see Result.ok. */
     public static Result compile(String source, String fileName) {
         return compile(source, fileName, null);
@@ -99,6 +102,7 @@ public final class Compiler {
     private static Result compileWith(String source, String fileName, Path dir, List<Path> deps, Path self) {
         try {
             Linker l = new Linker();
+            if (mainframe) l.data.option("--mainframe");
             List<Linker.Unit> units = new ArrayList<>();
             Linker.Unit u = null;
             String listed = self != null ? Deps.fileFor(self).getFileName().toString() : fileName;

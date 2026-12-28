@@ -62,6 +62,14 @@
      close file(g);
    end;
 
+   /* zoned decimal: the overpunched sign is the zone of the last byte ('D5'X is -5) */
+   dcl 1 z, 2 zn pic'9999T', 2 zp pic'99T';
+   dcl zb char(8) based(addr(z));
+   zn = -98765; zp = 120;
+   put skip list(hex(zb));
+   zb = 'F0F1F2F3D0F4F5C6'x;
+   put skip list(zn, zp, zn + zp);
+
    /* the other length prefixes: LL counts itself, VARMS and VARLS (little-endian) do not */
    call prefixed('LL');
    call prefixed('VARMS');
