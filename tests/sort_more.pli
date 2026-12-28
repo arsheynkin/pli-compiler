@@ -1,0 +1,137 @@
+ /* PLISRTx: binary, packed, zoned and signed fields, several keys, varying-length records, options, failures */
+ sortmore: proc options(main);
+   dcl rc fixed bin(31);
+   /* an 18-byte record: name 1-6, qty 7-10 (FI), price 11-13 (PD), sign 14-17 (FS), code 18 (BI) */
+   dcl 1 item unaligned,
+         2 name char(6),
+         2 qty fixed bin(31),
+         2 price fixed dec(5,2),
+         2 sign pic'S999',
+         2 code bit(8);
+   dcl names(6) char(6) init('apple', 'pear', 'fig', 'plum', 'kiwi', 'lime');
+   dcl qtys(6) fixed bin(31) init(5, -2, 5, 300, -2, 0);
+   dcl prices(6) fixed dec(5,2) init(1.50, -0.25, 0.75, 1.50, 2.00, -9.99);
+   dcl signs(6) fixed dec(3) init(-12, 7, 0, -300, 12, 999);
+   dcl codes(6) bit(8) init('00000001'b, '10000000'b, '00001111'b, '11111111'b, '00000000'b, '01000000'b);
+   dcl words(7) char(20) var init('banana', 'fig', 'cherry', 'kiwi', 'apple', 'date', 'elderberry');
+   dcl f file record, line char(80) var, eof bit(1) static init('0'b);
+   dcl (i, n, m, stop15, stop35) fixed bin;
+   dcl norc bit(1);
+
+   open file(f) output title('/items.tmp,type(fixed),recsize(18),append(n)');
+   do i = 1 to 6;
+     name = names(i); qty = qtys(i); price = prices(i); sign = signs(i); code = codes(i);
+     write file(f) from(item);
+   end;
+   close file(f);
+   if ^putenv('DD_SORTIN=/items.tmp,type(fixed),recsize(18)') then put skip list('PUTENV failed');
+   if ^putenv('DD_SORTOUT=/sorted.tmp,type(fixed),recsize(18),append(n)') then put skip list('PUTENV failed');
+
+   call by(' SORT FIELDS=(7,4,FI,A,1,6,CH,A) ', 'qty (FI) ascending, then the name');
+   call by(' SORT FIELDS=(7,4,FI,D) ', 'qty descending: equal ones keep their order (EQUALS)');
+   call by(' SORT FIELDS=(11,3,PD,A) ', 'price (PD)');
+   call by(' SORT FIELDS=(14,4,FS,D) ', 'sign (FS) descending');
+   call by(' SORT FIELDS=(18,1,BI,A) ', 'code (BI): unsigned');
+   call by(' SORT FIELDS=(18,1,FI,A) ', 'code as FI: signed');
+   call by(' SORT FIELDS=(1,6,D),FORMAT=CH ', 'FORMAT=CH: the name, descending');
+   call by(' SORT FIELDS=COPY ', 'COPY: no sorting');
+   call by(' SORT FIELDS=(1,6,CH,A),SKIPREC=1,STOPAFT=3 ', 'SKIPREC=1,STOPAFT=3: records 2 to 4, sorted');
+
+   put skip list('--- varying-length records: the data starts at position 5');
+   call words_by(' SORT FIELDS=(5,20,CH,A) ', 'by the word');
+   call words_by(' SORT FIELDS=(1,2,BI,D,5,20,CH,A) ', 'by the length in the RDW, longest first');
+
+   put skip list('--- zoned decimal (ZD) in text records, through TASKIN and TASKOUT');
+   open file(f) output title('zoned.tmp');
+   line = 'a 12}'; write file(f) from(line);  /* -120 */
+   line = 'b 00A'; write file(f) from(line);  /* +1 */
+   line = 'c 05J'; write file(f) from(line);  /* -51 */
+   line = 'd 123'; write file(f) from(line);  /* +123 */
+   line = 'e 99{'; write file(f) from(line);  /* +990 */
+   close file(f);
+   if putenv('DD_TASKIN=zoned.tmp') & putenv('DD_TASKOUT=zoned2.tmp') then;
+   call plisrta(' SORT FIELDS=(3,3,ZD,A) ', ' RECORD TYPE=F,LENGTH=(5) ', 0, rc, 'TASK');
+   put skip list('return code', rc);
+   eof = '0'b;
+   on endfile(f) eof = '1'b;
+   open file(f) input title('zoned2.tmp');
+   read file(f) into(line);
+   do while(^eof); put skip list(line); read file(f) into(line); end;
+   close file(f);
+
+   put skip list('--- failures');
+   call plisrtc(' SORT FIELDS=(1,6,XX,A) ', ' RECORD TYPE=F,LENGTH=(18) ', 0, rc, out);
+   put skip list('a bad format:', rc);
+   call plisrtc(' SORT FIELDS=(1,6,CH,E) ', ' RECORD TYPE=F,LENGTH=(18) ', 0, rc, out);
+   put skip list('order E:', rc);
+   call plisrtc(' SORT FIELDS=(1,6,CH,A) ', ' RECORD LENGTH=(18) ', 0, rc, out);
+   put skip list('no TYPE:', rc);
+   if putenv('DD_SORTIN=missing.tmp') then;
+   call plisrtc(' SORT FIELDS=(1,6,CH,A) ', ' RECORD TYPE=F ', 0, rc, out);
+   put skip list('no SORTIN:', rc);
+   n = 0; m = 0; stop15 = 3; stop35 = 0; norc = '0'b;
+   call plisrtd(' SORT FIELDS=(1,20,CH,A) ', ' RECORD TYPE=V,LENGTH=(24) ', 0, rc, in, out);
+   put skip list('E15 gives 16:', rc);
+   n = 0; m = 0; stop15 = 0; stop35 = 3;
+   call plisrtd(' SORT FIELDS=(5,20,CH,A) ', ' RECORD TYPE=V,LENGTH=(24) ', 0, rc, in, out);
+   put skip list('E35 gives 16 at the third record:', rc);
+   n = 0; m = 0; stop35 = 0; norc = '1'b;
+   begin;
+     on error begin;
+       put skip list('ERROR, ONCODE', oncode());
+       goto next;
+     end;
+     call plisrtd(' SORT FIELDS=(5,20,CH,A) ', ' RECORD TYPE=V,LENGTH=(24) ', 0, rc, in, out);
+   end;
+ next:
+   call pliretc(0);
+
+ by: proc(sortstmt, what);
+   dcl (sortstmt, what) char(*);
+   dcl g file record input env(f recsize(18)), eof bit(1) static;
+   put skip list('---', what);
+   call plisrta(sortstmt, ' RECORD TYPE=F,LENGTH=(18) ', 0, rc);
+   if rc ^= 0 then put skip list('return code', rc);
+   eof = '0'b;
+   on endfile(g) eof = '1'b;
+   open file(g) title('sorted.tmp');
+   read file(g) into(item);
+   do while(^eof);
+     put skip edit(name, qty, price, sign, code) (a(6), f(5), f(7,2), f(5), x(1), b(8));
+     read file(g) into(item);
+   end;
+   close file(g);
+ end;
+
+ words_by: proc(sortstmt, what);
+   dcl (sortstmt, what) char(*);
+   put skip list('---', what);
+   n = 0; m = 0; stop15 = 0; stop35 = 0; norc = '0'b;
+   call plisrtd(sortstmt, ' RECORD TYPE=V,LENGTH=(24) ', 0, rc, in, out);
+ end;
+
+ in: proc returns(char(20) var);
+   n = n + 1;
+   if n = stop15 then do;
+     call pliretc(16);
+     return('');
+   end;
+   if n > 7 then do;
+     call pliretc(8);
+     return('');
+   end;
+   call pliretc(12);
+   return(words(n));
+ end;
+
+ out: proc(r);
+   dcl r char(*);
+   m = m + 1;
+   if m = stop35 then do;
+     call pliretc(16);
+     return;
+   end;
+   put skip list(r, length(r));
+   if ^norc then call pliretc(4);
+ end;
+ end sortmore;

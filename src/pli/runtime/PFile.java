@@ -103,6 +103,8 @@ public final class PFile {
     long lastRegion = -1;
     boolean dirty;
     boolean hasLast;
+    /** the end of the file gives null from READ, without ENDFILE (the sort's SORTIN) */
+    boolean quietEnd;
 
     PFile(String name, boolean console) {
         this.name = name;
@@ -247,14 +249,15 @@ public final class PFile {
     }
 
     String defaultTitle() {
-        String dd = System.getenv("DD_" + name);
+        String dd = RTX.env("DD_" + name);
         if (dd != null && !dd.isEmpty()) return dd;
         return name.toLowerCase(Locale.ROOT);
     }
 
     static String describe(Exception e) {
         if (e instanceof FileNotFoundException || e instanceof java.nio.file.NoSuchFileException) {
-            return e.getMessage() != null && e.getMessage().contains("(") ? e.getMessage() : "file not found: " + e.getMessage();
+            String m = e.getMessage();
+            return m != null && (m.contains("(") || m.startsWith("file not found")) ? m : "file not found: " + m;
         }
         if (e instanceof java.nio.file.AccessDeniedException) return "permission denied: " + e.getMessage();
         return e.getMessage() != null ? e.getMessage() : e.toString();
@@ -1169,6 +1172,7 @@ public final class PFile {
 
     private void endfile() {
         hasLast = false;
+        if (quietEnd) return; // a file of the sort program (SORTIN): READ gives null
         RT.fileCondition("ENDFILE", this, null, "end of file reached on file " + name);
     }
 

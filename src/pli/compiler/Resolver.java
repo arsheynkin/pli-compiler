@@ -2249,7 +2249,7 @@ final class Resolver {
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
             "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
             "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE",
-            "ADDRDATA", "OMITTED", "PRESENT", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE", "XMLCHAR", "PLISAXA", "PLISAXB"));
+            "ADDRDATA", "OMITTED", "PRESENT", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE", "XMLCHAR", "PLISAXA", "PLISAXB", "PLISRTA", "PLISRTB", "PLISRTC", "PLISRTD"));
     /** of those, the ones whose first argument is an array that may be the value of an array expression */
     private static final Set<String> ARRAY_ARG_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
             "HBOUND", "DIM", "STRING"));
@@ -2705,6 +2705,27 @@ final class Resolver {
         c.line = a.line;
         a.targets.set(0, z);
         a.value = c;
+    }
+
+    /** a variable that a built-in subroutine assigns to (the return code of PLISRTx) */
+    void resolveAssignedArg(Ref r, Block b, Ctx ctx) {
+        resolveTarget(r, b, ctx);
+    }
+
+    /** an argument that is an ENTRY value (the procedure itself, not a call): its signature, or null if unknown */
+    Proc resolveEntryArg(Expr e, Block b, Ctx ctx, String what) {
+        if (!(e instanceof Ref)) throw new CompileError(e.line, what + " must be the name of a procedure or an ENTRY variable");
+        boolean ec = entryCtx;
+        entryCtx = true;
+        try {
+            resolveExpr(e, b, ctx, false);
+        } finally {
+            entryCtx = ec;
+        }
+        Ref r = (Ref) e;
+        if (r.kind == RefKind.ENTRYVAL) return r.proc;
+        if (r.type != null && r.type.kind == Kind.ENTRY && r.var != null) return r.var.sig;
+        throw new CompileError(e.line, what + " must be the name of a procedure or an ENTRY variable, not " + r.fullName());
     }
 
     private void resolveTarget(Ref r, Block b, Ctx ctx) {

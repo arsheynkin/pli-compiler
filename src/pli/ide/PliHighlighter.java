@@ -52,7 +52,7 @@ final class PliHighlighter {
             "POINTERDIFF", "PTRDIFF", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "RANK", "BYTE",
             "ORDINALNAME", "ORDINALSUCC", "ORDINALPRED", "NEW", "FIRST", "LAST", "PLIFREE",
             "DAYS", "SECS", "DAYSTODATE", "SECSTODATE", "WEEKDAY", "IAND", "IOR", "IEOR", "INOT", "ISLL", "ISRL",
-            "ISRA", "ASCII", "HUGE", "TINY", "EPSILON", "PROCEDURENAME", "PROCNAME", "PLISAXA", "PLISAXB",
+            "ISRA", "ASCII", "HUGE", "TINY", "EPSILON", "PROCEDURENAME", "PROCNAME", "PLISAXA", "PLISAXB", "PLISRTA", "PLISRTB", "PLISRTC", "PLISRTD", "GETENV", "PUTENV",
             "GAMMA", "LOGGAMMA", "ERF", "ERFC", "SIND", "COSD", "TAND", "ATAND"));
 
     private SimpleAttributeSet normal, keyword, builtin, string, number, comment;

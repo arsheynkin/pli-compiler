@@ -25,6 +25,30 @@ public final class RTX {
 
     public static void pliretc(long n) { retcode = (int) n; }
 
+    /** environment variables set by PUTENV (Java cannot change the process's own) */
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> ENV = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** an environment variable, as PUTENV left it: the files' DD_ names, PLISQL_URL, ...; null if not set */
+    public static String env(String name) {
+        String v = ENV.get(name);
+        return v != null ? v : System.getenv(name);
+    }
+
+    /** GETENV(name): the value, or the null string */
+    public static String getenv(String name) {
+        String v = env(name.strip());
+        return v == null ? "" : v;
+    }
+
+    /** PUTENV('NAME=value'): '1'B, or '0'B if there is no = or no name */
+    public static String putenv(String s) {
+        s = s.stripTrailing();
+        int eq = s.indexOf('=');
+        if (eq <= 0 || s.substring(0, eq).isBlank()) return "0";
+        ENV.put(s.substring(0, eq).strip(), s.substring(eq + 1));
+        return "1";
+    }
+
     public static long pliretv() { return retcode; }
 
     // ======================================================= condition information
@@ -368,7 +392,7 @@ public final class RTX {
     static java.util.List<java.io.File> fetchPath(String title) {
         java.util.List<java.io.File> l = new java.util.ArrayList<>();
         if (title != null && !title.trim().isEmpty()) l.add(new java.io.File(title.trim()));
-        String env = System.getenv("PLI_FETCH");
+        String env = env("PLI_FETCH");
         if (env != null) for (String d : env.split(java.io.File.pathSeparator)) if (!d.isEmpty()) l.add(new java.io.File(d));
         try {
             if (RT.prog != null && RT.prog.getProtectionDomain().getCodeSource() != null) {

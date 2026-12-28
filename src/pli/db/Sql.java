@@ -194,12 +194,12 @@ public final class Sql {
     /** the connection, made from PLISQL_URL at the first statement */
     private static boolean session() {
         if (session != null) return true;
-        String u = System.getenv("PLISQL_URL");
+        String u = pli.runtime.RTX.env("PLISQL_URL");
         if (u == null || u.isBlank())
             throw RT.signal("ERROR", "EXEC SQL: there is no database connection. Run EXEC SQL CONNECT TO :url first, or set the"
                     + " environment variable PLISQL_URL (for example jdbc:h2:./orders), with PLISQL_USER and PLISQL_PASSWORD"
                     + " if the database needs them");
-        String user = System.getenv("PLISQL_USER"), pw = System.getenv("PLISQL_PASSWORD");
+        String user = pli.runtime.RTX.env("PLISQL_USER"), pw = pli.runtime.RTX.env("PLISQL_PASSWORD");
         connect(u, user == null ? "" : user, pw == null ? "" : pw);
         return session != null;
     }

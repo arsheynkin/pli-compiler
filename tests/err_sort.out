@@ -1,0 +1,2 @@
+err_sort.pli:4: error: PLISRTB: the E15 procedure E15 gives the records to sort, so it has no parameters and RETURNS(CHAR(n)) or RETURNS(CHAR(n) VARYING)
+[exit 1]

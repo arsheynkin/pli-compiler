@@ -1,0 +1,79 @@
+ /* PLISRTA, B, C and D as in IBM's Programming Guide (Figures 38 to 41), with their data */
+ sortibm: proc options(main);
+   dcl rc fixed bin(31);
+   dcl f file record output, rec char(80) var;
+   dcl data(6) char(80) var init(
+     '003329HOOKER S.W. RIVERDALE, SATCHWELL LANE, BACONSFIELD',
+     '002886BOOKER R.R. ROTORUA, LINKEDGE LANE, TOBLEY',
+     '003077ROOKER & SON, LITTLETON NURSERIES, SHOLTSPAR',
+     '059334HOOK E.H. 109 ELMTREE ROAD, GANNET PARK, NORTHAMPTON',
+     '073872HOME TAVERN, WESTLEIGH',
+     '000931FOREST, IVER, BUCKS');
+   dcl (i, n) fixed bin;
+
+   open file(f) title('sortin1.tmp');
+   do i = 1 to 6; rec = data(i); write file(f) from(rec); end;
+   close file(f);
+   if ^putenv('DD_SORTIN=sortin1.tmp') | ^putenv('DD_SORTOUT=sortout1.tmp') then put skip list('PUTENV failed');
+   put skip list('DD_SORTIN is', getenv('DD_SORTIN'));
+
+   put skip list('--- PLISRTA: SORTIN to SORTOUT');
+   call plisrta(' SORT FIELDS=(7,74,CH,A) ', ' RECORD TYPE=F,LENGTH=(80) ', 256000, rc);
+   call report;
+   call show('sortout1.tmp');
+
+   put skip list('--- PLISRTB: E15 to SORTOUT, on the number');
+   n = 0;
+   call plisrtb(' SORT FIELDS=(1,6,CH,A) ', ' RECORD TYPE=F,LENGTH=(80) ', 256000, rc, e15x);
+   call report;
+   call show('sortout1.tmp');
+
+   put skip list('--- PLISRTC: SORTIN to E35, descending');
+   call plisrtc(' SORT FIELDS=(7,74,CH,D) ', ' RECORD TYPE=F,LENGTH=(80) ', 256000, rc, e35x);
+   call report;
+
+   put skip list('--- PLISRTD: E15 to E35');
+   n = 0;
+   call plisrtd(' SORT FIELDS=(7,74,CH,A) ', ' RECORD TYPE=F,LENGTH=(80) ', 256000, rc, e15x, e35x);
+   call report;
+   call pliretc(rc);
+
+ report: proc;
+   select (rc);
+     when (0) put skip edit('Sort complete return_code 0') (a);
+     when (16) put skip edit('Sort failed, return_code 16') (a);
+     other put skip edit('Invalid sort return_code = ', rc) (a, f(2));
+   end;
+ end;
+
+ show: proc(name);
+   dcl name char(*), g file record input, eof bit(1) static;
+   eof = '0'b;
+   on endfile(g) eof = '1'b;
+   open file(g) title(name);
+   read file(g) into(rec);
+   do while(^eof);
+     put skip list(trim(rec));
+     read file(g) into(rec);
+   end;
+   close file(g);
+ end;
+
+ /* gives the records, then ends without RETURN after PLIRETC(8), as in IBM's Figure 39 */
+ e15x: proc returns(char(80));
+   if n = 6 then do;
+     call pliretc(8);
+     goto ende15;
+   end;
+   n = n + 1;
+   call pliretc(12);
+   return(data(n));
+ ende15:
+ end e15x;
+
+ e35x: proc(inrec);
+   dcl inrec char(*);
+   put skip edit(trim(inrec), ' (', length(inrec), ')') (a, a, f(2), a);
+   call pliretc(4);
+ end e35x;
+ end sortibm;

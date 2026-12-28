@@ -2328,6 +2328,23 @@ final class CodeGen {
                 genSax(r, n, a);
                 return;
             }
+            if (n.startsWith("PLISRT")) {
+                Builtins.SortArgs sa = (Builtins.SortArgs) r.extra;
+                genStore((Ref) a.get(3), () -> {
+                    genAs(a.get(0), Type.CHARVAR);
+                    genAs(a.get(1), Type.CHARVAR);
+                    if (sa.e15 != null) genExpr(sa.e15);
+                    else code.op(ACONST_NULL, 1);
+                    if (sa.e35 != null) genExpr(sa.e35);
+                    else code.op(ACONST_NULL, 1);
+                    code.iconst(sa.e35Len);
+                    if (sa.prefix != null) genAs(sa.prefix, Type.CHARVAR);
+                    else code.op(ACONST_NULL, 1);
+                    code.sconst(n);
+                    code.invokestatic("pli/runtime/Sort", "run", "(" + S + S + OBJ + OBJ + "I" + S + S + ")J");
+                }, Type.BIN31);
+                return;
+            }
             if (n.startsWith("JSON")) {
                 genJson(r, n, a);
                 return;
@@ -2618,6 +2635,10 @@ final class CodeGen {
                     }
                     return;
                 }
+                case "GETENV": case "PUTENV":
+                    genAs(a.get(0), Type.CHARVAR);
+                    bx(n.toLowerCase(), "(" + S + ")" + S);
+                    return;
                 case "TRIM": case "LTRIM": case "RTRIM": case "REVERSE":
                     genAs(a.get(0), Type.CHARVAR);
                     if (a.size() > 1) {

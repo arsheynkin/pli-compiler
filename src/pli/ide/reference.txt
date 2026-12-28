@@ -338,6 +338,12 @@ BUILT-IN FUNCTIONS
                N = XMLSCRUB(P, LEN, Q, QLEN);  text at Q with & < > " ' escaped, into P
                CALL PLISAXA(E, TOKEN, P, LEN);  CALL PLISAXB(E, TOKEN, 'file.xml');  parse XML,
                calling the 24 ENTRY members of structure E (start_of_document ... exception)
+   Sort:       CALL PLISRTA(' SORT FIELDS=(1,10,CH,A) ', ' RECORD TYPE=F,LENGTH=(80) ', 0, RC);
+               SORTIN to SORTOUT ($DD_SORTIN, $DD_SORTOUT);  PLISRTB(..., E15)  PLISRTC(..., E35)
+               PLISRTD(..., E15, E35);  formats CH BI FI PD ZD FS;  RC 0, or 16 if it failed
+               E15: PROC RETURNS(CHAR(n));  PLIRETC(12) with a record, PLIRETC(8) at the end
+               E35: PROC(R); DCL R CHAR(*);  PLIRETC(4) for the next record;  16 ends the sort
+   Env:        S = GETENV('NAME');   IF PUTENV('DD_SORTIN=data.txt') THEN ...
    HTTP:       %INCLUDE PLIHTTP;   S = HTTP_GET(url);  HTTP_POST/PUT/PATCH(url, body)  HTTP_DELETE(url)
                HTTP_REQUEST(method, url [, body])  CALL HTTP_HEADER(name, value);  HTTP_TIMEOUT(seconds)
                HTTP_BODY()  HTTP_BODY(start, length)  HTTP_BODY_LENGTH()  HTTP_SAVE(file)

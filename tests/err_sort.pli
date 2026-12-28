@@ -1,0 +1,9 @@
+ /* an E15 procedure must take no arguments and return the record */
+ errsort: proc options(main);
+   dcl rc fixed bin(31);
+   call plisrtb(' SORT FIELDS=(1,4,CH,A) ', ' RECORD TYPE=F,LENGTH=(4) ', 0, rc, e15);
+ e15: proc(x) returns(char(4));
+   dcl x fixed bin;
+   return('a');
+ end;
+ end;

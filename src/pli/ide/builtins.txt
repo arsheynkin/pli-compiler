@@ -105,6 +105,12 @@ ONSOURCE|ONSOURCE()|the string that raised CONVERSION
 ONLOC|ONLOC()|the procedure where the condition was raised
 PLIRETV|PLIRETV()|the return code set by PLIRETC
 PLIRETC|PLIRETC(code)|set the program's return code (CALL PLIRETC(n))
+PLISRTA|PLISRTA(sort, record, storage, rc)|CALL it to sort the file SORTIN into SORTOUT, as in ' SORT FIELDS=(1,10,CH,A) '; rc is 0, or 16 if it failed
+PLISRTB|PLISRTB(sort, record, storage, rc, e15)|CALL it to sort the records that procedure e15 returns into SORTOUT
+PLISRTC|PLISRTC(sort, record, storage, rc, e35)|CALL it to sort SORTIN, passing each record in order to procedure e35
+PLISRTD|PLISRTD(sort, record, storage, rc, e15, e35)|CALL it to sort the records e15 returns, passing them in order to e35
+GETENV|GETENV(name)|the value of an environment variable, or the null string
+PUTENV|PUTENV('NAME=value')|set an environment variable for this program; '1'B if it was set
 BINARYVALUE|BINARYVALUE(p)|a pointer or ordinal as an integer
 POINTERVALUE|POINTERVALUE(n)|an integer as a pointer
 ORDINALNAME|ORDINALNAME(x)|the name of an ordinal value

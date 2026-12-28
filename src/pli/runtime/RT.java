@@ -690,6 +690,8 @@ public final class RT {
     }
 
     public static RuntimeException errNoReturn() {
+        // an E15 sort exit may end without RETURN once it has set return code 8 (it gives no record)
+        if (Sort.inE15 > 0 && RTX.retcode == 8) return new Sort.NoRecord();
         return signal("ERROR", "function reached END without a RETURN statement");
     }
 

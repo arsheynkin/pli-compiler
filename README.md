@@ -867,6 +867,69 @@ end;
   except for the hex codes, which are ASCII here. `tests/sax_more.pli` shows the other
   events and exceptions.
 
+### Sorting (PLISRTA to PLISRTD)
+
+IBM's interface to DFSORT is here, with the sort done in memory. The records come from
+the file SORTIN or from an E15 procedure, and go to the file SORTOUT or to an E35
+procedure:
+
+| Call | Records from | Records to |
+|---|---|---|
+| `CALL PLISRTA(sort, record, storage, rc)` | SORTIN | SORTOUT |
+| `CALL PLISRTB(sort, record, storage, rc, e15)` | E15 | SORTOUT |
+| `CALL PLISRTC(sort, record, storage, rc, e35)` | SORTIN | E35 |
+| `CALL PLISRTD(sort, record, storage, rc, e15, e35)` | E15 | E35 |
+
+```pli
+call plisrtd(' SORT FIELDS=(1,10,CH,A,11,4,FI,D) ', ' RECORD TYPE=F,LENGTH=(80) ',
+             0, rc, getrec, putrec);
+if rc ^= 0 then put skip list('the sort failed');
+
+getrec: proc returns(char(80));          /* E15: gives the records */
+  ...
+  call pliretc(12);                       /* 12: here is a record; 8: there are no more */
+  return(rec);
+end;
+putrec: proc(r);                          /* E35: takes them, in order */
+  dcl r char(*);
+  put skip list(r);
+  call pliretc(4);                        /* 4: give the next one */
+end;
+```
+
+* **The sort statement** is `SORT FIELDS=(start,length,format,A|D,...)`, or
+  `FIELDS=(start,length,A|D,...),FORMAT=f`, or `FIELDS=COPY`. The formats are:
+  * `CH` and `AC`: characters, compared byte by byte.
+  * `BI`: unsigned binary.
+  * `FI`: signed binary, as `FIXED BIN` is written in records.
+  * `PD`: packed decimal (`FIXED DEC`).
+  * `ZD`: zoned decimal, with the sign overpunched as `{`, `A`–`I` and `}`, `J`–`R`.
+  * `FS` (or `CSF`): digits with a leading sign, as `PIC'S999'` gives.
+
+  `SKIPREC=n` and `STOPAFT=n` are honoured, and the other options (`EQUALS`, `SIZE`,
+  ...) are accepted. The sort is always stable, as with `EQUALS`.
+* **The record statement** is `RECORD TYPE=F|V[,LENGTH=(n)]`.
+  * `F` records are padded with blanks, or cut, to `LENGTH`, or else to the longest
+    record.
+  * As in DFSORT, a field of a `V` record counts the 4-byte record descriptor word,
+    so its data starts at position 5, and `(1,2,BI,A)` sorts by length.
+* **The files** are found as other files are: `$DD_SORTIN` and `$DD_SORTOUT`, or else
+  `sortin` and `sortout`. A data set prefix (the argument after the procedures)
+  replaces `SORT` in those names. `PUTENV('DD_SORTIN=data.txt')` names them from the
+  program. Text files hold one record a line; for fixed-length binary records, use
+  `$DD_SORTIN=/data.bin,type(fixed),recsize(80),append(n)`.
+* **The return code** is 0, or 16 when the sort failed. The reason is written to
+  stderr, as DFSORT writes its messages. An E15 that sets 16, or an E35 that sets 16,
+  ends the sort with 16. A return code other than 8, 12 and 16 from E15, or 4 and 16
+  from E35, raises `ERROR`.
+* E15 may end without `RETURN` once it has called `PLIRETC(8)`, as IBM's examples do.
+  The return code that the exits set is left as the program's return code, so call
+  `PLIRETC` after the sort, as IBM advises.
+* A record is a character string. A binary field in it must come from a record file,
+  since a `CHARACTER` overlay of a structure does not hold its binary fields here.
+* `tests/sort_ibm.pli` runs IBM's four examples, and `tests/sort_more.pli` the formats,
+  the options and the failures.
+
 ### The preprocessor
 
 Before compiling, the preprocessor (the PL/I macro facility) runs the `%`
@@ -1277,6 +1340,11 @@ precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Compa
   again with the corrected text. An ON-unit that returns without correcting anything
   raises `ERROR`.
 * `CALL PLIRETC(n)` sets the program's exit code, and `PLIRETV()` returns it.
+* `GETENV(name)` returns an environment variable, or the null string.
+  `PUTENV('NAME=value')` sets one for the rest of the program and returns `'1'B`. The
+  variables it sets are seen by `$DD_NAME` file names, by `EXEC SQL`'s `PLISQL_URL`
+  and by `GETENV`, but not by other programs, since Java cannot change its own
+  environment.
 
 | Condition | ONCODE |
 |---|---|
@@ -1335,6 +1403,8 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   which points past the length prefix of a `VARYING` string (otherwise it is `ADDR`).
 * **JSON:** IBM's `JSONPUT...`, `JSONGET...` and `JSONVALID`, described
   [below](#json).
+* **Sorting:** `PLISRTA`, `PLISRTB`, `PLISRTC` and `PLISRTD`, described
+  [below](#sorting-plisrta-to-plisrtd).
 * **Conditions and return codes:** `ONCODE`, `ONCHAR`, `ONSOURCE`, `ONLOC`,
   `ONWCHAR`, `ONWSOURCE`, `PLIRETC`, `PLIRETV`. `ONCOUNT` is always 0, since
   conditions are handled one at a time. `ONSUBCODE` is 0, except after the JSON

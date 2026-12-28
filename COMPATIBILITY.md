@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 145 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 148 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -71,6 +71,9 @@ The [README](README.md#supported-language) lists everything in detail. In summar
   values in their shortest form.
 * **XML:** `XMLCHAR` with `XMLATTR`, `XMLCONTENT`, `XMLOMIT` and `XMLNAME`, and
   `XMLSCRUB`, and the `PLISAXA` and `PLISAXB` event parsers.
+* **Sorting:** `PLISRTA`–`PLISRTD`, with E15 and E35 exit procedures, done in memory
+  in place of DFSORT ([details](README.md#sorting-plisrta-to-plisrtd)).
+* **Environment:** `GETENV` and `PUTENV`.
 * **The 48-character set** of PL/I (F) (`GT`, `CAT`, `..`, `,.`), which Enterprise
   PL/I no longer has: see [the README](README.md#the-48-character-set).
 
@@ -162,7 +165,7 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 * **In `EXEC SQL`:** `WHERE CURRENT OF` (positioned `UPDATE` and `DELETE`), scrollable
   cursors, the SQLDA (`DESCRIBE`, `USING DESCRIPTOR`), several connections at once, and
   output parameters of stored procedures.
-* **IBM services:** `PLISRTA`–`PLISRTD` (DFSORT), `PLITDLI` and `CEETDLI`, and
+* **IBM services:** `PLITDLI` and `CEETDLI`, and
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.
 * **Built-in functions missing**, among those in IBM's current Language Reference:
@@ -174,6 +177,12 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
     invalid text. `SAMEKEY` is always `'0'B` (keys
     are unique here).
   * `UTF8` ignores its code page: `CHARACTER` text is Latin-1.
+  * `PLISRTA`–`PLISRTD` compare `CH` fields in ASCII (Latin-1) order, not EBCDIC. Only
+    the formats `CH`, `AC`, `BI`, `FI`, `PD`, `ZD` and `FS` are supported, on whole
+    bytes. The storage, message level and sort technique arguments are ignored, and the
+    sort is always stable.
+  * `PUTENV` does not change the environment of the process, only what the program
+    itself sees.
   * `PLISAXA` and `PLISAXB` read single-byte text (ASCII or Latin-1). They ignore the code
     page and the encoding declaration, so the exceptions for encoding conflicts (50–61,
     300 and up, 100,001 and up) never occur, and a UTF-16 document is not read. An event

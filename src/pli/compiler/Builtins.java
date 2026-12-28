@@ -27,6 +27,7 @@ final class Builtins {
                 "UPPERCASE", "LOWERCASE", "REVERSE", "SUM", "PROD", "ATANH", "MAXLENGTH", "CHARVAL");
         // TRIM(x, left, right): the characters to trim from each end
         def(1, 3, "TRIM");
+        def(1, 1, "GETENV", "PUTENV");
         def(2, 3, "INDEXR");
         def(1, 2, "ATAN", "ROUND", "FLOAT", "CHAR", "CHARACTER", "BIT", "HBOUND", "LBOUND", "DIM");
         def(1, 3, "FIXED", "BINARY", "BIN", "DECIMAL", "DEC");
@@ -107,6 +108,10 @@ final class Builtins {
         // SAX-style parsing: events go to the 24 ENTRY members of a structure
         def(4, 5, "PLISAXA");
         def(3, 4, "PLISAXB");
+        // sorting (DFSORT): sort statement, record statement, storage, return code [, E15] [, E35] [, prefix, ...]
+        def(4, 7, "PLISRTA");
+        def(5, 8, "PLISRTB", "PLISRTC");
+        def(6, 9, "PLISRTD");
         def(1, 1, "ADDRDATA");
         // handles and ordinals: NEW(:t:), FIRST(:t:), LAST(:t:)
         def(0, 0, "NEW", "FIRST", "LAST");
@@ -115,7 +120,7 @@ final class Builtins {
     /** built-in subroutines: used with CALL */
     static boolean isSubroutine(String n) {
         return n.equals("PLIRETC") || n.equals("PLIFREE") || n.equals("PLIMOVE") || n.equals("PLIOVER") || n.equals("PLIFILL")
-                || n.equals("PLIDUMP") || n.equals("PLISAXA") || n.equals("PLISAXB");
+                || n.equals("PLIDUMP") || n.equals("PLISAXA") || n.equals("PLISAXB") || n.startsWith("PLISRT");
     }
 
     static boolean isBuiltin(String name) {
@@ -376,6 +381,11 @@ final class Builtins {
             case "TRIM": case "LTRIM": case "RTRIM": case "UPPERCASE": case "LOWERCASE": case "REVERSE":
             case "TRANSLATE": case "CENTER": case "CENTERRIGHT":
                 return Type.CHARVAR;
+            case "GETENV": case "PUTENV":
+                if (!t.get(0).isString())
+                    throw new CompileError(line, n + " needs a CHARACTER string: " + (n.equals("GETENV")
+                            ? "the name of an environment variable" : "'NAME=value'"));
+                return n.equals("GETENV") ? Type.CHARVAR : Type.bit(1);
             case "REPEAT":
             case "COPY":
                 TypeRules.arithOperand(t.get(1), line);
@@ -467,6 +477,7 @@ final class Builtins {
         if (n.startsWith("JSON")) return json(res, r, n, b, ctx);
         if (n.startsWith("XML")) return xml(res, r, n, b, ctx);
         if (n.startsWith("PLISAX")) return sax(res, r, n, b, ctx);
+        if (n.startsWith("PLISRT")) return sort(res, r, n, b, ctx);
         switch (n) {
             case "NULL": return Type.NULL_PTR;
             case "EMPTY": return Type.EMPTY_AREA;
@@ -772,6 +783,62 @@ final class Builtins {
         }
         if (a.size() > next) TypeRules.arithOperand(res.resolveExpr(a.get(next), b, ctx, false), line);
         r.extra = leaves;
+        return Type.VOID;
+    }
+
+    /** what the code generator needs for PLISRTx: the E15 and E35 arguments (or null), and E35's record length */
+    static final class SortArgs {
+        Expr e15, e35, prefix;
+        /** the length E35's CHAR(n) parameter has (the record is padded or cut to it); -1 for CHAR(*) or VARYING */
+        int e35Len = -1;
+    }
+
+    /** PLISRTA(sort, record, storage, rc [, prefix, message level, technique]); B adds E15, C adds E35, D both */
+    private static Type sort(Resolver res, Ref r, String n, Block b, Ctx ctx) {
+        List<Expr> a = r.args;
+        int line = r.line;
+        char x = n.charAt(6);
+        for (int i = 0; i < 2; i++)
+            if (!res.resolveExpr(a.get(i), b, ctx, false).isString())
+                throw new CompileError(line, n + ": argument " + (i + 1) + " must be the " + (i == 0 ? "SORT statement, such as"
+                        + " ' SORT FIELDS=(1,10,CH,A) '" : "RECORD statement, such as ' RECORD TYPE=F,LENGTH=(80) '"));
+        TypeRules.arithOperand(res.resolveExpr(a.get(2), b, ctx, false), line); // the storage: not used
+        if (!(a.get(3) instanceof Ref)) throw new CompileError(line, n + ": argument 4 must be a FIXED BIN(31) variable for the return code");
+        Ref rc = (Ref) a.get(3);
+        res.resolveAssignedArg(rc, b, ctx);
+        if (!rc.type.isNumeric() || rc.kind == RefKind.ARRAY)
+            throw new CompileError(line, n + ": argument 4 must be a FIXED BIN(31) variable for the return code");
+        SortArgs s = new SortArgs();
+        int k = 4;
+        if (x == 'B' || x == 'D') {
+            if (a.size() <= k) throw new CompileError(line, n + " needs the E15 procedure (that gives the records) as argument " + (k + 1));
+            s.e15 = a.get(k);
+            Symbols.Proc p = res.resolveEntryArg(s.e15, b, ctx, n + ": argument " + (k + 1) + " (the E15 procedure)");
+            if (p != null && p.checked && (!p.params.isEmpty() || !p.ret.isString()))
+                throw new CompileError(line, n + ": the E15 procedure " + ((Ref) s.e15).fullName() + " gives the records to sort, so it has"
+                        + " no parameters and RETURNS(CHAR(n)) or RETURNS(CHAR(n) VARYING)");
+            k++;
+        }
+        if (x == 'C' || x == 'D') {
+            if (a.size() <= k) throw new CompileError(line, n + " needs the E35 procedure (that takes the sorted records) as argument " + (k + 1));
+            s.e35 = a.get(k);
+            Symbols.Proc p = res.resolveEntryArg(s.e35, b, ctx, n + ": argument " + (k + 1) + " (the E35 procedure)");
+            if (p != null && p.checked) {
+                if (p.params.size() != 1 || !p.params.get(0).type.isString() || p.params.get(0).type.kind != Kind.CHAR)
+                    throw new CompileError(line, n + ": the E35 procedure " + ((Ref) s.e35).fullName() + " takes each sorted record, so it has one CHARACTER"
+                            + " parameter, such as DCL REC CHAR(80) or CHAR(*)");
+                Type pt = p.params.get(0).type;
+                if (pt.len >= 0 && !pt.varying) s.e35Len = pt.len;
+            }
+            k++;
+        }
+        if (a.size() > k) {
+            s.prefix = a.get(k);
+            if (!res.resolveExpr(s.prefix, b, ctx, false).isString())
+                throw new CompileError(line, n + ": argument " + (k + 1) + " is the data set prefix, a CHARACTER string such as 'TASK'");
+        }
+        for (int i = k + 1; i < a.size(); i++) res.resolveExpr(a.get(i), b, ctx, false); // message level, technique: not used
+        r.extra = s;
         return Type.VOID;
     }
 

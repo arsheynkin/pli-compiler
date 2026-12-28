@@ -1,0 +1,102 @@
+---                     qty (FI) ascending, then the name
+kiwi     -2   2.00   12 00000000
+pear     -2  -0.25    7 10000000
+lime      0  -9.99  999 01000000
+apple     5   1.50  -12 00000001
+fig       5   0.75    0 00001111
+plum    300   1.50 -300 11111111
+---                     qty descending: equal ones keep their order (EQUALS)
+plum    300   1.50 -300 11111111
+apple     5   1.50  -12 00000001
+fig       5   0.75    0 00001111
+lime      0  -9.99  999 01000000
+pear     -2  -0.25    7 10000000
+kiwi     -2   2.00   12 00000000
+---                     price (PD)
+lime      0  -9.99  999 01000000
+pear     -2  -0.25    7 10000000
+fig       5   0.75    0 00001111
+apple     5   1.50  -12 00000001
+plum    300   1.50 -300 11111111
+kiwi     -2   2.00   12 00000000
+---                     sign (FS) descending
+lime      0  -9.99  999 01000000
+kiwi     -2   2.00   12 00000000
+pear     -2  -0.25    7 10000000
+fig       5   0.75    0 00001111
+apple     5   1.50  -12 00000001
+plum    300   1.50 -300 11111111
+---                     code (BI): unsigned
+kiwi     -2   2.00   12 00000000
+apple     5   1.50  -12 00000001
+fig       5   0.75    0 00001111
+lime      0  -9.99  999 01000000
+pear     -2  -0.25    7 10000000
+plum    300   1.50 -300 11111111
+---                     code as FI: signed
+pear     -2  -0.25    7 10000000
+plum    300   1.50 -300 11111111
+kiwi     -2   2.00   12 00000000
+apple     5   1.50  -12 00000001
+fig       5   0.75    0 00001111
+lime      0  -9.99  999 01000000
+---                     FORMAT=CH: the name, descending
+plum    300   1.50 -300 11111111
+pear     -2  -0.25    7 10000000
+lime      0  -9.99  999 01000000
+kiwi     -2   2.00   12 00000000
+fig       5   0.75    0 00001111
+apple     5   1.50  -12 00000001
+---                     COPY: no sorting
+apple     5   1.50  -12 00000001
+pear     -2  -0.25    7 10000000
+fig       5   0.75    0 00001111
+plum    300   1.50 -300 11111111
+kiwi     -2   2.00   12 00000000
+lime      0  -9.99  999 01000000
+---                     SKIPREC=1,STOPAFT=3: records 2 to 4, sorted
+fig       5   0.75    0 00001111
+pear     -2  -0.25    7 10000000
+plum    300   1.50 -300 11111111
+--- varying-length records: the data starts at position 5
+---                     by the word
+apple                   5
+banana                  6
+cherry                  6
+date                    4
+elderberry              10
+fig                     3
+kiwi                    4
+---                     by the length in the RDW, longest first
+elderberry              10
+banana                  6
+cherry                  6
+apple                   5
+date                    4
+kiwi                    4
+fig                     3
+--- zoned decimal (ZD) in text records, through TASKIN and TASKOUT
+return code             0
+a 12}
+c 05J
+b 00A
+d 123
+e 99{
+--- failures
+PL/I: PLISRTC: the format XX is not supported (CH, AC, BI, FI, PD, ZD and FS are); the sort failed (return code 16)
+a bad format:           16
+PL/I: PLISRTC: a field's order must be A (ascending) or D (descending), not E (PL/I cannot give a sequence of its own); the sort failed (return code 16)
+order E:                16
+PL/I: PLISRTC: the RECORD statement needs TYPE=F or TYPE=V: ' RECORD LENGTH=(18) '; the sort failed (return code 16)
+no TYPE:                16
+PL/I: PLISRTC: cannot open file SORTIN (TITLE 'missing.tmp'): file not found: missing.tmp; the sort failed (return code 16)
+no SORTIN:              16
+PL/I: PLISRTD: the E15 procedure ended the sort with return code 16 (the sort failed)
+E15 gives 16:           16
+apple                   5
+banana                  6
+PL/I: PLISRTD: the E35 procedure ended the sort with return code 16 (the sort failed)
+E35 gives 16 at the third record:               16
+apple                   5
+ERROR, ONCODE           1000
+[exit 0]
