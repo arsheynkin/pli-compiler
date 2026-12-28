@@ -1,0 +1,110 @@
+--- A DOCTYPE, an encoding, references and white space
+start_of_document, 195 bytes
+version_information <1.0>
+encoding_declaration <ISO-8859-1>
+document_type_declaration <<!DOCTYPE note [<!ELEMENT note (#PCDATA)>]>>
+start_of_element <note>
+attribute_name <lang>
+attribute_characters <en>
+attribute_name <title>
+attribute_predefined_reference <">
+attribute_characters <Hi>
+attribute_predefined_reference <">
+attribute_characters < >
+attribute_character_reference                   65
+attribute_character_reference                   66
+attribute_characters < >
+unknown_attribute_reference <copy>
+content_characters <\n >
+start_of_element <to>
+content_characters <Ann >
+content_predefined_reference <<>
+content_characters <3>
+end_of_element <to>
+start_of_element <cc>
+end_of_element <cc>
+content_character_reference                     233
+unknown_content_reference <euro>
+content_characters <\n>
+processing_instruction <pi> <>
+end_of_element <note>
+end_of_document
+elements  3, events 30, exceptions  0
+--- A mismatched end tag (5) is continued past
+start_of_document,  15 bytes
+start_of_element <a>
+start_of_element <b>
+content_characters <x>
+exception   5 at offset  9
+end_of_element <c>
+end_of_element <a>
+end_of_document
+elements  2, events  7, exceptions  1
+--- A duplicate attribute (3) and "<" in a value (4)
+start_of_document,  18 bytes
+start_of_element <a>
+attribute_name <x>
+attribute_characters <1>
+exception   3 at offset  9
+attribute_name <x>
+attribute_characters <a>
+exception   4 at offset 13
+attribute_characters <<>
+attribute_characters <b>
+end_of_element <a>
+end_of_document
+elements  1, events 10, exceptions  2
+--- An attribute without "=" (127) ends parsing
+start_of_document,  12 bytes
+start_of_element <a>
+attribute_name <b>
+exception 127 at offset  4
+elements  1, events  3, exceptions  1
+--- The document ends inside an element (115)
+start_of_document,  10 bytes
+start_of_element <a>
+start_of_element <b>
+content_characters <text>
+exception 115 at offset 10
+elements  2, events  4, exceptions  1
+--- No root element (102)
+start_of_document,  16 bytes
+comment < nothing >
+exception 102 at offset 16
+elements  0, events  2, exceptions  1
+--- An element after the root (160)
+start_of_document,   8 bytes
+start_of_element <a>
+end_of_element <a>
+exception 160 at offset  4
+elements  1, events  3, exceptions  1
+--- content_characters returns 1 for "two"
+start_of_document,  39 bytes
+start_of_element <l>
+start_of_element <i>
+content_characters <one>
+end_of_element <i>
+start_of_element <i>
+content_characters <two>: returning 1
+elements  3, events  6, exceptions  0
+--- PLISAXB of sax.tmp
+start_of_document,  58 bytes
+start_of_element <list>
+content_characters <\n  >
+start_of_element <item>
+attribute_name <n>
+attribute_characters <1>
+content_characters <first>
+end_of_element <item>
+content_characters <\n  >
+start_of_element <item>
+attribute_name <n>
+attribute_characters <2>
+end_of_element <item>
+content_characters <\n>
+end_of_element <list>
+end_of_document
+elements  3, events 16, exceptions  0
+--- PLISAXB of a file that does not exist
+PL/I: ERROR condition raised at line 64 in procedure SAXMORE: PLISAXB: cannot read the file 'no-such-file.xml' (it does not exist)
+[exit 3]

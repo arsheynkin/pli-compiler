@@ -200,7 +200,7 @@ final class JsonArgs {
             throw new CompileError(line, fn + ": " + what + " is FIXED(p,q) with q < 0 or q > p, which "
                     + (lang.equals("XML") ? fn : "the JSON built-ins") + " does not take");
         boolean ok = ty.kind == Kind.BIN || ty.kind == Kind.DEC || ty.kind == Kind.FLT || ty.kind == Kind.CHAR || ty.kind == Kind.BIT;
-        if (!ok) throw new CompileError(line, fn + ": " + what + " is a " + ty + ", not a computational value that " + lang + " can hold");
+        if (!ok) throw new CompileError(line, fn + ": " + what + " is " + Type.an(ty) + ", not a computational value that " + lang + " can hold");
         t.add("L");
         t.add(String.valueOf(idx));
         t.add(String.valueOf(ty.arrKind()));

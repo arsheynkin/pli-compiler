@@ -339,6 +339,12 @@ the ones that are not nested in another procedure. Exactly one unit of a program
 * `ENTRY` variables (`DCL F ENTRY(FLOAT) RETURNS(FLOAT) VARIABLE;`) and `ENTRY`
   parameters take any procedure, internal or external. An internal procedure passed
   this way keeps access to the variables of its enclosing block.
+  * `LIMITED ENTRY`, an `ENTRY` member of a structure, an `ENTRY` with `INITIAL(proc)` and
+    a `TYPE` of an `ENTRY` alias all declare entry variables.
+  * A `STATIC` one can be initialised only with a procedure that does not use the
+    variables of an enclosing procedure.
+  * For an `ENTRY` member of an array of structures, `S(I).F(X)` calls element `I` with
+    argument `X`.
 * File constants are `EXTERNAL` by default: two units that declare `DCL LOG FILE` share
   one file. `INTERNAL` makes a file private to its block.
 
@@ -762,6 +768,41 @@ written = xmlchar(order, addr(buffer), stg(buffer));
   `SYSNULL()`, or -1 if the buffer is too small.
 
 `tests/xml_ibm.pli` runs IBM's examples, with the results the Language Reference gives.
+
+**Reading XML:** `CALL PLISAXA(e, p, x, n);` parses the `n` bytes of XML at `x`, and
+`CALL PLISAXB(e, p, 'file.xml');` parses a file. As the parser reads the document, it
+calls the procedures of the event structure `e`. That structure has 24 `ENTRY` members, in
+IBM's order: `start_of_document`, `version_information` … `exception`. Each procedure
+gets the pointer `p` first, then mostly a pointer to the text of the event inside the
+document and its length:
+
+```pli
+dcl 1 events static,
+      2 e01 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31))
+            init(start_of_document),
+      ...
+call plisaxa(events, addr(state), addrdata(doc), length(doc));
+
+dcl chars char(32767) based;
+start_of_element: proc(token, text, len) returns(fixed bin(31));
+  dcl token ptr, text ptr, len fixed bin(31);
+  put skip list('element ' || substr(text->chars, 1, len));
+  return(0);   /* anything else stops the parser */
+end;
+```
+
+* The events and their arguments are IBM's. `&amp;` and the other four predefined
+  references come as a `CHAR(1)`, character references (`&#233;`) as a number, other
+  entity references as their name, and the content of an element in pieces between
+  them.
+* **Errors in the document** call `exception` with IBM's codes. For codes below 100
+  (such as 5, end tag does not match), returning 0 continues as IBM's manual describes.
+  Codes from 100 on (such as 115, the document ends inside an element) end parsing.
+* The text is single-byte (ASCII or Latin-1): the code page argument and the
+  encoding declaration are not checked. The parser does not validate against a DTD.
+* `tests/sax_ibm.pli` is IBM's example, with the output IBM's Programming Guide gives,
+  except for the hex codes, which are ASCII here. `tests/sax_more.pli` shows the other
+  events and exceptions.
 
 ### The preprocessor
 
@@ -1256,7 +1297,7 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   `ISRL`, `ISRA`, `RAISE2(x, n)` (x times 2**n) and `LOWER2(x, n)` (an arithmetic
   shift right).
 * **Others:** `INDEX(s, find, start)` and `VERIFY(s, chars, start)`, `ASCII(n)` (as
-  `BYTE`), `HUGE TINY EPSILON`, `PROCEDURENAME()`.
+  `BYTE`), `HUGE TINY EPSILON`, `PROCEDURENAME()` (`PROCNAME()`).
 * **Mathematics:** `GAMMA`, `LOGGAMMA`, `ERF`, `ERFC`, `SQRTF` (as `SQRT`), and trigonometry in degrees:
   `SIND`, `COSD`, `TAND`, `ATAND(x [, y])`.
 * `SUM` and `PROD` also take `BIT` arrays (each element as a number, so `SUM` of a
@@ -1406,6 +1447,9 @@ object library made with `plic -c plugin.pli -o PLUGIN.jar`, while the program r
   is packed, and characters take one byte each. Stores through the overlay are written
   back into that storage. Data whose size is not fixed (`VARYING` strings with no
   declared maximum, wide characters, or extents set at run time) cannot be overlaid.
+  * A `CHAR(n)` overlay can be longer than the storage it covers, as in the common
+    `SUBSTR(P->CHARS, 1, LEN)` with `CHARS CHAR(32767) BASED`. Past the end of the
+    storage it reads blanks, and a store there raises `ERROR`.
 * `DEFINE` has only three forms in Enterprise PL/I: `DEFINE STRUCTURE`, `DEFINE ALIAS`
   and `DEFINE ORDINAL`. All three are supported.
 

@@ -365,4 +365,10 @@ final class Type {
             default: return "no value";
         }
     }
+
+    /** "a FIXED BIN(31)", "an ENTRY": the type's name with its article, for messages */
+    static String an(Object t) {
+        String s = String.valueOf(t);
+        return ("AEIOU".indexOf(s.isEmpty() ? 'X' : Character.toUpperCase(s.charAt(0))) >= 0 ? "an " : "a ") + s;
+    }
 }

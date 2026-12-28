@@ -1,0 +1,208 @@
+ /* PLISAXA and PLISAXB: the events and exceptions IBM's example does not show */
+ saxmore: proc options(main);
+
+   dcl 1 ev static,
+         2 e01 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(start_of_document),
+         2 e02 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(version_information),
+         2 e03 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(encoding_declaration),
+         2 e04 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(standalone_declaration),
+         2 e05 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(document_type_declaration),
+         2 e06 limited entry(ptr) returns(fixed bin(31)) init(end_of_document),
+         2 e07 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(start_of_element),
+         2 e08 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(attribute_name),
+         2 e09 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(attribute_characters),
+         2 e10 limited entry(ptr, char(1)) returns(fixed bin(31)) init(attribute_predefined_reference),
+         2 e11 limited entry(ptr, fixed bin(31)) returns(fixed bin(31)) init(attribute_character_reference),
+         2 e12 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(end_of_element),
+         2 e13 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(start_of_cdata),
+         2 e14 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(end_of_cdata),
+         2 e15 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(content_characters),
+         2 e16 limited entry(ptr, char(1)) returns(fixed bin(31)) init(content_predefined_reference),
+         2 e17 limited entry(ptr, fixed bin(31)) returns(fixed bin(31)) init(content_character_reference),
+         2 e18 limited entry(ptr, ptr, fixed bin(31), ptr, fixed bin(31)) returns(fixed bin(31))
+               init(processing_instruction),
+         2 e19 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(comment),
+         2 e20 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(unknown_attribute_reference),
+         2 e21 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(unknown_content_reference),
+         2 e22 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(start_of_prefix_mapping),
+         2 e23 limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31)) init(end_of_prefix_mapping),
+         2 e24 limited entry(ptr, ptr, fixed bin(31), fixed bin(31)) returns(fixed bin(31)) init(exception);
+
+   dcl chars char(32767) based;
+   dcl doc char(1000) varying;
+   dcl counts(3) fixed bin(31) init((3) 0);  /* elements, events, exceptions: the token points here */
+   dcl count fixed bin(31) based;
+   dcl stopAt char(10) varying init('');     /* content that makes content_characters return 1 */
+   dcl out file stream output;
+
+   call parse('A DOCTYPE, an encoding, references and white space',
+        '<?xml version=''1.0'' encoding="ISO-8859-1"?>' ||
+        '<!DOCTYPE note [<!ELEMENT note (#PCDATA)>]>' ||
+        '<note lang=''en'' title="&quot;Hi&quot; &#65;&#x42; &copy;">' || '0a'x ||
+        ' <to>Ann &lt;3</to><cc/>&#233;&euro;' || '0a'x ||
+        '<?pi?></note>');
+   call parse('A mismatched end tag (5) is continued past', '<a><b>x</c></a>');
+   call parse('A duplicate attribute (3) and "<" in a value (4)', '<a x="1" x="a<b"/>');
+   call parse('An attribute without "=" (127) ends parsing', '<a b"1"></a>');
+   call parse('The document ends inside an element (115)', '<a><b>text');
+   call parse('No root element (102)', '<!-- nothing -->');
+   call parse('An element after the root (160)', '<a/><b/>');
+   stopAt = 'two';
+   call parse('content_characters returns 1 for "two"', '<l><i>one</i><i>two</i><i>three</i></l>');
+   stopAt = '';
+
+   /* PLISAXB: the same parser, for a file */
+   open file(out) title('sax.tmp');
+   put file(out) edit('<list>', '  <item n="1">first</item>', '  <item n="2"/>', '</list>') (a, skip);
+   close file(out);
+   counts = 0;
+   put skip list('--- PLISAXB of sax.tmp');
+   call plisaxb(ev, addr(counts), 'sax.tmp');
+   put skip edit('elements ', counts(1), ', events ', counts(2), ', exceptions ', counts(3)) (3 (a, f(2)));
+
+   put skip list('--- PLISAXB of a file that does not exist');
+   call plisaxb(ev, addr(counts), 'no-such-file.xml');
+
+ parse: proc(what, text);
+   dcl (what, text) char(*) varying;
+   put skip list('--- ' || what);
+   doc = text;
+   counts = 0;
+   call plisaxa(ev, addr(counts), addrdata(doc), length(doc));
+   put skip edit('elements ', counts(1), ', events ', counts(2), ', exceptions ', counts(3)) (3 (a, f(2)));
+ end;
+
+ /* one line for an event: its name and its text, with line ends shown as \n */
+ say: proc(name, token, p, n) returns(fixed bin(31));
+   dcl name char(*), token ptr, p ptr, n fixed bin(31);
+   dcl s char(200) varying, i fixed bin;
+   token->count = token->count;
+   addr(counts(2))->count += 1;
+   s = substr(p->chars, 1, n);
+   i = index(s, '0a'x);
+   do while (i > 0);
+     s = substr(s, 1, i - 1) || '\n' || substr(s, i + 1);
+     i = index(s, '0a'x);
+   end;
+   put skip edit(name, ' <', s, '>') (a);
+   return(0);
+ end;
+
+ start_of_document: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   addr(counts(2))->count += 1;
+   put skip edit('start_of_document, ', n, ' bytes') (a, f(3), a);
+   return(0);
+ end;
+ version_information: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('version_information', t, p, n));
+ end;
+ encoding_declaration: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('encoding_declaration', t, p, n));
+ end;
+ standalone_declaration: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('standalone_declaration', t, p, n));
+ end;
+ document_type_declaration: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('document_type_declaration', t, p, n));
+ end;
+ end_of_document: proc(t) returns(fixed bin(31));
+   dcl t ptr;
+   addr(counts(2))->count += 1;
+   put skip list('end_of_document');
+   return(0);
+ end;
+ start_of_element: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   t->count += 1;  /* the token: counts(1) */
+   return(say('start_of_element', t, p, n));
+ end;
+ attribute_name: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('attribute_name', t, p, n));
+ end;
+ attribute_characters: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('attribute_characters', t, p, n));
+ end;
+ attribute_predefined_reference: proc(t, c) returns(fixed bin(31));
+   dcl t ptr, c char(1);
+   addr(counts(2))->count += 1;
+   put skip list('attribute_predefined_reference <' || c || '>');
+   return(0);
+ end;
+ attribute_character_reference: proc(t, v) returns(fixed bin(31));
+   dcl t ptr, v fixed bin(31);
+   addr(counts(2))->count += 1;
+   put skip list('attribute_character_reference', v);
+   return(0);
+ end;
+ end_of_element: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('end_of_element', t, p, n));
+ end;
+ start_of_cdata: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('start_of_cdata', t, p, n));
+ end;
+ end_of_cdata: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('end_of_cdata', t, p, n));
+ end;
+ content_characters: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   if stopAt ^= '' & substr(p->chars, 1, n) = stopAt then do;
+     put skip list('content_characters <' || stopAt || '>: returning 1');
+     return(1);
+   end;
+   return(say('content_characters', t, p, n));
+ end;
+ content_predefined_reference: proc(t, c) returns(fixed bin(31));
+   dcl t ptr, c char(1);
+   addr(counts(2))->count += 1;
+   put skip list('content_predefined_reference <' || c || '>');
+   return(0);
+ end;
+ content_character_reference: proc(t, v) returns(fixed bin(31));
+   dcl t ptr, v fixed bin(31);
+   addr(counts(2))->count += 1;
+   put skip list('content_character_reference', v);
+   return(0);
+ end;
+ processing_instruction: proc(t, tp, tn, dp, dn) returns(fixed bin(31));
+   dcl t ptr, tp ptr, tn fixed bin(31), dp ptr, dn fixed bin(31);
+   addr(counts(2))->count += 1;
+   put skip list('processing_instruction <' || substr(tp->chars, 1, tn) || '> <' || substr(dp->chars, 1, dn) || '>');
+   return(0);
+ end;
+ comment: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('comment', t, p, n));
+ end;
+ unknown_attribute_reference: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('unknown_attribute_reference', t, p, n));
+ end;
+ unknown_content_reference: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('unknown_content_reference', t, p, n));
+ end;
+ start_of_prefix_mapping: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('start_of_prefix_mapping', t, p, n));
+ end;
+ end_of_prefix_mapping: proc(t, p, n) returns(fixed bin(31));
+   dcl t ptr, p ptr, n fixed bin(31);
+   return(say('end_of_prefix_mapping', t, p, n));
+ end;
+ exception: proc(t, p, offset, code) returns(fixed bin(31));
+   dcl t ptr, p ptr, (offset, code) fixed bin(31);
+   addr(counts(3))->count += 1;
+   put skip edit('exception ', code, ' at offset ', offset) (a, f(3), a, f(2));
+   return(0);
+ end;
+ end saxmore;

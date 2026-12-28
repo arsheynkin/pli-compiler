@@ -759,6 +759,8 @@ final class Parser {
                     a.isFile = true;
                     break;
                 case "VARIABLE":
+                case "LIMITED":
+                    // LIMITED ENTRY: an entry variable that refers to a procedure without enclosing blocks; here like VARIABLE
                     a.variable = true;
                     break;
                 case "OPTIONS":

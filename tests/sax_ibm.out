@@ -1,0 +1,34 @@
+start_of_document length=305
+version_information <1.0>
+standalone_declaration <yes>
+comment <This document is just an example>
+start_of_element <sandwich>
+start_of_element <bread>
+attribute_name <type>
+attribute_characters <baker>
+attribute_predefined_reference 27
+attribute_characters <s best>
+end_of_element <bread>
+processing_instruction <spread>
+start_of_element <meat>
+content_characters <Ham >
+content_predefined_reference 26
+content_characters < turkey>
+end_of_element <meat>
+start_of_element <filling>
+content_characters <Cheese, lettuce, tomato, etc.>
+end_of_element <filling>
+start_of_cdata <<![CDATA[>
+content_characters <We should add a <relish> element in future!>
+end_of_cdata <]]>>
+end_of_element <sandwich>
+exception errorid =1
+content_characters <j>
+exception errorid =1
+content_characters <u>
+exception errorid =1
+content_characters <n>
+exception errorid =1
+content_characters <k>
+end_of_document
+[exit 0]

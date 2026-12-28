@@ -27,7 +27,7 @@ final class PliHighlighter {
             "STREAM", "RECORD", "INPUT", "OUTPUT", "UPDATE", "PRINT", "SEQUENTIAL", "SEQL", "DIRECT", "KEYED",
             "ENVIRONMENT", "ENV", "TITLE", "LINESIZE", "PAGESIZE", "READ", "WRITE", "REWRITE", "DELETE", "INTO",
             "FROM", "KEY", "KEYTO", "KEYFROM", "STRING", "DISPLAY", "REPLY", "ENDPAGE", "UNDEFINEDFILE", "UNDF",
-            "TRANSMIT", "INTERNAL", "INT", "VARIABLE", "NAME",
+            "TRANSMIT", "INTERNAL", "INT", "VARIABLE", "LIMITED", "NAME",
             // types, entry points, formats, conditions and dynamic loading
             "DEFINE", "STRUCTURE", "ALIAS", "ORDINAL", "TYPE", "HANDLE", "UNION", "CELL", "ALIGNED", "UNALIGNED",
             "WIDECHAR", "WCHAR", "GRAPHIC", "VARYINGZ", "VARZ", "DEFAULT", "DFT", "RANGE", "DESCRIPTORS", "GENERIC",
@@ -52,7 +52,7 @@ final class PliHighlighter {
             "POINTERDIFF", "PTRDIFF", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "RANK", "BYTE",
             "ORDINALNAME", "ORDINALSUCC", "ORDINALPRED", "NEW", "FIRST", "LAST", "PLIFREE",
             "DAYS", "SECS", "DAYSTODATE", "SECSTODATE", "WEEKDAY", "IAND", "IOR", "IEOR", "INOT", "ISLL", "ISRL",
-            "ISRA", "ASCII", "HUGE", "TINY", "EPSILON", "PROCEDURENAME",
+            "ISRA", "ASCII", "HUGE", "TINY", "EPSILON", "PROCEDURENAME", "PROCNAME", "PLISAXA", "PLISAXB",
             "GAMMA", "LOGGAMMA", "ERF", "ERFC", "SIND", "COSD", "TAND", "ATAND"));
 
     private SimpleAttributeSet normal, keyword, builtin, string, number, comment;

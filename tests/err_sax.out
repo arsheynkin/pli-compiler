@@ -1,0 +1,2 @@
+err_sax.pli:17: error: PLISAXA: member EV.E16 is for the content_predefined_reference event, so its ENTRY must take (POINTER, CHAR(1)) and return FIXED BIN(31)
+[exit 1]

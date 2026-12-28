@@ -68,7 +68,7 @@ The [README](README.md#supported-language) lists everything in detail. In summar
   written as `true` or `false`, fixed-length strings without trailing blanks, and `FLOAT`
   values in their shortest form.
 * **XML:** `XMLCHAR` with `XMLATTR`, `XMLCONTENT`, `XMLOMIT` and `XMLNAME`, and
-  `XMLSCRUB`.
+  `XMLSCRUB`, and the `PLISAXA` and `PLISAXB` event parsers.
 * **The 48-character set** of PL/I (F) (`GT`, `CAT`, `..`, `,.`), which Enterprise
   PL/I no longer has: see [the README](README.md#the-48-character-set).
 
@@ -149,13 +149,17 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   traceback of the active procedures.
 * **Built-in functions missing**, among those in IBM's current Language Reference:
   * `STACKADDR`: there is no stack storage to point to.
-  * XML: `PLISAXA`–`PLISAXD`, and `XMLSCRUB16` (`XMLCLEAN`), since `WIDECHAR` text
-    has no byte layout here.
+  * XML: `PLISAXC` and `PLISAXD`, which use z/OS XML System Services, and `XMLSCRUB16`
+    (`XMLCLEAN`), since `WIDECHAR` text has no byte layout here.
 * **Built-in functions that differ:**
   * `ONCOUNT` is always 0, and `ONSUBCODE` is 0 except after the JSON built-ins find
     invalid text. `SAMEKEY` is always `'0'B` (keys
     are unique here).
   * `UTF8` ignores its code page: `CHARACTER` text is Latin-1.
+  * `PLISAXA` and `PLISAXB` read single-byte text (ASCII or Latin-1). They ignore the code
+    page and the encoding declaration, so the exceptions for encoding conflicts (50–61,
+    300 and up, 100,001 and up) never occur, and a UTF-16 document is not read. An event
+    member with no value is passed over.
   * `LOCATION` is not available for members of arrays of structures, and
     `BITLOCATION` is always 0.
   * `COMPARE`, `HEXIMAGE`, `PLIMOVE` and `PLIFILL` work within one variable's

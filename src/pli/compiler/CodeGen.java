@@ -2220,6 +2220,33 @@ final class CodeGen {
             code.invokestatic(X, "scrub", "(" + OBJ + "J" + OBJ + "J)J");
         }
 
+        /** PLISAXA(e, p, x, n [, c]) and PLISAXB(e, p, x [, c]): the events are the ENTRY values of e's members */
+        void genSax(Ref r, String n, List<Expr> a) {
+            @SuppressWarnings("unchecked")
+            List<Ref> leaves = (List<Ref>) r.extra;
+            code.iconst(leaves.size());
+            code.anewarray("java/lang/Object");
+            for (int i = 0; i < leaves.size(); i++) {
+                code.op(DUP, 1);
+                code.iconst(i);
+                genExpr(leaves.get(i));
+                code.op(AASTORE, -3);
+            }
+            genExpr(a.get(1));
+            boolean buf = n.equals("PLISAXA");
+            if (buf) {
+                genExpr(a.get(2));
+                genAs(a.get(3), Type.BIN31);
+            } else {
+                genAs(a.get(2), Type.CHARVAR);
+            }
+            int c = buf ? 4 : 3;
+            if (a.size() > c) genAs(a.get(c), Type.BIN31);
+            else code.lconst(-1);
+            if (buf) code.invokestatic("pli/runtime/Sax", "saxa", "([" + OBJ + OBJ + OBJ + "JJ)V");
+            else code.invokestatic("pli/runtime/Sax", "saxb", "([" + OBJ + OBJ + S + "J)V");
+        }
+
         /** the shape, leaves and prefix subscripts of a JSON or XML built-in's variable */
         void pushShape(JsonArgs.Arg g, boolean put) {
             code.sconst(g.shape);
@@ -2295,6 +2322,10 @@ final class CodeGen {
             }
             if (n.startsWith("XML")) {
                 genXml(r, n, a);
+                return;
+            }
+            if (n.startsWith("PLISAX")) {
+                genSax(r, n, a);
                 return;
             }
             if (n.startsWith("JSON")) {

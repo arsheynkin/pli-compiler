@@ -24,6 +24,8 @@ public final class Views {
         Object[] parts;
         String layout, item, var;
         int off, len;
+        /** bytes of the storage the view covers, when a CHAR(n) overlay goes past its end; else len */
+        int avail;
         Object temp;
         byte[] snap;
     }
@@ -178,10 +180,17 @@ public final class Views {
         byte[] image = PFile.encode(parts, lay);
         long off = (Long) t[2] + x.offsets[i];
         int len = x.counts[i] * PFile.size(x.items[i]);
-        if (off < 0 || off + len > image.length)
-            throw RT.signal("ERROR", "BASED variable " + var + " extends beyond the storage its pointer refers to ("
-                    + image.length + " bytes)");
+        int avail = len;
+        if (off < 0 || off + len > image.length) {
+            // a CHAR(n) overlay longer than what it covers, as in SUBSTR(p->CHARS,1,k) with CHARS CHAR(32000) BASED:
+            // past the end of the storage it reads blanks, and a store there raises ERROR (see writeBack)
+            if (off < 0 || off > image.length || x.items.length != 1 || x.shapes[0] != null || x.items[0].charAt(0) != 'C')
+                throw RT.signal("ERROR", "BASED variable " + var + " extends beyond the storage its pointer refers to ("
+                        + image.length + " bytes)");
+            avail = (int) (image.length - off);
+        }
         byte[] slice = java.util.Arrays.copyOfRange(image, (int) off, (int) off + len);
+        if (avail < len) java.util.Arrays.fill(slice, avail, len, (byte) ' ');
         Object temp = newStorage(x, i, c);
         PFile.decode(slice, new Object[] {temp}, x.items[i]);
         View v = new View();
@@ -191,6 +200,7 @@ public final class Views {
         v.var = var;
         v.off = (int) off;
         v.len = len;
+        v.avail = avail;
         v.temp = temp;
         v.snap = slice;
         Map<Object, View> m = VIEWS.get();
@@ -207,8 +217,12 @@ public final class Views {
     private static void writeBack(View v) {
         byte[] now = PFile.encode(new Object[] {v.temp}, v.item);
         if (java.util.Arrays.equals(now, v.snap)) return;
+        for (int i = v.avail; i < v.len; i++)
+            if (now[i] != v.snap[i])
+                throw RT.signal("ERROR", "a store into BASED variable " + v.var + " goes past the end of the storage its pointer"
+                        + " refers to (" + v.avail + " bytes from the pointer)");
         byte[] image = PFile.encode(v.parts, v.layout);
-        System.arraycopy(now, 0, image, v.off, v.len);
+        System.arraycopy(now, 0, image, v.off, v.avail);
         PFile.decode(image, v.parts, v.layout);
         v.snap = now;
     }

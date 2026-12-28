@@ -48,7 +48,7 @@ final class Builtins {
         def(2, 64, "IAND", "IOR", "IEOR");
         def(1, 1, "INOT", "ASCII", "HUGE", "TINY", "EPSILON");
         def(2, 2, "ISLL", "ISRL", "ISRA");
-        def(0, 0, "PROCEDURENAME");
+        def(0, 0, "PROCEDURENAME", "PROCNAME");
         def(1, 1, "GAMMA", "LOGGAMMA", "ERF", "ERFC");
         // trigonometry in degrees
         def(1, 1, "SIND", "COSD", "TAND");
@@ -104,6 +104,9 @@ final class Builtins {
         // XML: a structure written as XML into a buffer, and text escaped for XML
         def(3, 3, "XMLCHAR");
         def(4, 4, "XMLSCRUB");
+        // SAX-style parsing: events go to the 24 ENTRY members of a structure
+        def(4, 5, "PLISAXA");
+        def(3, 4, "PLISAXB");
         def(1, 1, "ADDRDATA");
         // handles and ordinals: NEW(:t:), FIRST(:t:), LAST(:t:)
         def(0, 0, "NEW", "FIRST", "LAST");
@@ -112,7 +115,7 @@ final class Builtins {
     /** built-in subroutines: used with CALL */
     static boolean isSubroutine(String n) {
         return n.equals("PLIRETC") || n.equals("PLIFREE") || n.equals("PLIMOVE") || n.equals("PLIOVER") || n.equals("PLIFILL")
-                || n.equals("PLIDUMP");
+                || n.equals("PLIDUMP") || n.equals("PLISAXA") || n.equals("PLISAXB");
     }
 
     static boolean isBuiltin(String name) {
@@ -128,6 +131,7 @@ final class Builtins {
             case "CENTRERIGHT": return "CENTERRIGHT";
             case "CHARVAL": return "BYTE";
             case "SQRTF": return "SQRT";
+            case "PROCNAME": return "PROCEDURENAME";
             case "LOC": return "LOCATION";
             case "BITLOC": return "BITLOCATION";
             case "CURRENTSIZE": return "CURRENTSTORAGE";
@@ -462,6 +466,7 @@ final class Builtins {
         int line = r.line;
         if (n.startsWith("JSON")) return json(res, r, n, b, ctx);
         if (n.startsWith("XML")) return xml(res, r, n, b, ctx);
+        if (n.startsWith("PLISAX")) return sax(res, r, n, b, ctx);
         switch (n) {
             case "NULL": return Type.NULL_PTR;
             case "EMPTY": return Type.EMPTY_AREA;
@@ -687,6 +692,87 @@ final class Builtins {
         }
         if (first == 1) r.extra = JsonArgs.of(res, a.get(0), b, ctx, res.xml.nameCase, true, n, line);
         return Type.BIN31;
+    }
+
+    /** IBM's SAX events, in the order of the members of the event structure */
+    static final String[] SAX_EVENTS = {"start_of_document", "version_information", "encoding_declaration",
+            "standalone_declaration", "document_type_declaration", "end_of_document", "start_of_element", "attribute_name",
+            "attribute_characters", "attribute_predefined_reference", "attribute_character_reference", "end_of_element",
+            "start_of_CDATA_section", "end_of_CDATA_section", "content_characters", "content_predefined_reference",
+            "content_character_reference", "processing_instruction", "comment", "unknown_attribute_reference",
+            "unknown_content_reference", "start_of_prefix_mapping", "end_of_prefix_mapping", "exception"};
+
+    /** the parameters of each event's procedure: P POINTER, N FIXED BIN(31), C CHARACTER(1) */
+    private static String saxParams(int i) {
+        switch (i) {
+            case 5: return "P";
+            case 9: case 15: return "PC";
+            case 10: case 16: return "PN";
+            case 17: return "PPNPN";
+            case 23: return "PPNN";
+            default: return "PPN";
+        }
+    }
+
+    private static String saxPretty(String ps) {
+        StringBuilder sb = new StringBuilder("(");
+        for (int i = 0; i < ps.length(); i++) {
+            if (i > 0) sb.append(", ");
+            char c = ps.charAt(i);
+            sb.append(c == 'P' ? "POINTER" : c == 'N' ? "FIXED BIN(31)" : "CHAR(1)");
+        }
+        return sb.append(")").toString();
+    }
+
+    /** PLISAXA(e, p, x, n [, c]) and PLISAXB(e, p, x [, c]): r.extra is the list of e's 24 ENTRY members */
+    private static Type sax(Resolver res, Ref r, String n, Block b, Ctx ctx) {
+        List<Expr> a = r.args;
+        int line = r.line;
+        if (!(a.get(0) instanceof Ref))
+            throw new CompileError(line, n + ": the first argument must be the event structure (24 ENTRY members)");
+        Ref x = (Ref) a.get(0);
+        res.resolveRef(x, b, ctx, true, false, true);
+        if (x.kind != RefKind.STRUCT)
+            throw new CompileError(line, n + ": the first argument must be the event structure (24 ENTRY members), not "
+                    + x.fullName());
+        Symbols.Var sv = x.var;
+        if (sv.dims != null && (x.args == null || x.args.size() != sv.dims.size()))
+            throw new CompileError(line, n + ": " + sv.qual + " is an array of structures; give an element, such as " + sv.qual + "(1)");
+        List<Ref> leaves = res.structLeafRefs(x, b, ctx, false);
+        if (leaves.size() != SAX_EVENTS.length)
+            throw new CompileError(line, n + ": the event structure " + sv.qual + " must have 24 ENTRY members, one for each"
+                    + " event from start_of_document to exception; it has " + leaves.size() + " member(s)");
+        for (int i = 0; i < leaves.size(); i++) {
+            Symbols.Var v = sv.leaves.get(i);
+            String ev = SAX_EVENTS[i];
+            if (v.type.kind != Kind.ENTRY || v.dims != null && (sv.dims == null || v.dims.size() > sv.dims.size()))
+                throw new CompileError(line, n + ": member " + (i + 1) + " of " + sv.qual + " (" + v.qual + ", for the " + ev
+                        + " event) must be a scalar ENTRY");
+            String want = saxParams(i);
+            if (v.sig == null || !v.sig.checked) continue;
+            boolean ok = v.sig.params.size() == want.length();
+            for (int k = 0; ok && k < want.length(); k++) {
+                Type t = v.sig.params.get(k).type;
+                char c = want.charAt(k);
+                ok = c == 'P' ? t.kind == Kind.PTR : c == 'N' ? t.kind == Kind.BIN : t.kind == Kind.CHAR && !t.varying;
+            }
+            if (!ok)
+                throw new CompileError(line, n + ": member " + v.qual + " is for the " + ev + " event, so its ENTRY must take "
+                        + saxPretty(want) + " and return FIXED BIN(31)");
+        }
+        Type t = res.resolveExpr(a.get(1), b, ctx, false);
+        if (t.kind != Kind.PTR) throw new CompileError(line, n + ": argument 2 (the token passed to every event) must be a POINTER");
+        int next = 3;
+        if (n.equals("PLISAXA")) {
+            needPtr(res, a.get(2), n + " (the XML buffer)", 3, b, ctx);
+            TypeRules.arithOperand(res.resolveExpr(a.get(3), b, ctx, false), line);
+            next = 4;
+        } else if (!res.resolveExpr(a.get(2), b, ctx, false).isString()) {
+            throw new CompileError(line, n + ": argument 3 must be the name of the file that holds the XML, a CHARACTER string");
+        }
+        if (a.size() > next) TypeRules.arithOperand(res.resolveExpr(a.get(next), b, ctx, false), line);
+        r.extra = leaves;
+        return Type.VOID;
     }
 
     private static Ref needVar(Expr e, String raw, int line) {

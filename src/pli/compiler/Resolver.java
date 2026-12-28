@@ -710,7 +710,10 @@ final class Resolver {
             String n = a.typeName;
             a.typeName = null;
             if (t instanceof Type.Ordinal) a.ordType = n;
-            else Parser.merge(a, ((Attrs) t).copy());
+            else {
+                Parser.merge(a, ((Attrs) t).copy());
+                if (a.entry) a.variable = true; // TYPE of an ENTRY alias declares an entry variable
+            }
         }
         if (a.ordType != null) {
             Object t = typeLookup(a.ordType, b);
@@ -939,13 +942,13 @@ final class Resolver {
         if (!a.isFile && (!a.fileAttrs.isEmpty() || a.env != null)) a.isFile = true; // PRINT, RECORD ... imply FILE
         if (a.entry && !a.variable && !isParam && dims != null) a.variable = true; // an array of entries holds ENTRY values
         if (a.isFile && !a.variable && !isParam && dims != null) a.variable = true; // and an array of files, FILE values
+        if (a.entry && root != null) a.variable = true; // an ENTRY member of a structure holds an ENTRY value
+        if (a.entry && a.init != null && !isParam) a.variable = true; // and so does an ENTRY with INITIAL
         if (a.entry && !a.variable && !isParam) {
-            if (root != null) throw new CompileError(it.line, "a structure member cannot be an ENTRY");
             declareEntry(it, b);
             return;
         }
-        if ((a.isFile || a.entry) && root != null)
-            throw new CompileError(it.line, "a structure member cannot be a " + (a.isFile ? "FILE" : "ENTRY"));
+        if (a.isFile && root != null) throw new CompileError(it.line, "a structure member cannot be a FILE");
         if (a.external && a.based) throw new CompileError(it.line, qual + " cannot be both EXTERNAL and BASED");
         if (a.external && root != null) throw new CompileError(it.line, "EXTERNAL goes on the level-1 name of a structure");
         List<Var> same = b.byName.get(it.name);
@@ -1090,7 +1093,7 @@ final class Resolver {
         v.recIndex = v.root.leaves.size();
         v.root.leaves.add(v);
         Kind k = v.type.kind;
-        if (v.init != null && (k == Kind.EVENT || k == Kind.TASK || k == Kind.AREA || k == Kind.FILE || k == Kind.ENTRY))
+        if (v.init != null && (k == Kind.EVENT || k == Kind.TASK || k == Kind.AREA || k == Kind.FILE))
             throw new CompileError(it.line, v.type + " variable " + qual + " cannot have INITIAL");
         v.isField = !v.based && !v.isDefined() && (v.isStatic || v.controlled || (ctx instanceof Proc && ((Proc) ctx).isMain));
         v.javaName = sanitize(qual) + "$" + v.id;
@@ -1123,7 +1126,7 @@ final class Resolver {
                 throw new CompileError(it.line, "a string in a UNION needs a constant length (" + it.name + ")");
             int bits = Builtins.unspecBits(t);
             if (bits < 0 || ea.init != null && false)
-                throw new CompileError(it.line, it.name + " is a " + t + ", which cannot be a member of a UNION");
+                throw new CompileError(it.line, it.name + " is " + Type.an(t) + ", which cannot be a member of a UNION");
             size = bits;
             boolean unal = align == 2 || (align == 0 && (t.isString() || t.numericPic()));
             if (t.kind == Kind.BIT || t.kind == Kind.BOOL) al = unal ? 1 : 8;
@@ -1907,7 +1910,17 @@ final class Resolver {
         for (InitItem ii : items) {
             if (ii.repeat != null) needInteger(resolveExpr(ii.repeat, b, ctx, false), v.line, "repetition factor");
             if (ii.group != null) resolveInit(v, ii.group, b, ctx);
-            if (ii.value != null) {
+            if (ii.value != null && v.type.kind == Kind.ENTRY) {
+                // INITIAL(proc) of an ENTRY variable: the procedure itself, not a call
+                entryCtx = true;
+                try {
+                    resolveExpr(ii.value, b, ctx, false);
+                } finally {
+                    entryCtx = false;
+                }
+                checkEntryValue(ii.value, v.sig, ii.value.line, "the INITIAL value of " + v.qual);
+                if (v.isStatic && ((Ref) ii.value).kind == RefKind.ENTRYVAL) staticEntryInits.add(new Object[] {v, ii.value});
+            } else if (ii.value != null) {
                 Type t = resolveExpr(ii.value, b, ctx, false);
                 checkAssignable(t, v.type, ii.value.line, false);
             }
@@ -1953,7 +1966,13 @@ final class Resolver {
         for (Var leaf : x.var.leaves) {
             Ref lr = leafRef(x, leaf, new ArrayList<>(), x.line);
             if (x.defaultQual) lr.qualifier = null;
-            resolveRef(lr, b, ctx, allowArrays, false);
+            boolean ec = entryCtx;
+            entryCtx = leaf.type.kind == Kind.ENTRY; // an ENTRY member is its value, not a call
+            try {
+                resolveRef(lr, b, ctx, allowArrays, false);
+            } finally {
+                entryCtx = ec;
+            }
             out.add(lr);
         }
         return out;
@@ -2230,7 +2249,7 @@ final class Resolver {
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
             "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
             "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE",
-            "ADDRDATA", "OMITTED", "PRESENT", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE", "XMLCHAR"));
+            "ADDRDATA", "OMITTED", "PRESENT", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE", "XMLCHAR", "PLISAXA", "PLISAXB"));
     /** of those, the ones whose first argument is an array that may be the value of an array expression */
     private static final Set<String> ARRAY_ARG_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
             "HBOUND", "DIM", "STRING"));
@@ -3047,7 +3066,7 @@ final class Resolver {
         if (g.targetExpr != null) {
             Type t = resolveExpr(g.targetExpr, b, ctx, false);
             if (t.kind != Kind.LABEL)
-                throw new CompileError(g.line, "GO TO needs a label or a LABEL variable (" + ((Ref) g.targetExpr).fullName() + " is a " + t + ")");
+                throw new CompileError(g.line, "GO TO needs a label or a LABEL variable (" + ((Ref) g.targetExpr).fullName() + " is " + Type.an(t) + ")");
             return;
         }
         for (Ctx c = ctx; c != null; c = c.lexParent) {
@@ -3368,7 +3387,7 @@ final class Resolver {
             case CHAR: return (t.varying ? "V" : "C") + t.len;
             case BIT: return "T" + t.len;
             default:
-                throw new CompileError(line, name + " is a " + t + ", which cannot be transmitted by record I/O");
+                throw new CompileError(line, name + " is " + Type.an(t) + ", which cannot be transmitted by record I/O");
         }
     }
 
@@ -3915,6 +3934,11 @@ final class Resolver {
             throw new CompileError(r.line, "structure " + v.qual + " cannot be used as a whole; refer to its members");
         }
         if (!v.based) noteVar(v, ctx, r.line);
+        if (v.type.kind == Kind.ENTRY && v.isArray() && r.args != null && r.args2 == null && r.args.size() > v.dims.size()) {
+            // S(I).E(X), an ENTRY member of an array of structures: the subscripts come first, then the arguments
+            r.args2 = new ArrayList<>(r.args.subList(v.dims.size(), r.args.size()));
+            r.args = new ArrayList<>(r.args.subList(0, v.dims.size()));
+        }
         if (v.type.kind == Kind.ENTRY && v.isArray() && r.args != null && r.args.size() == v.dims.size()
                 && (r.args2 != null || allowVoid || !ec)) {
             // a call of an element of an array of ENTRY variables: E(I)(arguments)
@@ -4236,7 +4260,7 @@ final class Resolver {
                 shapes.add(new JavaLink.ArgShape(at, false, cb));
             } else {
                 if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr())
-                    throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " is a " + at
+                    throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " is " + Type.an(at)
                         + ", which cannot be passed to a Java method");
                 if (param != null) checkAssignable(at, param.type, r.line, true);
                 shapes.add(new JavaLink.ArgShape(param != null ? param.type : at, false));
@@ -4473,6 +4497,9 @@ final class Resolver {
 
     // =========================================================== capture analysis
 
+    /** STATIC ENTRY variables with INITIAL(procedure): {Var, Ref}, checked once captures are known */
+    private final List<Object[]> staticEntryInits = new ArrayList<>();
+
     private void computeCaptures() {
         // bounds/INITIAL of procedure-level variables (may add references and implicit variables)
         for (Proc p : procs) {
@@ -4494,6 +4521,16 @@ final class Resolver {
         for (Proc p : procs) {
             if (p.parentProc == null && !p.captured.isEmpty())
                 throw new CompileError(p.node.line, "internal: top-level procedure captures variables");
+        }
+        for (Object[] x : staticEntryInits) {
+            Var v = (Var) x[0];
+            Ref r = (Ref) x[1];
+            if (!r.proc.captured.isEmpty()) {
+                Var c = r.proc.captured.iterator().next();
+                throw new CompileError(r.line, "STATIC " + v.qual + " cannot have INITIAL(" + r.proc.name + "): " + r.proc.name
+                        + " uses " + c.qual + " of an enclosing procedure, which does not exist yet when STATIC storage is"
+                        + " set up; make " + v.root.qual + " AUTOMATIC, or assign the ENTRY value in a statement");
+            }
         }
         for (OnUnit u : onUnits) {
             for (Proc q : u.callees) {

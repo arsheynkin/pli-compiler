@@ -1,0 +1,18 @@
+ /* an event structure member whose ENTRY does not take what its event passes */
+ errsax: proc options(main);
+   define alias event limited entry(ptr, ptr, fixed bin(31)) returns(fixed bin(31));
+   dcl 1 ev,
+         2 (e01, e02, e03, e04, e05) type event,
+         2 e06 limited entry(ptr) returns(fixed bin(31)),
+         2 (e07, e08, e09) type event,
+         2 e10 limited entry(ptr, char(1)) returns(fixed bin(31)),
+         2 e11 limited entry(ptr, fixed bin(31)) returns(fixed bin(31)),
+         2 (e12, e13, e14, e15) type event,
+         2 e16 type event,
+         2 e17 limited entry(ptr, fixed bin(31)) returns(fixed bin(31)),
+         2 e18 limited entry(ptr, ptr, fixed bin(31), ptr, fixed bin(31)) returns(fixed bin(31)),
+         2 (e19, e20, e21, e22, e23) type event,
+         2 e24 limited entry(ptr, ptr, fixed bin(31), fixed bin(31)) returns(fixed bin(31));
+   dcl doc char(20) init('<a/>');
+   call plisaxa(ev, sysnull(), addr(doc), 4);
+ end;

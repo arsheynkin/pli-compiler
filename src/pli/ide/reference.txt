@@ -304,7 +304,7 @@ BUILT-IN FUNCTIONS
    Files:      ONFILE ONKEY LINENO PAGENO COUNT DATAFIELD
    Dates:      DAYS SECS DAYSTODATE SECSTODATE WEEKDAY DATETIME('YYYYMMDD')
    Bits:       IAND IOR IEOR INOT ISLL ISRL ISRA      infix ^ is exclusive or
-   Other:      DATE TIME RANDOM ASCII HUGE TINY EPSILON PROCEDURENAME
+   Other:      DATE TIME RANDOM ASCII HUGE TINY EPSILON PROCEDURENAME PROCNAME
    Maths:      GAMMA LOGGAMMA ERF ERFC   in degrees: SIND COSD TAND ATAND
    Formats:    B3 (octal) B4 (hexadecimal) bit strings, for output
    Network:    OPEN FILE(F) TITLE('tcp://host:port')   'tcp://:port' (wait for a client)
@@ -331,6 +331,8 @@ BUILT-IN FUNCTIONS
    XML:        N = XMLCHAR(S, P, LEN);  structure S as XML (LEN 0: the bytes needed)
                DCL 2 X ... XMLATTR | XMLCONTENT | XMLOMIT  XMLNAME('a-name');  *PROCESS XML(CASE(ASIS));
                N = XMLSCRUB(P, LEN, Q, QLEN);  text at Q with & < > " ' escaped, into P
+               CALL PLISAXA(E, TOKEN, P, LEN);  CALL PLISAXB(E, TOKEN, 'file.xml');  parse XML,
+               calling the 24 ENTRY members of structure E (start_of_document ... exception)
    HTTP:       %INCLUDE PLIHTTP;   S = HTTP_GET(url);  HTTP_POST/PUT/PATCH(url, body)  HTTP_DELETE(url)
                HTTP_REQUEST(method, url [, body])  CALL HTTP_HEADER(name, value);  HTTP_TIMEOUT(seconds)
                HTTP_BODY()  HTTP_BODY(start, length)  HTTP_BODY_LENGTH()  HTTP_SAVE(file)
