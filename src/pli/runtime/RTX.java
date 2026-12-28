@@ -140,11 +140,13 @@ public final class RTX {
     }
 
     public static String unspecD(double v, int bits) {
+        if (PFile.hexadec) return bits(HexFloat.encode(v, bits == 32 ? 4 : 8), bits == 32 ? 32 : 64);
         return bits == 32 ? bits(Float.floatToIntBits((float) v) & 0xFFFFFFFFL, 32) : bits(Double.doubleToLongBits(v), 64);
     }
 
     public static double bitsToD(String b, int bits) {
         b = RT.fitBit(b, bits);
+        if (PFile.hexadec) return HexFloat.decode(longOf(b), bits == 32 ? 4 : 8);
         return bits == 32 ? Float.intBitsToFloat((int) longOf(b)) : Double.longBitsToDouble(longOf(b));
     }
 
@@ -181,9 +183,10 @@ public final class RTX {
         int w = wide != 0 ? 16 : 8;
         StringBuilder sb = new StringBuilder();
         if (varying != 0 && varz == 0) sb.append(bits(s.length(), 16)); // the length prefix counts characters
+        CharMap m = CharMap.rep;
         for (int i = 0; i < s.length(); i++) {
             int c = s.charAt(i);
-            if (w == 8 && c > 255) c = '?';
+            if (w == 8) c = m.toByte((char) c); // its byte in storage: Latin-1, or EBCDIC with DEFAULT(EBCDIC)
             sb.append(bits(c, w));
         }
         if (varz != 0) sb.append(bits(0, w));
@@ -204,6 +207,7 @@ public final class RTX {
         }
         for (int i = 0; i < n && at + w <= b.length(); i++, at += w) {
             char c = (char) longOf(b.substring(at, at + w));
+            if (w == 8) c = CharMap.rep.toChar(c);
             if (varz != 0 && c == 0) break;
             sb.append(c);
         }
@@ -247,24 +251,27 @@ public final class RTX {
         return sb.toString();
     }
 
-    public static String high(long n) { return String.valueOf((char) 0xFF).repeat((int) Math.max(n, 0)); }
+    /** HIGH(n): the character whose byte is 'FF'X (with DEFAULT(EBCDIC), EBCDIC's 'FF'X) */
+    public static String high(long n) { return String.valueOf(CharMap.rep.toChar(0xFF)).repeat((int) Math.max(n, 0)); }
 
-    public static String low(long n) { return String.valueOf((char) 0).repeat((int) Math.max(n, 0)); }
+    public static String low(long n) { return String.valueOf(CharMap.rep.toChar(0)).repeat((int) Math.max(n, 0)); }
 
+    /** the 256 characters in the order of their bytes */
     public static String collate() {
         StringBuilder sb = new StringBuilder(256);
-        for (int i = 0; i < 256; i++) sb.append((char) i);
+        for (int i = 0; i < 256; i++) sb.append(CharMap.rep.toChar(i));
         return sb.toString();
     }
 
     public static long rank(String c) {
         if (c.length() != 1) throw RT.signal("ERROR", "RANK needs a single character; it was given '" + c + "'");
-        return c.charAt(0);
+        char x = c.charAt(0);
+        return x > 255 ? x : CharMap.rep.toByte(x);
     }
 
     public static String byteOf(long n) {
         if (n < 0 || n > 65535) throw RT.signal("ERROR", "BYTE(" + n + "): not a character code");
-        return String.valueOf((char) n);
+        return String.valueOf(n <= 255 ? CharMap.rep.toChar((int) n) : (char) n);
     }
 
     /** BOOL(x, y, z): bit by bit, the bit of z chosen by the bits of x and y (00, 01, 10, 11) */
@@ -740,7 +747,7 @@ public final class RTX {
     /** PLIFILL(x, c, n): n copies of the byte c at x */
     public static void plifill(Object to, String c, long n) {
         byte[] b = new byte[(int) Math.max(n, 0)];
-        java.util.Arrays.fill(b, (byte) (c.isEmpty() ? ' ' : c.charAt(0)));
+        java.util.Arrays.fill(b, (byte) CharMap.rep.toByte(c.isEmpty() ? ' ' : c.charAt(0)));
         Views.write(to, b, "PLIFILL");
     }
 

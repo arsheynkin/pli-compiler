@@ -36,6 +36,8 @@ final class Type {
     static final int WIDE = 1, GRAPHIC = 2, VARZ = 4;
     /** UNSIGNED FIXED BINARY: stored in fewer bytes (BIN(8) in one), and read back without a sign */
     static final int UNSIGNED = 8;
+    /** FLOAT BINARY(p) with p <= 21: IBM holds it in 4 bytes (short floating point) */
+    static final int SHORT = 16;
     /** an ORDINAL (BIN: an Ordinal) or a HANDLE (PTR: the name of its structure type), or null */
     final Object tag;
 
@@ -112,6 +114,8 @@ final class Type {
 
     /** prec is in decimal digits */
     static Type flt(int prec) { return new Type(Kind.FLT, prec, 0, 0, false, false); }
+
+    static Type fltShort(int prec) { return new Type(Kind.FLT, prec, 0, 0, false, false, null, SHORT, null); }
 
     static Type chr(int len, boolean varying) { return new Type(Kind.CHAR, 0, 0, len, varying, false); }
 

@@ -234,7 +234,20 @@ final class Lexer {
             pos++;
         }
         char suf = Character.toUpperCase(peek(0));
-        if (suf == 'B' && !identPart(peek(1))) {
+        char suf2 = Character.toUpperCase(peek(1));
+        if (suf == 'B' && (suf2 == '1' || suf2 == '2' || suf2 == '3' || suf2 == '4' || suf2 == 'X') && !identPart(peek(2))) {
+            // 'text'B1 .. B4, 'text'BX: bits written 1 to 4 to a digit (BX: hexadecimal, as B4)
+            pos += 2;
+            int w = suf2 == 'X' ? 4 : suf2 - '0';
+            StringBuilder bits = new StringBuilder();
+            for (char d : sb.toString().toCharArray()) {
+                int v = Character.digit(d, 16);
+                if (v < 0 || v >= 1 << w)
+                    throw new CompileError(startLine, "invalid digit '" + d + "' in bit string constant '" + sb + "'B" + suf2);
+                for (int k = w - 1; k >= 0; k--) bits.append((v >> k & 1) == 1 ? '1' : '0');
+            }
+            out.add(new Token(T.BITSTRING, bits.toString(), startLine));
+        } else if (suf == 'B' && !identPart(peek(1))) {
             pos++;
             String bits = sb.toString();
             for (char b : bits.toCharArray())
@@ -262,12 +275,16 @@ final class Lexer {
             String hex = sb.toString();
             if (hex.length() % 2 != 0) throw new CompileError(startLine, "hex string must have an even number of digits");
             StringBuilder r = new StringBuilder();
-            for (int i = 0; i < hex.length(); i += 2) r.append((char) Integer.parseInt(hex.substring(i, i + 2), 16));
+            pli.runtime.CharMap cm = CODE_PAGE.get();
+            for (int i = 0; i < hex.length(); i += 2) r.append(cm.toChar(Integer.parseInt(hex.substring(i, i + 2), 16)));
             out.add(new Token(T.STRING, r.toString(), startLine));
         } else {
             out.add(new Token(T.STRING, sb.toString(), startLine));
         }
     }
+
+    /** the code page of 'C1'X: the bytes stand for its characters (DEFAULT(EBCDIC): 'C1'X is 'A') */
+    static final ThreadLocal<pli.runtime.CharMap> CODE_PAGE = ThreadLocal.withInitial(() -> pli.runtime.CharMap.ASCII);
 
     private static final String[] OPS = {
         "||=", "**", "||", "^=", "<=", ">=", "^<", "^>", "<>", "+=", "-=", "*=", "/=", "->", "=>", "!!",

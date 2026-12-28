@@ -50,6 +50,8 @@ final class Ast {
         /** for each argument given to Java as a callback: how its procedure's arguments are made (pli.runtime.Callback) */
         String[] jsigs;
         boolean defaultQual;      // qualifier was taken from the BASED(...) declaration
+        /** a BASED CHAR(n) or BIT(n) with n an expression: n, resolved for this reference */
+        Expr viewLen;
         boolean parenthesized;    // written (X): passed to a procedure as a dummy argument
         boolean viaHandle;        // H=>X: qualifier is a HANDLE
         // resolved

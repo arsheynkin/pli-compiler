@@ -18,7 +18,7 @@ public final class Xml {
         Json.Node shape = Json.shape(shapeText);
         StringBuilder sb = new StringBuilder();
         element(sb, name, shape, leaves, Json.start(leaves, prefix, shape, "XMLCHAR"));
-        byte[] b = sb.toString().getBytes(StandardCharsets.ISO_8859_1);
+        byte[] b = CharMap.rep.bytes(sb.toString()); // text in the program's code page
         if (n < 0) throw RT.signal("ERROR", "XMLCHAR: the buffer length is negative (" + n + ")");
         long put = Math.min(n, b.length);
         if (put > 0) Views.write(p, put == b.length ? b : java.util.Arrays.copyOf(b, (int) put), "XMLCHAR");
@@ -113,10 +113,11 @@ public final class Xml {
      * m bytes at p. Returns the bytes written, the bytes needed if p is NULL, or -1 if m is too small.
      */
     public static long scrub(Object p, long m, Object q, long n) {
-        String s = new String(n == 0 ? new byte[0] : Views.read(q, n, "XMLSCRUB"), StandardCharsets.ISO_8859_1);
+        byte[] in = n == 0 ? new byte[0] : Views.read(q, n, "XMLSCRUB");
+        String s = CharMap.rep.chars(in, 0, in.length);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < s.length(); i++) scrubChar(sb, s.charAt(i));
-        return out(p, m, sb.toString().getBytes(StandardCharsets.ISO_8859_1), "XMLSCRUB");
+        return out(p, m, CharMap.rep.bytes(sb.toString()), "XMLSCRUB");
     }
 
     private static void scrubChar(StringBuilder sb, char c) {

@@ -28,6 +28,9 @@ public final class Views {
         int avail;
         Object temp;
         byte[] snap;
+        /** IBM's mapping: the member's place in the structure, and the bit the structure starts at */
+        Mapping.Leaf leaf;
+        long baseBits;
     }
 
     /** the based variable's members, from the compiler's description */
@@ -36,6 +39,8 @@ public final class Views {
         int[] counts, kinds, offsets;
         int[][] shapes;
         String layout;
+        /** IBM's mapping of the based structure, or null */
+        Mapping mapping;
     }
 
     private static final Map<String, Desc> DESCS = new java.util.concurrent.ConcurrentHashMap<>();
@@ -43,6 +48,12 @@ public final class Views {
     /** desc: for each elementary item, "item TAB count TAB kind TAB lo:hi;lo:hi", separated by newlines */
     private static Desc desc(String d) {
         return DESCS.computeIfAbsent(d, s -> {
+            String mapped = null;
+            int sep = s.indexOf('\u0001');
+            if (sep >= 0) {
+                mapped = s.substring(sep + 1);
+                s = s.substring(0, sep);
+            }
             String[] lines = s.split("\n");
             Desc x = new Desc();
             int n = lines.length;
@@ -73,8 +84,17 @@ public final class Views {
                 lay.append(x.items[i]);
             }
             x.layout = lay.toString();
+            if (mapped != null) {
+                x.layout = mapped;
+                x.mapping = Mapping.of(mapped);
+            }
             return x;
         });
+    }
+
+    /** the description of a CHAR(n) or BIT(n) whose length n is known only when it is used */
+    public static String lenDesc(String kind, long n, String rest) {
+        return kind + Math.max(n, 0) + rest;
     }
 
     /** the storage a pointer refers to: {parts, layout, byte offset}, or null if its layout is not known */
@@ -150,6 +170,8 @@ public final class Views {
             return false; // a scalar over an element of an array of its own type
         if (ptr != null && ptr.count > 0 && lay.startsWith("S") && lay.substring(lay.indexOf('|') + 1).equals(x.layout))
             return false; // a structure over an element of an array of structures like it
+        if (ptr != null && ptr.count > 0 && x.layout.equals(Mapping.elementLayout(lay)))
+            return false; // the same, with IBM's mapping
         return true;
     }
 
@@ -178,6 +200,7 @@ public final class Views {
         Object[] parts = (Object[]) t[0];
         String lay = (String) t[1];
         byte[] image = PFile.encode(parts, lay);
+        if (x.mapping != null) return makeMapped(x, i, c, var, parts, lay, image, (Long) t[2]);
         long off = (Long) t[2] + x.offsets[i];
         int len = x.counts[i] * PFile.size(x.items[i]);
         int avail = len;
@@ -214,9 +237,47 @@ public final class Views {
         return temp;
     }
 
+    /** make: member i of a structure that IBM's mapping places, at byte off of the storage's image */
+    private static Object makeMapped(Desc x, int i, Class<?> c, String var, Object[] parts, String lay, byte[] image, long off) {
+        Mapping.Leaf l = x.mapping.leaves[i];
+        long base = off * 8;
+        int n = Mapping.count(l);
+        long last = base + Mapping.position(l, n > 0 && l.ext.length > 0 ? n - 1 : -1) + l.bits;
+        if (off < 0 || last > 8L * image.length)
+            throw RT.signal("ERROR", "BASED variable " + var + " extends beyond the storage its pointer refers to ("
+                    + image.length + " bytes)");
+        Object temp = newStorage(x, i, c);
+        Mapping.decodeLeaf(l, temp, image, base, CharMap.rep);
+        View v = new View();
+        v.parts = parts;
+        v.layout = lay;
+        v.item = x.items[i];
+        v.var = var;
+        v.leaf = l;
+        v.baseBits = base;
+        v.temp = temp;
+        v.snap = PFile.encode(new Object[] {temp}, x.items[i]);
+        Map<Object, View> m = VIEWS.get();
+        m.put(temp, v);
+        if (temp instanceof PArr) {
+            PArr a = (PArr) temp;
+            m.put(Ptrs.backing(a, a.l != null ? long[].class : a.d != null ? double[].class : a.b != null ? BigDecimal[].class
+                    : a.o != null ? Object[].class : String[].class), v);
+        }
+        any = true;
+        return temp;
+    }
+
     private static void writeBack(View v) {
         byte[] now = PFile.encode(new Object[] {v.temp}, v.item);
         if (java.util.Arrays.equals(now, v.snap)) return;
+        if (v.leaf != null) {
+            byte[] image = PFile.encode(v.parts, v.layout);
+            Mapping.encodeLeaf(v.leaf, v.temp, image, v.baseBits, CharMap.rep);
+            PFile.decode(image, v.parts, v.layout);
+            v.snap = now;
+            return;
+        }
         for (int i = v.avail; i < v.len; i++)
             if (now[i] != v.snap[i])
                 throw RT.signal("ERROR", "a store into BASED variable " + v.var + " goes past the end of the storage its pointer"

@@ -56,7 +56,7 @@ public final class Sax {
     /** PLISAXA(e, p, x, n [, c]): the n bytes at x; codepage -1 when c is not given */
     public static void saxa(Object[] events, Object token, Object x, long n, long codepage) {
         if (n < 0) throw RT.signal("ERROR", "PLISAXA: the length of the XML is negative (" + n + ")");
-        byte[] doc = Views.read(x, n, "PLISAXA");
+        byte[] doc = CharMap.translate(Views.read(x, n, "PLISAXA"), CharMap.rep, CharMap.ASCII);
         new Sax(events, token, x, doc, "PLISAXA").run();
     }
 

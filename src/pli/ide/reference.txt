@@ -203,6 +203,11 @@ RECORD FILES
    REWRITE FILE(F) FROM(REC);            (UPDATE) replace the record just read
    ENV(F RECSIZE(40))                    fixed-length binary records
    (no ENV: CHAR/VARYING records are text lines)
+   TITLE('/f.dat,TYPE(LLZZ)')            records with a 4-byte RDW, as from z/OS
+                                         (also TYPE(LL), TYPE(VARMS), TYPE(VARLS))
+   TITLE('/f.txt,CHARSET(EBCDIC)')       EBCDIC text (CHARSET ASCII, EBCDIC or ASIS)
+   *PROCESS DEFAULT(EBCDIC, HEXADEC) CODEPAGE(1047);   data as z/OS holds it
+                                         (plic --mainframe also maps structures as IBM)
    DCL D FILE RECORD DIRECT KEYED ENV(REGIONAL(1) RECSIZE(20));
    WRITE FILE(D) FROM(R) KEYFROM(7);     region number 0, 1, 2, ...
    READ FILE(D) INTO(R) KEY(7);  DELETE FILE(D) KEY(7);

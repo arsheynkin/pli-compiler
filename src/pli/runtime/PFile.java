@@ -103,6 +103,17 @@ public final class PFile {
     long lastRegion = -1;
     boolean dirty;
     boolean hasLast;
+    /**
+     * TYPE(LLZZ), TYPE(LL), TYPE(VARMS), TYPE(VARLS): records with a length prefix, as files from z/OS
+     * have them (IBM's workstation PL/I has the same options); 0 for text lines or fixed-length records
+     */
+    int prefix;
+    static final int LLZZ = 1, VARMS = 2, VARLS = 3, LL = 4;
+    /** CHARSET(ASIS|ASCII|EBCDIC) of the file, or null if none was given */
+    String charset;
+
+    /** DEFAULT(HEXADEC): FLOAT values are held in IBM's hexadecimal floating point, not IEEE */
+    static volatile boolean hexadec;
     /** the end of the file gives null from READ, without ENDFILE (the sort's SORTIN) */
     boolean quietEnd;
 
@@ -303,11 +314,15 @@ public final class PFile {
     }
 
     private void openStream() throws IOException {
+        // CHARSET(EBCDIC): the text is EBCDIC, as a file from z/OS (the code page of DEFAULT(EBCDIC), else 037)
+        parseEnv();
+        CharMap ebcdic = "EBCDIC".equals(charset) ? (CharMap.rep.ascii() ? CharMap.EBCDIC037 : CharMap.rep) : null;
         if (is(INPUT)) {
             if (!Files.exists(path)) throw new FileNotFoundException("file not found: " + path);
-            r = new BufferedReader(new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8));
+            InputStream in = Files.newInputStream(path);
+            r = new BufferedReader(ebcdic != null ? ebcdic.reader(in) : new InputStreamReader(in, StandardCharsets.UTF_8));
         } else {
-            w = new BufferedWriter(new OutputStreamWriter(outStream(), StandardCharsets.UTF_8));
+            w = new BufferedWriter(ebcdic != null ? ebcdic.writer(outStream()) : new OutputStreamWriter(outStream(), StandardCharsets.UTF_8));
         }
     }
 
@@ -316,6 +331,8 @@ public final class PFile {
         regional = 0;
         fixed = false;
         recsize = -1;
+        prefix = 0;
+        charset = null;
         String e = ((env == null ? "" : env) + " " + titleEnv).toUpperCase(Locale.ROOT);
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("([A-Z0-9]+)\\s*(\\(([^)]*)\\))?").matcher(e);
         while (m.find()) {
@@ -323,7 +340,23 @@ public final class PFile {
             switch (k) {
                 case "F": case "FB": case "FS": case "FBS": fixed = true; break;
                 case "V": case "VB": case "VS": case "VBS": case "U": fixed = false; break;
-                case "TYPE": fixed = v.equals("FIXED"); break;
+                case "TYPE":
+                    fixed = v.equals("FIXED");
+                    switch (v) {
+                        case "LLZZ": prefix = LLZZ; break;
+                        case "VARMS": prefix = VARMS; break;
+                        case "VARLS": prefix = VARLS; break;
+                        case "LL": prefix = LL; break;
+                        case "FIXED": case "CRLF": case "LF": case "TEXT": case "CRLFEOF": case "U": case "": break;
+                        default: throw RT.signal("UNDEFINEDFILE", "file " + name + ": TYPE(" + v + ") is not supported"
+                                + " (CRLF, LF, TEXT, FIXED, LLZZ, LL, VARMS and VARLS are)");
+                    }
+                    break;
+                case "CHARSET":
+                    if (!v.equals("ASIS") && !v.equals("ASCII") && !v.equals("EBCDIC"))
+                        throw RT.signal("UNDEFINEDFILE", "file " + name + ": CHARSET(" + v + ") must be ASIS, ASCII or EBCDIC");
+                    charset = v;
+                    break;
                 case "RECSIZE": case "LRECL":
                     try {
                         recsize = Integer.parseInt(v);
@@ -366,7 +399,7 @@ public final class PFile {
                     recs = new ArrayList<>();
                     try (InputStream in = new BufferedInputStream(Files.newInputStream(path))) {
                         byte[] b;
-                        while ((b = readLine(in)) != null) recs.add(b);
+                        while ((b = prefix != 0 ? readPrefixed(in) : readLine(in)) != null) recs.add(b);
                     }
                     recPos = 0;
                 }
@@ -408,6 +441,11 @@ public final class PFile {
             if (recs != null && dirty) {
                 try (OutputStream o = new BufferedOutputStream(Files.newOutputStream(path))) {
                     for (byte[] b : recs) {
+                        if (prefix != 0) {
+                            writePrefix(o, b.length);
+                            o.write(b);
+                            continue;
+                        }
                         o.write(b);
                         o.write('\n');
                     }
@@ -944,6 +982,57 @@ public final class PFile {
 
     // ============================================================== record I/O
 
+    /** the bytes of a record of a TYPE(LLZZ, LL, VARMS or VARLS) file; null at the end */
+    private byte[] readPrefixed(InputStream in) throws IOException {
+        int n = prefix == LLZZ ? 4 : 2;
+        byte[] h = in.readNBytes(n);
+        if (h.length == 0) return null;
+        if (h.length < n) throw RT.signal("ERROR", "file " + name + " ends inside a record's length prefix");
+        int len = prefix == VARLS ? (h[0] & 0xFF) | (h[1] & 0xFF) << 8 : (h[0] & 0xFF) << 8 | (h[1] & 0xFF);
+        if (prefix == LLZZ || prefix == LL) {
+            if (len < n) throw RT.signal("ERROR", "file " + name + " has a record length of " + len
+                    + ", shorter than its " + n + "-byte prefix: is it TYPE(" + (prefix == LLZZ ? "LLZZ" : "LL") + ")?");
+            len -= n;
+        }
+        byte[] b = in.readNBytes(len);
+        if (b.length < len) throw RT.signal("ERROR", "file " + name + " ends inside a record (" + b.length + " of " + len + " bytes)");
+        return b;
+    }
+
+    private void writePrefix(OutputStream o, int len) throws IOException {
+        int n = prefix == LLZZ ? 4 : 2;
+        int v = prefix == LLZZ || prefix == LL ? len + n : len;
+        if (v > 0xFFFF) throw RT.signal("ERROR", "a record of " + len + " bytes is too long for file " + name + "'s 2-byte length");
+        if (prefix == VARLS) {
+            o.write(v);
+            o.write(v >> 8);
+        } else {
+            o.write(v >> 8);
+            o.write(v);
+        }
+        if (prefix == LLZZ) {
+            o.write(0);
+            o.write(0);
+        }
+    }
+
+    /**
+     * How the characters of this file's records are held: its CHARSET; else, for text lines, ASCII,
+     * and for records of bytes (fixed-length, with length prefixes, REGIONAL, INDEXED) as in storage
+     */
+    CharMap recordMap() {
+        CharMap rep = CharMap.rep;
+        if (charset != null) {
+            switch (charset) {
+                case "ASCII": return CharMap.ASCII;
+                case "EBCDIC": return rep.ascii() ? CharMap.EBCDIC037 : rep;
+                default: return rep;
+            }
+        }
+        boolean bytes = fixed || prefix != 0 || org != CONSECUTIVE;
+        return bytes ? rep : CharMap.ASCII;
+    }
+
     static byte[] readLine(InputStream in) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         int c = in.read();
@@ -1101,7 +1190,7 @@ public final class PFile {
                         }
                         lastRegion = p;
                     } else {
-                        b = fixed ? (recsize > 0 ? readFixed(rin) : null) : readLine(rin);
+                        b = prefix != 0 ? readPrefixed(rin) : fixed ? (recsize > 0 ? readFixed(rin) : null) : readLine(rin);
                         if (fixed && recsize <= 0) throw RT.signal("UNDEFINEDFILE", "file " + name
                                 + " has fixed-length records, so it needs ENVIRONMENT(... RECSIZE(n))");
                     }
@@ -1202,7 +1291,7 @@ public final class PFile {
         if (locParts == null) return;
         Object[] p = locParts;
         locParts = null;
-        write(encode(p, locLayout), locKey);
+        write(encode(p, locLayout, recordMap()), locKey);
     }
 
     synchronized void write(byte[] b, String key) {
@@ -1214,7 +1303,13 @@ public final class PFile {
         try {
             switch (org) {
                 case CONSECUTIVE:
-                    if (fixed) {
+                    if (prefix != 0) {
+                        if (recsize > 0 && b.length > recsize)
+                            RT.fileCondition("RECORD", this, null, "a record of " + b.length + " bytes written to file " + name
+                                    + ", whose records are at most " + recsize + " bytes");
+                        writePrefix(rout, b.length);
+                        rout.write(b);
+                    } else if (fixed) {
                         if (recsize <= 0) sizeFrom(b.length);
                         rout.write(fit(b));
                     } else {
@@ -1404,6 +1499,12 @@ public final class PFile {
     }
 
     static byte[] encode(Object[] parts, String layout) {
+        return encode(parts, layout, CharMap.rep);
+    }
+
+    /** cm: how characters are held as bytes (the storage's representation, or a file's CHARSET) */
+    static byte[] encode(Object[] parts, String layout, CharMap cm) {
+        if (Mapping.is(layout)) return Mapping.encode(parts, layout, cm);
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         if (layout.startsWith("S")) {
             int n = structElems(parts, layout);
@@ -1412,7 +1513,7 @@ public final class PFile {
                 for (int i = 0; i < parts.length; i++) {
                     PArr a = (PArr) parts[i];
                     int per = a.size / Math.max(n, 1);
-                    for (int j = e * per; j < (e + 1) * per; j++) encodeOne(o, items[i], a, j);
+                    for (int j = e * per; j < (e + 1) * per; j++) encodeOne(o, items[i], a, j, cm);
                 }
             }
             return o.toByteArray();
@@ -1423,13 +1524,17 @@ public final class PFile {
             Object p = parts[i];
             if (p instanceof PArr) {
                 PArr a = (PArr) p;
-                for (int j = 0; j < a.size; j++) encodeOne(o, it, a, j);
+                for (int j = 0; j < a.size; j++) encodeOne(o, it, a, j, cm);
             } else {
-                encodeOne(o, it, p, -1);
+                encodeOne(o, it, p, -1, cm);
             }
         }
         return o.toByteArray();
     }
+
+    static Object elemOf(Object p, int j) { return elem(p, j); }
+
+    static void storeOf(Object p, int j, Object v) { store(p, j, v); }
 
     private static Object elem(Object p, int j) {
         if (j < 0) {
@@ -1445,7 +1550,7 @@ public final class PFile {
         return a.s[j];
     }
 
-    private static void encodeOne(ByteArrayOutputStream o, String it, Object p, int j) {
+    static void encodeOne(ByteArrayOutputStream o, String it, Object p, int j, CharMap cm) {
         Object v = elem(p, j);
         char k = it.charAt(0);
         String spec = it.substring(1);
@@ -1499,8 +1604,8 @@ public final class PFile {
             case 'E': {
                 int n = Integer.parseInt(spec);
                 double d = (Double) v;
-                long bits = n == 4 ? Float.floatToIntBits((float) d) & 0xFFFFFFFFL : Double.doubleToLongBits(d);
                 int nb = n == 4 ? 4 : 8;
+                long bits = hexadec ? HexFloat.encode(d, nb) : n == 4 ? Float.floatToIntBits((float) d) & 0xFFFFFFFFL : Double.doubleToLongBits(d);
                 for (int i = nb - 1; i >= 0; i--) o.write((int) (bits >>> (8 * i)));
                 for (int i = nb; i < n; i++) o.write(0);
                 break;
@@ -1509,13 +1614,14 @@ public final class PFile {
                 Pic pc = RT.fmtPic(it);
                 String t = v instanceof Double ? pc.edit((Double) v)
                         : pc.edit(v instanceof Long ? BigDecimal.valueOf((Long) v) : (BigDecimal) v);
-                byte[] b = t.getBytes(StandardCharsets.ISO_8859_1);
+                byte[] b = cm.bytes(t);
                 o.write(b, 0, b.length);
                 break;
             }
             case 'C': {
                 int n = Integer.parseInt(spec);
-                byte[] b = RT.fitChar((String) v, n).getBytes(StandardCharsets.ISO_8859_1);
+                if (n < 0) n = ((String) v).length(); // a length known at run time: the value has it
+                byte[] b = cm.bytes(RT.fitChar((String) v, n));
                 o.write(b, 0, b.length);
                 break;
             }
@@ -1525,12 +1631,12 @@ public final class PFile {
                 if (s.length() > n) s = s.substring(0, n);
                 o.write(s.length() >> 8);
                 o.write(s.length());
-                byte[] b = RT.fitChar(s, n).getBytes(StandardCharsets.ISO_8859_1);
+                byte[] b = cm.bytes(RT.fitChar(s, n));
                 o.write(b, 0, b.length);
                 break;
             }
             case 'L': {
-                byte[] b = ((String) v).getBytes(StandardCharsets.ISO_8859_1);
+                byte[] b = cm.bytes((String) v);
                 o.write(b, 0, b.length);
                 break;
             }
@@ -1565,6 +1671,11 @@ public final class PFile {
 
     /** Decode record bytes into the storage of a variable. Returns the number of bytes the variable takes. */
     static int decode(byte[] rec, Object[] parts, String layout) {
+        return decode(rec, parts, layout, CharMap.rep);
+    }
+
+    static int decode(byte[] rec, Object[] parts, String layout, CharMap cm) {
+        if (Mapping.is(layout)) return Mapping.decode(rec, parts, layout, cm);
         int[] pos = {0};
         if (layout.startsWith("S")) {
             int n = structElems(parts, layout);
@@ -1573,7 +1684,7 @@ public final class PFile {
                 for (int i = 0; i < parts.length; i++) {
                     PArr a = (PArr) parts[i];
                     int per = a.size / Math.max(n, 1);
-                    for (int j = e * per; j < (e + 1) * per; j++) decodeOne(rec, pos, items[i], a, j);
+                    for (int j = e * per; j < (e + 1) * per; j++) decodeOne(rec, pos, items[i], a, j, cm);
                 }
             }
             return pos[0];
@@ -1584,9 +1695,9 @@ public final class PFile {
             Object p = parts[i];
             if (p instanceof PArr) {
                 PArr a = (PArr) p;
-                for (int j = 0; j < a.size; j++) decodeOne(rec, pos, it, a, j);
+                for (int j = 0; j < a.size; j++) decodeOne(rec, pos, it, a, j, cm);
             } else {
-                decodeOne(rec, pos, it, p, -1);
+                decodeOne(rec, pos, it, p, -1, cm);
             }
         }
         return pos[0];
@@ -1609,7 +1720,7 @@ public final class PFile {
         else a.s[j] = (String) v;
     }
 
-    private static void decodeOne(byte[] r, int[] pos, String it, Object p, int j) {
+    static void decodeOne(byte[] r, int[] pos, String it, Object p, int j, CharMap cm) {
         char k = it.charAt(0);
         String spec = it.substring(1);
         int at = pos[0];
@@ -1683,20 +1794,21 @@ public final class PFile {
                 int nb = n == 4 ? 4 : 8;
                 long bits = 0;
                 for (int i = 0; i < nb; i++) bits = (bits << 8) | byteAt(r, at + i);
-                double d = nb == 4 ? Float.intBitsToFloat((int) bits) : Double.longBitsToDouble(bits);
+                double d = hexadec ? HexFloat.decode(bits, nb) : nb == 4 ? Float.intBitsToFloat((int) bits) : Double.longBitsToDouble(bits);
                 store(p, j, d);
                 pos[0] += n;
                 break;
             }
             case 'C': {
                 int n = Integer.parseInt(spec);
-                store(p, j, chars(r, at, n));
+                if (n < 0) n = ((String) elemOf(p, j)).length();
+                store(p, j, cm.chars(r, at, n));
                 pos[0] += n;
                 break;
             }
             case 'Q': {
                 Pic pc = RT.fmtPic(it);
-                String t = pc.deedit(chars(r, at, pc.len));
+                String t = pc.deedit(cm.chars(r, at, pc.len));
                 store(p, j, pc.kind == Pic.Kind.FLOAT ? (Object) Double.parseDouble(t) : new BigDecimal(t));
                 pos[0] += pc.len;
                 break;
@@ -1706,13 +1818,13 @@ public final class PFile {
                 int len = (byteAt(r, at) << 8 | byteAt(r, at + 1));
                 if (at + 1 >= r.length) len = 0;
                 if (len > n) len = n;
-                store(p, j, chars(r, at + 2, len));
+                store(p, j, cm.chars(r, at + 2, len));
                 pos[0] += n + 2;
                 break;
             }
             case 'L': {
                 int n = Integer.parseInt(spec);
-                store(p, j, chars(r, 0, Math.min(r.length, n)));
+                store(p, j, cm.chars(r, 0, Math.min(r.length, n)));
                 pos[0] = Math.min(r.length, n);
                 break;
             }
@@ -1726,11 +1838,5 @@ public final class PFile {
             }
             default: throw new IllegalStateException("layout " + it);
         }
-    }
-
-    private static String chars(byte[] r, int at, int n) {
-        char[] c = new char[n];
-        for (int i = 0; i < n; i++) c[i] = (char) byteAt(r, at + i);
-        return new String(c);
     }
 }

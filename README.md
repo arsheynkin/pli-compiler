@@ -930,6 +930,48 @@ end;
 * `tests/sort_ibm.pli` runs IBM's four examples, and `tests/sort_more.pli` the formats,
   the options and the failures.
 
+### Mainframe data
+
+By default `plic` holds data the way a workstation program would: characters are
+ASCII (Latin-1), `FLOAT` is IEEE, and structures have no padding. Records written by
+z/OS programs can be read as they are with these options:
+
+| Option | `*PROCESS` | Effect |
+|---|---|---|
+| `--map=ibm` | | Structures are mapped by IBM's rules: `ALIGNED` items (the default for all but strings and pictures) on their halfword, fullword or doubleword, `UNALIGNED` bit strings packed into bits, and arrays of structures interleaved |
+| `--ebcdic`, `--ebcdic=CP` | `DEFAULT(EBCDIC)`, `CODEPAGE(CP)` | Characters are held in EBCDIC: code page 037 by default, or 1140, 1047, 500 or 1148 |
+| `--hexadec` | `DEFAULT(HEXADEC)` | `FLOAT` values are held in IBM's hexadecimal floating point; `FLOAT BIN(21)` takes 4 bytes |
+| `--mainframe` | | All three |
+
+```
+plic --mainframe -r payroll.pli
+```
+
+* **Mapping:** IBM's pairing rules leave as little padding as they can. In
+  `DCL 1 S, 2 C CHAR(1), 2 F FIXED BIN(31);`, the structure starts 3 bytes past a
+  fullword, so `F` follows `C` at once and `STORAGE(S)` is 5. `STORAGE`, `LOCATION`,
+  `BITLOCATION`, record I/O, `BASED` overlays and `ADDR` all follow the map
+  (`tests/map_ibm.pli` maps the example structure of IBM's Language Reference).
+  `UNION`s, and structures with `REFER` or `WIDECHAR` members, keep `plic`'s own layout.
+* **EBCDIC:** characters are EBCDIC bytes wherever bytes are seen: record I/O,
+  overlays, `UNSPEC`, `HEX`, `RANK`, `BYTE`, `COLLATE`, `HIGH` and `LOW`, hex constants
+  (`'C1'X` is `'A'`), the XML built-ins, and the sort. Comparisons and sorts follow the
+  EBCDIC order: lower case before upper case, letters before digits.
+  Text in variables is still Unicode, and the console shows it as usual.
+* **Files:** `CHARSET(EBCDIC|ASCII|ASIS)`, in the title or `ENVIRONMENT`, says how a
+  file's characters are held. A text file is ASCII unless it says `CHARSET(EBCDIC)`
+  (an EBCDIC text file in code page 037, or that of `DEFAULT(EBCDIC)`: lines end
+  with NL, `'15'X`). Records of bytes (`TYPE(FIXED)`,
+  the length prefixes below, `REGIONAL`, `INDEXED`) are as in storage. `TYPE(LLZZ)`
+  reads and writes records with a 4-byte RDW (the length, counting the RDW, and two
+  zero bytes), as variable-length records come from z/OS. `TYPE(LL)` has a 2-byte
+  length that counts itself, `TYPE(VARMS)` a 2-byte big-endian length that does not,
+  and `TYPE(VARLS)` the same little-endian. These four also work without the options
+  above.
+* `DEFAULT(EBCDIC)` and `DEFAULT(HEXADEC)` take effect for the whole program as the
+  main procedure was compiled. Collation is EBCDIC even for files of ASCII text,
+  which the sort translates.
+
 ### The preprocessor
 
 Before compiling, the preprocessor (the PL/I macro facility) runs the `%`
@@ -1189,7 +1231,8 @@ expression.
 * `UNION` (or `CELL`) members share storage:
   `DCL 1 W UNION, 2 WORD FIXED BIN(31), 2 BYTES(4) CHAR(1);`.
   * The layout follows `ALIGNED` and `UNALIGNED`: arithmetic data and pointers are
-    aligned by default, strings unaligned.
+    aligned by default, strings unaligned. (Structures outside a union have no
+    padding unless `--map=ibm` is given: see [mainframe data](#mainframe-data).)
   * Reading a member reinterprets the bytes (see `UNSPEC`). Values are big-endian.
 * `DEFAULT RANGE(A:F) FIXED BIN(31), RANGE(TMP) CHAR VALUE(CHAR(10)), RANGE(*) ...;`
   gives the attributes of declared and implicitly declared names. A declaration's
@@ -1314,7 +1357,8 @@ precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Compa
   * `CONSECUTIVE` (the default). Character records are text lines.
     `ENV(F RECSIZE(n))` gives fixed-length binary records: `FIXED BIN` is
     big-endian, `FIXED DEC` is packed decimal, `FLOAT` is IEEE, and `CHAR` is
-    Latin-1.
+    Latin-1 ([mainframe data](#mainframe-data) is EBCDIC and hexadecimal floating
+    point, with records that start with a length).
   * `REGIONAL(1)`: fixed-length records addressed by region number, from 0.
   * `REGIONAL(2)` and `REGIONAL(3)`: records with recorded keys. The last 8 characters
     of a source key are the region number, and the rest is the recorded key.
@@ -1441,8 +1485,8 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
 * The preprocessor built-in `SYSVERSION` gives the compiler's name and version.
 
 `UNSPEC` uses the IBM representation: `FIXED BIN` is two's complement in 8, 16, 32 or
-64 bits, `FIXED DEC` is packed decimal, and `FLOAT` is IEEE. `CHAR` is one byte per
-character and `WIDECHAR` is UTF-16, with a 2-byte length prefix for `VARYING`.
+64 bits, `FIXED DEC` is packed decimal, and `FLOAT` is IEEE (hexadecimal with
+`DEFAULT(HEXADEC)`). `CHAR` is one byte per character (EBCDIC with `DEFAULT(EBCDIC)`) and `WIDECHAR` is UTF-16, with a 2-byte length prefix for `VARYING`.
 
 **Structure parameters:** `P: PROC(S); DCL 1 S, 2 X FIXED BIN, 2 Y CHAR(4);` takes a
 structure, an element of an array of structures, or a `BASED` structure. The argument's
@@ -1501,8 +1545,8 @@ object library made with `plic -c plugin.pli -o PLUGIN.jar`, while the program r
   is not.
 * `TITLE('/file,TYPE(FIXED),RECSIZE(n)')` with options after the name is read as in IBM
   PL/I for Windows: the file is the name after the `/`, relative to the current
-  directory (`//dir/file` for an absolute path). `TYPE`, `RECSIZE`/`LRECL` and
-  `APPEND(Y|N)` take effect, and `APPEND(Y)` is the default there, as in IBM PL/I.
+  directory (`//dir/file` for an absolute path). `TYPE`, `RECSIZE`/`LRECL`, `CHARSET`
+  and `APPEND(Y|N)` take effect, and `APPEND(Y)` is the default there, as in IBM PL/I.
   `TYPE(TEXT)` records end with a line feed, not CR LF. Other options are ignored.
   A title with no options is a path as it stands (`TITLE('/tmp/x.dat')`).
 * `UNSIGNED` sets only the storage size and the reading of bits. Its range (0 to

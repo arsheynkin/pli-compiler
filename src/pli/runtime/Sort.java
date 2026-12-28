@@ -190,9 +190,10 @@ public final class Sort {
 
     // ------------------------------------------------------------------ records
 
-    private static byte[] bytes(String s) { return s.getBytes(StandardCharsets.ISO_8859_1); }
+    /** a record's bytes: its characters as they are held in storage (EBCDIC with DEFAULT(EBCDIC)) */
+    private static byte[] bytes(String s) { return CharMap.rep.bytes(s); }
 
-    private static String chars(byte[] b) { return new String(b, StandardCharsets.ISO_8859_1); }
+    private static String chars(byte[] b) { return CharMap.rep.chars(b, 0, b.length); }
 
     /** a record as it is sorted: fixed-length ones padded or cut to LENGTH (if given) */
     private byte[] fit(byte[] b) {
@@ -232,7 +233,8 @@ public final class Sort {
             for (long n = 0; ; n++) {
                 byte[] b = f.read(null, null);
                 if (b == null || stopAfter >= 0 && n - skip >= stopAfter) break;
-                if (take(n)) recs.add(fit(b));
+                // a text file holds ASCII: its records are compared as the program holds them (EBCDIC with DEFAULT(EBCDIC))
+                if (take(n)) recs.add(fit(CharMap.translate(b, f.recordMap(), CharMap.rep)));
             }
         } finally {
             f.close();
@@ -280,7 +282,7 @@ public final class Sort {
             throw new Failed(e.getMessage());
         }
         try {
-            for (byte[] b : recs) f.write(b, null);
+            for (byte[] b : recs) f.write(CharMap.translate(b, CharMap.rep, f.recordMap()), null);
         } finally {
             f.close();
         }
@@ -327,13 +329,21 @@ public final class Sort {
 
     private int compare(Field f, byte[] a, byte[] b) {
         switch (f.form) {
-            case "CH": case "AC": case "BI":
+            case "CH": case "AC": case "BI": {
+                CharMap m = CharMap.rep;
+                boolean ac = f.form.equals("AC") && !m.ascii();
+                int pad = f.form.equals("BI") ? 0 : m.toByte(' ');
                 for (int i = f.start; i < f.start + f.len; i++) {
-                    int pad = f.form.equals("BI") ? 0 : ' ';
-                    int c = Integer.compare(at(a, i, pad), at(b, i, pad));
+                    int x = at(a, i, pad), y = at(b, i, pad);
+                    if (ac) { // AC: in ASCII order, whatever the code page of the data
+                        x = m.toChar(x);
+                        y = m.toChar(y);
+                    }
+                    int c = Integer.compare(x, y);
                     if (c != 0) return c;
                 }
                 return 0;
+            }
             case "FI": {
                 int c = Integer.compare((byte) at(a, f.start, 0), (byte) at(b, f.start, 0)); // the sign byte
                 if (c != 0) return c;
@@ -363,9 +373,13 @@ public final class Sort {
                 }
                 break;
             case "ZD":
+                boolean ascii = CharMap.rep.ascii();
                 for (int i = f.start; i < end; i++) {
-                    int x = at(r, i, '0');
-                    if (i == end - 1) {
+                    int x = at(r, i, CharMap.rep.toByte('0'));
+                    if (i == end - 1 && !ascii) {
+                        // EBCDIC zoned decimal: a zone of D (or B) in the last byte is negative
+                        if ((x & 0xF0) == 0xD0 || (x & 0xF0) == 0xB0) neg = true;
+                    } else if (i == end - 1) {
                         // the sign in the last byte: a digit, an overpunch {A-I }J-R, or (ASCII zoned) p-y negative
                         if (x == '{') x = '0';
                         else if (x == '}') { x = '0'; neg = true; }
@@ -379,7 +393,7 @@ public final class Sort {
                 break;
             default: // FS, CSF: blanks, an optional leading sign, digits
                 for (int i = f.start; i < end; i++) {
-                    int x = at(r, i, ' ');
+                    int x = CharMap.rep.toChar(at(r, i, CharMap.rep.toByte(' ')));
                     if (x == '-') neg = true;
                     else if (x >= '0' && x <= '9') d.append((char) x);
                 }

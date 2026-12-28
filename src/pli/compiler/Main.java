@@ -42,9 +42,14 @@ public final class Main {
                 "  -w          suppress warnings",
                 "  --no-deps   ignore NAME.deps files (the dependencies the IDE records)",
                 "  --charset=48  the sources are in the 48-character set (GT, CAT, ..);",
+                "              a *PROCESS CHARSET(48); line does the same for one file",
                 "  --json=OPTS   the JSON built-ins: CASE(UPPER|LOWER|ASIS) for names, and",
                 "              SKIP to read over names not in the structure (as JSON(...) on *PROCESS)",
-                "              a *PROCESS CHARSET(48); line does the same for one file",
+                "  --mainframe  data as z/OS holds it: all three of the following",
+                "  --map=ibm   map structures by IBM's rules (ALIGNED items on their boundaries)",
+                "  --ebcdic[=CP]  characters in EBCDIC, code page 37 (or 1140, 1047, 500, 1148),",
+                "              as *PROCESS DEFAULT(EBCDIC) CODEPAGE(CP)",
+                "  --hexadec   FLOAT in IBM hexadecimal floating point, as *PROCESS DEFAULT(HEXADEC)",
                 "  -h, --help  show this help",
                 "",
                 "Several sources and object libraries are linked into one program; an external",
@@ -64,6 +69,8 @@ public final class Main {
                 return true;
             default:
                 if (a.startsWith("--json=")) return true;
+                if (a.startsWith("--map=") || a.startsWith("--ebcdic") || a.equals("--mainframe") || a.equals("--hexadec")
+                        || a.equals("--ascii") || a.equals("--ieee")) return true;
                 return (a.startsWith("-L") || a.startsWith("-I") || a.startsWith("-D")) && a.length() > 2;
         }
     }
@@ -90,6 +97,7 @@ public final class Main {
         List<String> progArgs = new ArrayList<>();
         boolean dashdash = false, noDeps = false, charset48 = false;
         String jsonOption = null;
+        DataOpts data = new DataOpts();
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if (dashdash) {
@@ -177,6 +185,11 @@ public final class Main {
                         define(defines, a.substring(2));
                         break;
                     }
+                    try {
+                        if (data.option(a)) break;
+                    } catch (CompileError e) {
+                        die(e.getMessage());
+                    }
                     if (a.startsWith("--json=")) {
                         if (!new JsonArgs.Options().apply(a.substring(7)))
                             die("--json takes CASE(UPPER), CASE(LOWER) or CASE(ASIS), and SKIP (such as --json=asis,skip)");
@@ -201,6 +214,7 @@ public final class Main {
         linker.defines.putAll(defines);
         linker.charset48 = charset48;
         linker.jsonOption = jsonOption;
+        linker.data = data;
         List<Linker.Unit> units = new ArrayList<>();
         List<Path> sources = new ArrayList<>();
         for (String in : inputs) if (!in.toLowerCase(Locale.ROOT).endsWith(".jar")) sources.add(Paths.get(in));

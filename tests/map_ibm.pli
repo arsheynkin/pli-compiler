@@ -1,0 +1,83 @@
+ /* IBM's structure mapping (--map=ibm): ALIGNED items on their boundaries,
+    with as little padding as IBM's pairing rules give */
+ map_ibm: proc options(main);
+   /* the example structure of IBM's Language Reference ("Structure mapping example") */
+   declare 1 A aligned,
+             2 B fixed bin(31),
+             2 C,
+               3 D float decimal(14),
+               3 E,
+                 4 F fixed bin(31),
+                 4 G,
+                   5 H character(2),
+                   5 I float decimal(13),
+                 4 J fixed binary(31,0),
+               3 K character(2),
+               3 L fixed binary(20,0),
+             2 M,
+               3 N,
+                 4 P fixed binary(15),
+                 4 Q character(5),
+                 4 R float decimal(2),
+               3 S,
+                 4 T float decimal(15),
+                 4 U bit(3),
+                 4 V char(1),
+               3 W fixed bin(31),
+             2 X picture '$9V99';
+   put skip list('A:', size(A), 'bytes');
+   put skip edit('B', loc(B), 'D', loc(D), 'F', loc(E.F), 'H', loc(G.H), 'I', loc(G.I), 'J', loc(J), 'K', loc(K), 'L', loc(L))
+                (8 (x(1), a, f(3)));
+   put skip edit('P', loc(N.P), 'Q', loc(Q), 'R', loc(N.R), 'T', loc(T), 'U', loc(U), 'V', loc(V), 'W', loc(W), 'X', loc(X))
+                (8 (x(1), a, f(3)));
+
+   /* the CHAR(1) moves up to the word: no padding between them */
+   dcl 1 s1, 2 c char(1), 2 f fixed bin(31);
+   dcl 1 s2, 2 f fixed bin(31), 2 c char(1), 2 hh fixed bin(15);
+   put skip list('s1:', size(s1), loc(s1.f), 's2:', size(s2), loc(s2.hh));
+
+   /* UNALIGNED bit strings share bytes */
+   dcl 1 flags, 2 f1 bit(1), 2 f2 bit(2), 2 f3 bit(6), 2 f4 char(1);
+   dcl fb char(3) based(addr(flags));
+   f1 = '1'b; f2 = '01'b; f3 = '110011'b; f4 = 'z';
+   put skip list('flags:', size(flags), bitloc(f2), loc(f3), bitloc(f3), loc(flags.f4), hex(fb));
+
+   /* an array of structures: its members interleave, each element padded to its alignment */
+   dcl 1 tab(3), 2 code char(1), 2 amt fixed bin(31);
+   dcl tb char(size(tab)) based(addr(tab));
+   dcl i fixed bin;
+   do i = 1 to 3; code(i) = substr('xyz', i, 1); amt(i) = i * 256; end;
+   put skip list('tab:', size(tab));
+   put skip list(hex(tb));
+
+   /* an extent known only at run time */
+   dcl n fixed bin init(4);
+   begin;
+     dcl 1 v(n), 2 hw fixed bin(15), 2 d float bin(53);
+     put skip list('v:', size(v));
+   end;
+
+   /* a BASED overlay of a structure, and a record */
+   dcl 1 r, 2 name char(3), 2 qty fixed bin(31), 2 price fixed dec(5,2), 2 rate float bin(53);
+   dcl 1 o based(p) like r;
+   dcl p ptr;
+   dcl buf char(size(r));
+   dcl f file record;
+   r.name = 'ABC'; r.qty = -2; r.price = 12.34; r.rate = 1.5;
+   p = addr(r);
+   put skip list('r:', size(r), loc(r.qty), loc(r.price), loc(r.rate), o.name, o.qty);
+   o.qty = 300;
+   put skip list(r.qty);
+   open file(f) output title('/map_ibm.tmp,type(fixed),recsize(19),append(n)');
+   write file(f) from(r);
+   close file(f);
+   dcl g file record input env(f recsize(19));
+   open file(g) title('/map_ibm.tmp,type(fixed),recsize(19)');
+   read file(g) into(buf);
+   put skip list(hex(buf));
+   r = '';
+   close file(g);
+   open file(g) title('/map_ibm.tmp,type(fixed),recsize(19)');
+   read file(g) into(r);
+   put skip list(r.name, r.qty, r.price, r.rate);
+ end;

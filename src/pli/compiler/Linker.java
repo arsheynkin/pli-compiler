@@ -64,6 +64,8 @@ final class Linker {
     boolean charset48;
     /** --json=...: the JSON compiler option, as in JSON(...) on a *PROCESS line */
     String jsonOption;
+    /** --map=ibm, --ebcdic, --hexadec, --mainframe: how data is laid out */
+    DataOpts data = new DataOpts();
 
     // ------------------------------------------------------------------ compiling
 
@@ -106,7 +108,7 @@ final class Linker {
             ppWarnings.addAll(pr.warnings);
         }
         try {
-            Unit u = compileText(text, fileName, separate, map, jsonOption);
+            Unit u = compileText(text, fileName, separate, map, jsonOption, data);
             u.warnings.addAll(0, ppWarnings);
             return u;
         } catch (CompileError e) {
@@ -120,8 +122,12 @@ final class Linker {
 
     private static final java.util.regex.Pattern WARNING_LINE = java.util.regex.Pattern.compile("line (\\d+): (.*)", java.util.regex.Pattern.DOTALL);
 
-    private static Unit compileText(String text, String fileName, boolean separate, Preprocessor.LineMap map, String jsonOption) {
+    private static Unit compileText(String text, String fileName, boolean separate, Preprocessor.LineMap map, String jsonOption,
+            DataOpts data) {
         try {
+            DataOpts d = data.copy();
+            d.fromProcess(text);
+            Lexer.CODE_PAGE.set(d.codePage == 0 ? pli.runtime.CharMap.ASCII : pli.runtime.CharMap.codePage(d.codePage));
             List<Lexer.Token> toks = new Lexer(text).run();
             Ast.Program prog = new Parser(toks).parseProgram();
             String condTable = CondPrefixes.assign(prog);
@@ -130,6 +136,9 @@ final class Linker {
             if (jsonOption != null) r.json.apply(jsonOption);
             JsonArgs.fromProcess(text, r.json);
             JsonArgs.fromProcess(text, r.xml, "XML");
+            r.ibmMap = d.ibmMap;
+            Resolver.MAP_IBM.set(d.ibmMap);
+            r.dataRuntime = d.runtime();
             r.run(prog);
             Unit u = new Unit();
             u.file = fileName;

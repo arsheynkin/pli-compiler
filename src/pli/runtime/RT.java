@@ -66,6 +66,15 @@ public final class RT {
 
     public static String mainParm() { return String.join(" ", mainArgs); }
 
+    /** DEFAULT(EBCDIC) and DEFAULT(HEXADEC), as the main procedure was compiled: "EBCDIC=37,HEXADEC", "ASCII", ... */
+    public static void dataOptions(String opts) {
+        for (String o : opts.split(",")) {
+            if (o.startsWith("EBCDIC=")) CharMap.setRep(CharMap.codePage(Integer.parseInt(o.substring(7))));
+            else if (o.equals("ASCII")) CharMap.setRep(CharMap.ASCII);
+            else if (o.equals("HEXADEC")) PFile.hexadec = true;
+        }
+    }
+
     public static void start(Class<?> cls, String name, String[] args) {
         mainThread = Thread.currentThread();
         mainArgs = args == null ? new String[0] : args;
@@ -1511,7 +1520,7 @@ public final class RT {
         byte[] rec = f.read(key, k);
         if (rec == null) return null;
         boolean whole = layout.startsWith("L");
-        int varLen = PFile.decode(rec, parts, layout);
+        int varLen = PFile.decode(rec, parts, layout, f.recordMap());
         if (whole) {
             int max = Integer.parseInt(layout.substring(1));
             if (rec.length > max) fileCondition("RECORD", f, null, "a record of " + rec.length + " bytes read from file "
@@ -1526,7 +1535,7 @@ public final class RT {
     public static void write(Object fo, Object[] parts, String layout, String key) {
         PFile f = ready(fo, PFile.RECORD | PFile.OUTPUT, "WRITE");
         f.need(PFile.RECORD, "WRITE");
-        f.write(PFile.encode(parts, layout), key);
+        f.write(PFile.encode(parts, layout, f.recordMap()), key);
     }
 
     /** LOCATE: the allocation becomes the next record of the file, written when the file is next written or closed */
@@ -1541,7 +1550,7 @@ public final class RT {
         PFile f = ready(fo, PFile.RECORD | PFile.UPDATE, "REWRITE");
         f.need(PFile.RECORD, "REWRITE");
         if (parts == null) throw signal("ERROR", "REWRITE on file " + f.name + " needs FROM");
-        f.rewrite(PFile.encode(parts, layout), key);
+        f.rewrite(PFile.encode(parts, layout, f.recordMap()), key);
     }
 
     public static void delete(Object fo, String key) {
@@ -1825,6 +1834,19 @@ public final class RT {
     public static int cmpStr(String a, String b) {
         int la = a.length(), lb = b.length();
         int n = Math.max(la, lb);
+        CharMap m = CharMap.rep;
+        if (!m.ascii()) {
+            // DEFAULT(EBCDIC): characters are ordered by their EBCDIC bytes
+            for (int i = 0; i < n; i++) {
+                char x = i < la ? a.charAt(i) : ' ';
+                char y = i < lb ? b.charAt(i) : ' ';
+                if (x == y) continue;
+                int bx = x > 255 ? x : m.toByte(x), by = y > 255 ? y : m.toByte(y);
+                if (bx != by) return bx < by ? -1 : 1;
+                return x < y ? -1 : 1;
+            }
+            return 0;
+        }
         for (int i = 0; i < n; i++) {
             char x = i < la ? a.charAt(i) : ' ';
             char y = i < lb ? b.charAt(i) : ' ';

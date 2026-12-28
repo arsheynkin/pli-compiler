@@ -527,8 +527,9 @@ final class Builtins {
                     throw new CompileError(line, raw + " needs a variable (a member of a structure), without subscripts");
                 // nothing is generated for the argument: only its place in the structure is needed
                 x.type = Type.VOID;
-                // a BIT string takes whole bytes here, so it always starts at bit 0 of its byte
-                r.extra = n.equals("BITLOCATION") ? Long.valueOf(0) : Long.valueOf(res.locationOf(v, raw, line));
+                // without IBM's mapping, a BIT string takes whole bytes, so it always starts at bit 0 of its byte
+                long bits = res.bitLocationOf(v, raw, line);
+                r.extra = n.equals("BITLOCATION") ? Long.valueOf(bits % 8) : Long.valueOf(bits / 8);
                 return Type.BIN31;
             }
             case "ADDRDATA":

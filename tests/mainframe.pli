@@ -1,0 +1,110 @@
+*PROCESS DEFAULT(EBCDIC, HEXADEC);
+ /* data as z/OS holds it (run with --map=ibm, or all of it with --mainframe): EBCDIC
+    characters, hexadecimal floating point, and records with a length prefix */
+ mainframe: proc options(main);
+   dcl 1 rec,
+         2 name char(5),
+         2 qty fixed bin(31),
+         2 price fixed dec(7,2),
+         2 rate float bin(21),
+         2 ok bit(1),
+         2 tag char(1);
+   dcl rb char(size(rec)) based(addr(rec));
+   dcl (f, g) file record;
+   dcl eof bit(1) init('0'b), line char(3) var;
+   dcl x float bin(53), xb bit(64) based(addr(x));
+
+   /* storage and built-ins see EBCDIC bytes */
+   put skip list(rank('A'), rank('a'), rank('0'), hex('Az9 '), unspec('J'), 'C1F0'X);
+   put skip list(byte(193) || byte(240), substr(collate(), 194, 9), hex(high(1)));
+   put skip list('a' < 'A', 'A' < '0', 'Z' < 'a');
+   x = -118.625;
+   put skip list(hex(xb), hex(unspec(1e0)));
+   xb = '4110000000000000'bx;
+   put skip list(x);
+
+   /* a record of rec as a z/OS program writes it: TYPE(LLZZ) is a 4-byte RDW */
+   put skip list('rec:', size(rec), loc(qty), loc(price), loc(rate), loc(tag));
+   open file(f) output title('/mainframe1.tmp,type(llzz),append(n)');
+   rec.name = 'ABC'; qty = 7; price = -12.5; rate = 0.5; ok = '1'b; tag = 'z';
+   write file(f) from(rec);
+   put skip list(hex(rb));
+   rec.name = 'Hello'; qty = 65536; price = 99999.99; rate = -2; ok = '0'b; tag = '9';
+   write file(f) from(rec);
+   close file(f);
+   on endfile(g) eof = '1'b;
+   open file(g) input title('/mainframe1.tmp,type(llzz)');
+   read file(g) into(rec);
+   do while(^eof);
+     put skip list(rec.name, qty, price, rate, ok, tag);
+     read file(g) into(rec);
+   end;
+   close file(g);
+
+   /* the sort orders CH fields by their EBCDIC bytes, and AC fields as ASCII */
+   dcl rc fixed bin(31), w char(3) var, tf file record;
+   open file(tf) output title('mainframe4.tmp');
+   do w = 'abc', 'ABC', '123', 'a1', 'Zz';
+     write file(tf) from(w);
+   end;
+   close file(tf);
+   if putenv('DD_SORTIN=mainframe4.tmp') & putenv('DD_SORTOUT=mainframe5.tmp') then;
+   do w = 'CH', 'AC';
+     call plisrta(' SORT FIELDS=(1,3,' || w || ',A) ', ' RECORD TYPE=F,LENGTH=(3) ', 0, rc);
+     put skip list(w || ':');
+     eof = '0'b;
+     open file(g) input title('mainframe5.tmp');
+     read file(g) into(line);
+     do while(^eof);
+       put list(line);
+       read file(g) into(line);
+     end;
+     close file(g);
+   end;
+
+   /* the other length prefixes: LL counts itself, VARMS and VARLS (little-endian) do not */
+   call prefixed('LL');
+   call prefixed('VARMS');
+   call prefixed('VARLS');
+
+   /* EBCDIC text files: lines end with NL ('15'X) */
+   dcl t file stream, s char(12) var, n fixed bin;
+   open file(t) output title('/mainframe2.tmp,charset(ebcdic),append(n)');
+   put file(t) edit('Hello, z/OS!') (a);
+   put file(t) skip edit(42) (f(4));
+   close file(t);
+   open file(t) input title('/mainframe2.tmp,charset(ebcdic)');
+   get file(t) edit(s) (a(12));
+   get file(t) skip list(n);
+   put skip list(s, n);
+   close file(t);
+   dcl bytes char(18), k file record input;
+   open file(k) title('/mainframe2.tmp,type(fixed),recsize(18)');
+   read file(k) into(bytes);
+   put skip list(hex(bytes));
+
+ prefixed: proc(type);
+   dcl type char(*);
+   dcl (o, i) file record, rec char(10) var, all char(9);
+   dcl end bit(1) static;
+   end = '0'b;
+   open file(o) output title('/mainframe3.tmp,type(' || type || '),append(n)');
+   rec = 'ab';
+   write file(o) from(rec);
+   rec = 'xyz';
+   write file(o) from(rec);
+   close file(o);
+   open file(i) input title('/mainframe3.tmp,type(fixed),recsize(9)');
+   read file(i) into(all);
+   close file(i);
+   put skip list(type, hex(all));
+   on endfile(i) end = '1'b;
+   open file(i) input title('/mainframe3.tmp,type(' || type || ')');
+   read file(i) into(rec);
+   do while(^end);
+     put list(rec);
+     read file(i) into(rec);
+   end;
+   close file(i);
+ end prefixed;
+ end;

@@ -108,6 +108,8 @@ final class Symbols {
 
         /** a structure: its declaration (copied by LIKE) */
         Ast.DeclItem decl;
+        /** a structure: ALIGNED (1) or UNALIGNED (2) as its containing structures give it; 0 if they do not */
+        int alignInh;
 
         /** a member of a UNION: the hidden BIT string holding the union, the member's bit offset in it, and its bits */
         Var unionBits;

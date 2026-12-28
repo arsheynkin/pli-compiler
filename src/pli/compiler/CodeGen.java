@@ -216,6 +216,10 @@ final class CodeGen {
 
     private void genMain() {
         Code c = new Code(cf, 1);
+        if (res.dataRuntime != null) {
+            c.sconst(res.dataRuntime);
+            c.invokestatic(RT, "dataOptions", "(" + S + ")V");
+        }
         c.classConst(cls);
         c.sconst(res.mainProc.name);
         c.aload(0);
@@ -789,17 +793,15 @@ final class CodeGen {
                 return;
             }
             genExpr(r.qualifier);
-            memberOf(v);
+            memberOf(v, r);
         }
 
         /** with the pointer on the stack: the storage of based v in the allocation it refers to */
-        void memberOf(Var v) {
+        void memberOf(Var v, Ref r) {
             code.iconst(v.recIndex);
             code.classConst(v.storageClass());
             code.sconst(v.qual);
-            String d = viewDesc(v);
-            if (d != null) {
-                code.sconst(d);
+            if (pushDesc(v, r)) {
                 bp("memberV", "(" + OBJ + "ILjava/lang/Class;" + S + S + ")" + OBJ);
             } else {
                 code.invokestatic(RT, "member", "(Ljava/lang/Object;ILjava/lang/Class;" + S + ")Ljava/lang/Object;");
@@ -834,6 +836,8 @@ final class CodeGen {
 
         /** the byte layout of an allocation of based root v (Rec.layout), or null */
         String recLayout(Var v) {
+            String mapped = res.mappedLayout(v);
+            if (mapped != null) return mapped;
             String items = itemsOf(v.leaves);
             if (items == null) return null;
             return v.structure && v.dims != null ? "S" + v.dims.size() + "|" + items : items;
@@ -877,8 +881,31 @@ final class CodeGen {
                 sb.append(it).append('\t').append(n).append('\t').append(l.type.arrKind()).append('\t').append(shape);
             }
             if (ok) d = sb.toString();
+            String mapped = ok ? res.mappedLayout(root) : null;
+            if (mapped != null) d += "\u0001" + mapped; // IBM's mapping: where each member is
             descs.put(root, d);
             return d;
+        }
+
+        /** push the description Views overlays v's bytes with; false (nothing pushed) if it has none */
+        boolean pushDesc(Var v, Ref r) {
+            String d = viewDesc(v);
+            if (d != null) {
+                code.sconst(d);
+                return true;
+            }
+            if (r == null || r.viewLen == null) return false;
+            // CHAR(n) or BIT(n) BASED with n an expression: its description, with n as it is now
+            code.sconst(v.type.kind == Kind.CHAR ? "C" : "T");
+            genAs(r.viewLen, Type.bin(63));
+            code.sconst("\t1\t" + v.type.arrKind() + "\t");
+            code.invokestatic("pli/runtime/Views", "lenDesc", "(" + S + "J" + S + ")" + S);
+            return true;
+        }
+
+        boolean hasView(Ref r) {
+            Var v = r.var;
+            return v.based && (viewDesc(v) != null || r.viewLen != null);
         }
 
         /** after a store into based v: an overlay temporary (its Java array on the stack) is written back */
@@ -917,9 +944,8 @@ final class CodeGen {
             code.iconst(v.recIndex);
             code.classConst(v.storageClass());
             code.sconst(v.qual);
-            String d = viewDesc(v);
-            if (d != null) {
-                code.sconst(d);
+            boolean d = pushDesc(v, r);
+            if (d) {
                 bp("memberArrV", "(" + OBJ + "ILjava/lang/Class;" + S + S + ")" + OBJ);
             } else {
                 bp("memberArr", "(" + OBJ + "ILjava/lang/Class;" + S + ")" + OBJ);
@@ -927,8 +953,8 @@ final class CodeGen {
             code.checkcast(v.storageClass());
             code.op(SWAP, 0);
             code.iconst(v.recIndex);
-            if (d != null) {
-                code.sconst(d);
+            if (d) {
+                pushDesc(v, r);
                 bp("memberIdxV", "(" + OBJ + "I" + S + ")I");
             } else {
                 bp("memberIdx", "(" + OBJ + "I)I");
@@ -2924,7 +2950,12 @@ final class CodeGen {
                             }
                             code.sconst(v.qual);
                             String items = itemsOf(lv);
-                            if (items != null && sized) {
+                            String mapped = res.mappedLayout(v);
+                            if (mapped != null) {
+                                code.sconst(mapped);
+                                bp("viewL", "([" + OBJ + S + S + ")Lpli/runtime/Rec;");
+                                bytes = elementBytes(mapped);
+                            } else if (items != null && sized) {
                                 code.sconst(v.dims != null ? "S" + v.dims.size() + "|" + items : items);
                                 bp("viewL", "([" + OBJ + S + S + ")Lpli/runtime/Rec;");
                             } else {
@@ -3179,10 +3210,39 @@ final class CodeGen {
             }
         }
 
+        /** bytes from one element of an array of structures (mapped layout) to the next: the structure's length, rounded to its alignment */
+        int elementBytes(String mapped) {
+            String el = pli.runtime.Mapping.elementLayout(mapped);
+            pli.runtime.Mapping m = pli.runtime.Mapping.of(el != null ? el : mapped);
+            if (m == null) return 0;
+            return (int) ((m.bits + m.align - 1) / m.align * m.align / 8);
+        }
+
         /** STORAGE(x): the bytes x takes (arrays: element size times the number of elements) */
         @SuppressWarnings("unchecked")
         void genStorageSize(Expr e) {
             Ref x = (Ref) e;
+            String mapped = x.kind == RefKind.STRUCT ? res.mappedLayout(x.var) : null;
+            if (mapped != null) {
+                // IBM's mapping: the structure's bytes, padding included
+                pli.runtime.Mapping m = pli.runtime.Mapping.of(mapped);
+                if (m != null) {
+                    code.lconst(m.bytes());
+                    return;
+                }
+                List<Ref> ls = (List<Ref>) x.extra;
+                code.iconst(ls.size());
+                code.anewarray("java/lang/Object");
+                for (int i = 0; i < ls.size(); i++) {
+                    code.op(DUP, 1);
+                    code.iconst(i);
+                    storage(ls.get(i));
+                    code.op(AASTORE, -3);
+                }
+                code.sconst(mapped);
+                code.invokestatic("pli/runtime/Mapping", "size", "([" + OBJ + S + ")J");
+                return;
+            }
             if (x.kind == RefKind.STRUCT) {
                 code.lconst(0);
                 for (Ref lr : (List<Ref>) x.extra) {
@@ -3229,7 +3289,7 @@ final class CodeGen {
                 case SCALAR: {
                     Var v = t.var;
                     scalarAddress(t);
-                    boolean view = v.based && viewDesc(v) != null;
+                    boolean view = hasView(t);
                     if (view) keepArray();
                     vg.gen();
                     storeValue(vt, v.type, () -> genRef(t));
@@ -3240,7 +3300,7 @@ final class CodeGen {
                 case ELEMENT: {
                     Var v = t.var;
                     elementAddress(t);
-                    boolean view = v.based && viewDesc(v) != null;
+                    boolean view = hasView(t);
                     if (view) keepArray();
                     vg.gen();
                     storeValue(vt, v.type, () -> genRef(t));
@@ -3678,7 +3738,7 @@ final class CodeGen {
                 return;
             }
             genExpr(data.qualifier);
-            memberOf(leaf);
+            memberOf(leaf, null);
         }
 
         // ------------------------------------------------- ALLOCATE / FREE

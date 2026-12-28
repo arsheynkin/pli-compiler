@@ -13,13 +13,14 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 148 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 150 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
-IMS, Language Environment services, EBCDIC data or the exact byte layout of IBM
-structures will need changes. `EXEC SQL` works with any JDBC database, within the limits
-listed below.
+IMS or Language Environment services will need changes. EBCDIC data, hexadecimal
+floating point and IBM's structure mapping are available with `--mainframe`, so records
+written by z/OS programs can be read as they are ([details](README.md#mainframe-data)).
+`EXEC SQL` works with any JDBC database, within the limits listed below.
 
 | Area | Status |
 |---|---|
@@ -32,8 +33,8 @@ listed below.
 | Tasking (`TASK`, `EVENT`, `WAIT`, `ATTACH`) | Supported, on Java threads |
 | `EXEC SQL` | Supported, translated to JDBC calls: static and dynamic SQL, cursors, `WHENEVER`, the SQLCA ([details](README.md#embedded-sql-exec-sql)) |
 | `EXEC CICS`, `EXEC DLI` | Not supported |
-| EBCDIC | Not supported: text is ASCII and Latin-1 |
-| Compiler options (`*PROCESS`) | Accepted; only `CHARSET(48)` and `JSON(...)` have an effect |
+| EBCDIC, hexadecimal floating point, IBM structure mapping | Options (`--mainframe`); the default is ASCII, IEEE and no padding ([details](README.md#mainframe-data)) |
+| Compiler options (`*PROCESS`) | Accepted; only `CHARSET(48)`, `JSON(...)`, `XML(...)`, `DEFAULT(EBCDIC\|ASCII, HEXADEC\|IEEE)` and `CODEPAGE` have an effect |
 
 ## Supported
 
@@ -102,19 +103,33 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 * **Every `FLOAT` is an IEEE value:** a `FLOAT DEC(6)` is a 4-byte float and anything
   longer is a double, about 16 digits. `FLOAT DEC(33)` and extended precision are
   not available, and the `D` and `Q` exponents are read as `E`. On z/OS, IBM's default
-  is hexadecimal floating point, so `UNSPEC` and record data of `FLOAT` values differ.
+  is hexadecimal floating point, so `UNSPEC` and record data of `FLOAT` values differ
+  unless `DEFAULT(HEXADEC)` (or `--hexadec`) is given. Values are still computed as
+  doubles, and converted when they are stored.
 
 ### Characters and data layout
 
-* **Text is ASCII and Latin-1, not EBCDIC.** That changes `RANK`, `COLLATE`, the
-  order of `<` and `>` comparisons (digits sort before letters, and upper case before
-  lower case), sorted keys, hex constants such as `'C1'X`, and `UNSPEC` of character
-  data.
-* **Structures have no alignment padding.** In
-  `DCL 1 S, 2 A CHAR(1), 2 B FIXED BIN(31);`, `STORAGE(S)` is 5. In IBM PL/I, `B` is
-  aligned on a word boundary by default, so `S` is 8 bytes. This happens even with
-  `ALIGNED` written explicitly. Code that overlays a structure with a character
-  string, or reads records written by an IBM program, will see different offsets.
+* **Text is ASCII and Latin-1 by default, not EBCDIC.** That changes `RANK`, `COLLATE`,
+  the order of `<` and `>` comparisons (digits sort before letters, and upper case
+  before lower case), sorted keys, hex constants such as `'C1'X`, and `UNSPEC` of
+  character data. `DEFAULT(EBCDIC)` (or `--ebcdic`) holds characters in EBCDIC, code
+  page 037, 1140, 1047, 500 or 1148, and all of these follow it. Keys of `INDEXED`
+  files are still compared as Java strings, and `PUT`/`GET` on the console are text
+  as usual.
+* **Structures have no alignment padding by default.** With `--map=ibm` they are mapped
+  by IBM's rules for structure mapping, and `STORAGE`, `LOCATION`, `BITLOCATION`,
+  record I/O and `BASED` overlays follow the map. IBM's pairing rules leave little
+  padding: in `DCL 1 S, 2 A CHAR(1), 2 B FIXED BIN(31);`, `A` is moved up to `B`, and
+  `STORAGE(S)` is 5 in both. They differ for `B` first: `DCL 1 S, 2 B FIXED BIN(31),
+  2 A CHAR(1), 2 C FIXED BIN(15);` is 7 bytes by default and 8 with `--map=ibm`.
+  * Not checked against IBM's compiler: the length of an array of structures counts
+    the padding after its last element (each element is padded to its alignment).
+  * `UNION`s, and structures with `REFER` lengths or `WIDECHAR` members, keep the
+    default layout.
+* **Variable-length records** from z/OS are read with `TYPE(LLZZ)` (a 4-byte record
+  descriptor word), as in IBM's workstation PL/I; `TYPE(LL)`, `TYPE(VARMS)` and
+  `TYPE(VARLS)` are also supported. Text files have `CHARSET(ASCII)` unless they say
+  `CHARSET(EBCDIC)`.
 * **Binary data is big-endian**, as on z/OS (IBM PL/I on Windows is little-endian).
   `FIXED DEC` is packed decimal, as on IBM.
 * **Storage is kept per item**, not as raw bytes. A `BASED` variable can overlay other
@@ -138,8 +153,10 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 * **`SUBSCRIPTRANGE` and `STRINGRANGE` are enabled by default.** IBM PL/I disables
   them unless a prefix enables them. Code that relies on unchecked subscripts raises a
   condition instead.
-* **`*PROCESS` options are ignored**, except `CHARSET(48)`, `JSON(...)` and `XML(...)`. So
-  `RULES(...)`, `LIMITS(...)`, `DEFAULT(...)` and the like have no effect.
+* **`*PROCESS` options are ignored**, except `CHARSET(48)`, `JSON(...)`, `XML(...)`,
+  `CODEPAGE(...)`, and `EBCDIC`, `ASCII`, `HEXADEC` and `IEEE` in `DEFAULT(...)`. So
+  `RULES(...)`, `LIMITS(...)`, the other `DEFAULT(...)` suboptions and the like have no
+  effect.
 * **Using an omitted `OPTIONAL` parameter raises `ERROR`.** IBM PL/I passes a null
   pointer and leaves the result undefined, usually a protection exception. A
   `*` parameter descriptor, as in `ENTRY(* OPTIONAL)`, is not accepted: give the
@@ -177,7 +194,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
     invalid text. `SAMEKEY` is always `'0'B` (keys
     are unique here).
   * `UTF8` ignores its code page: `CHARACTER` text is Latin-1.
-  * `PLISRTA`–`PLISRTD` compare `CH` fields in ASCII (Latin-1) order, not EBCDIC. Only
+  * `PLISRTA`–`PLISRTD` compare `CH` fields in the order of their bytes: ASCII
+    (Latin-1) by default, EBCDIC with `DEFAULT(EBCDIC)`. Only
     the formats `CH`, `AC`, `BI`, `FI`, `PD`, `ZD` and `FS` are supported, on whole
     bytes. The storage, message level and sort technique arguments are ignored, and the
     sort is always stable.
@@ -188,7 +206,7 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
     300 and up, 100,001 and up) never occur, and a UTF-16 document is not read. An event
     member with no value is passed over.
   * `LOCATION` is not available for members of arrays of structures, and
-    `BITLOCATION` is always 0.
+    `BITLOCATION` is 0 except for `UNALIGNED` bit strings under `--map=ibm`.
   * `COMPARE`, `HEXIMAGE`, `PLIMOVE` and `PLIFILL` work within one variable's
     storage, in the byte layout described [above](#characters-and-data-layout).
 * **Unchecked:** many less common `ENVIRONMENT` options, VSAM features beyond keyed

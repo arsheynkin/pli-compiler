@@ -1028,10 +1028,17 @@ final class Resolver {
                 declareUnion(it, sv, b, ctx, qual, r, dims, top);
                 return;
             }
-            for (DeclItem m : it.members) {
-                int before = r.leaves.size();
-                declareItem(m, b, ctx, qual, r, dims);
-                if (!top) sv.leaves.addAll(r.leaves.subList(before, r.leaves.size()));
+            sv.alignInh = top ? 0 : inhAlign;
+            int savedAlign = inhAlign;
+            inhAlign = a.align != 0 ? a.align : sv.alignInh;
+            try {
+                for (DeclItem m : it.members) {
+                    int before = r.leaves.size();
+                    declareItem(m, b, ctx, qual, r, dims);
+                    if (!top) sv.leaves.addAll(r.leaves.subList(before, r.leaves.size()));
+                }
+            } finally {
+                inhAlign = savedAlign;
             }
             if (top && sv.structPtr != null) sv.structPtr.structLeaves = sv.leaves;
             return;
@@ -1620,7 +1627,8 @@ final class Resolver {
         if (a.frac != null) throw new CompileError(line, "FLOAT cannot have a scale factor");
         if (base.equals("BINARY")) {
             int p = a.prec != null ? a.prec : 21;
-            return Type.flt(Math.max(1, Math.min(17, (int) Math.ceil(p * 0.30103))));
+            int digits = Math.max(1, Math.min(17, (int) Math.ceil(p * 0.30103)));
+            return p <= 21 ? Type.fltShort(digits) : Type.flt(digits);
         }
         int p = a.prec != null ? a.prec : 6;
         return Type.flt(Math.max(1, Math.min(17, p)));
@@ -3346,12 +3354,28 @@ final class Resolver {
             layout = new StringBuilder("L" + leaves.get(0).type.len);
         if (r.kind == RefKind.STRUCT && r.var.dims != null) layout.insert(0, "S" + r.var.dims.size() + "|");
         s.layout = layout.toString();
+        String mapped = r.kind == RefKind.STRUCT ? mappedLayout(r.var) : null;
+        if (mapped != null) s.layout = mapped;
     }
 
     /**
      * LOCATION(v): the byte offset of member v in its level-1 structure, as the structure is laid out
      * for record I/O and overlays (0 if v is not a member of a structure)
      */
+    long bitLocationOf(Var v, String raw, int line) {
+        Var root = v.root;
+        String m = root == null || root == v ? null : mappedLayout(root);
+        pli.runtime.Mapping mp = m == null ? null : pli.runtime.Mapping.of(m);
+        if (mp == null) return 8 * locationOf(v, raw, line);
+        if (root.dims != null && !root.dims.isEmpty())
+            throw new CompileError(line, raw + "(" + v.qual + "): a member of an array of structures has no single offset");
+        Var target = v;
+        while (target.structure && target.leaves != null && !target.leaves.isEmpty()) target = target.leaves.get(0);
+        int i = root.leaves.indexOf(target);
+        if (i < 0) return 8 * locationOf(v, raw, line);
+        return mp.leaves[i].base();
+    }
+
     long locationOf(Var v, String raw, int line) {
         Var root = v.root;
         if (root == null || root == v) return 0;
@@ -3396,6 +3420,73 @@ final class Resolver {
         throw new CompileError(line, "internal: " + raw + " of " + v.qual);
     }
 
+    /** IBM's mapping, for the static layoutItem: FLOAT BIN(21) takes 4 bytes */
+    static final ThreadLocal<Boolean> MAP_IBM = ThreadLocal.withInitial(() -> false);
+
+    /** ALIGNED (1) or UNALIGNED (2) given by the structures around the member being declared */
+    private int inhAlign;
+    /** IBM's structure mapping (--map=ibm): structures are laid out with ALIGNED items on their boundaries */
+    boolean ibmMap;
+    /** EBCDIC and HEXADEC, for the main procedure to tell the runtime (see DataOpts.runtime); null for the defaults */
+    String dataRuntime;
+
+    /**
+     * The layout of structure s as IBM maps it (see pli.runtime.Mapping), or null: if IBM's mapping
+     * is not asked for, or s holds an item that has no byte layout, a UNION, or a REFER length.
+     */
+    String mappedLayout(Var s) {
+        if (!ibmMap || s == null || !s.structure || s.decl == null || s.leaves == null) return null;
+        StringBuilder sb = new StringBuilder("M|");
+        int[] k = {0};
+        if (!mapNode(s.decl, s.alignInh, s.leaves, k, sb) || k[0] != s.leaves.size()) return null;
+        return sb.toString();
+    }
+
+    private boolean mapNode(DeclItem it, int inh, List<Var> leaves, int[] k, StringBuilder sb) {
+        int al = it.attrs.align != 0 ? it.attrs.align : inh;
+        if (it.attrs.union) return false;
+        if (!it.members.isEmpty()) {
+            sb.append('{').append(mapDims(it.dims));
+            boolean first = true;
+            for (DeclItem m : it.members) {
+                if (!first) sb.append('~');
+                first = false;
+                if (!mapNode(m, al, leaves, k, sb)) return false;
+            }
+            sb.append('}');
+            return true;
+        }
+        if (k[0] >= leaves.size()) return false;
+        Var l = leaves.get(k[0]++);
+        if (l.lenExpr != null || l.boundRefers != null || l.unionBits != null) return false;
+        if ((l.type.kind == Kind.CHAR || l.type.kind == Kind.BIT) && l.type.len < 0) return false;
+        if (l.type.kind == Kind.CHAR && l.type.wide()) return false;
+        String item;
+        try {
+            item = layoutItem(l.type, l.qual, 0);
+        } catch (CompileError e) {
+            return false;
+        }
+        // ALIGNED is the default, except for strings and pictures
+        boolean str = l.type.kind == Kind.CHAR || l.type.kind == Kind.BIT || l.type.numericPic() || l.type.pic != null;
+        boolean aligned = al == 1 || al == 0 && !str;
+        sb.append(item.replace("~", "")).append(aligned ? "^" : "").append(mapDims(it.dims));
+        return true;
+    }
+
+    private static String mapDims(List<Bound> dims) {
+        if (dims == null || dims.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < dims.size(); i++) {
+            Bound bd = dims.get(i);
+            if (i > 0) sb.append(':');
+            Long lo = bd.lo == null ? Long.valueOf(1) : constValue(bd.lo), hi = bd.hi == null ? null : constValue(bd.hi);
+            if (bd.star || lo == null || hi == null) sb.append('*');
+            else sb.append(Math.max(hi - lo + 1, 0));
+        }
+        return sb.append(']').toString();
+    }
+
     /** the record layout item of a value of type t (see pli.runtime.PFile.encode) */
     static String layoutItem(Type t, String name, int line) {
         if (t.numericPic()) return "Q" + t.pic.replace(',', ';');
@@ -3404,7 +3495,7 @@ final class Resolver {
         switch (t.kind) {
             case BIN: return t.decimalBase ? "P" + t.prec + ".0" : ((t.flags & Type.UNSIGNED) != 0 ? "W" : "B") + t.bytes();
             case DEC: return "P" + t.prec + "." + t.scale;
-            case FLT: return "E" + t.bytes();
+            case FLT: return "E" + (MAP_IBM.get() && (t.flags & Type.SHORT) != 0 ? 4 : t.bytes());
             case CHAR: return (t.varying ? "V" : "C") + t.len;
             case BIT: return "T" + t.len;
             default:
@@ -3777,6 +3868,11 @@ final class Resolver {
         }
         if (r.qualifier.type.kind != Kind.PTR)
             throw new CompileError(r.line, "the pointer locating " + v.qual + " must be a POINTER (it is " + r.qualifier.type + ")");
+        if (v == root && !v.structure && v.autoLen != null && !v.type.varying && (v.type.kind == Kind.CHAR || v.type.kind == Kind.BIT)) {
+            // its length is evaluated at each reference, with the names of its declaration
+            r.viewLen = copyExpr(v.autoLen);
+            needInteger(resolveExpr(r.viewLen, root.declBlock, ctx, false), r.line, "string length");
+        }
     }
 
     /** A fresh copy of an expression tree (for a BASED variable's default pointer, resolved at each use). */
