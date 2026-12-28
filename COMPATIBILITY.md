@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 154 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 155 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -187,21 +187,17 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.
 * **Built-in functions missing.** IBM's current Language Reference names about 400
-  built-in functions, subroutines and pseudovariables; about 110 of them are not here yet:
+  built-in functions, subroutines and pseudovariables; about 85 of them are not here yet:
   * Memory: `MEMCONVERT`, `MEMCU12`–`MEMCU42`, `CS`, `CDS`, `LOCNEWSPACE`,
-    `LOCNEWVALUE`, `LOCSTG`, `LOCVAL`, `ALLOCSIZE`, `ALLOCNEXT`, `AVAILABLEAREA`,
-    `CHECKSTG`, `ALLOC31`, and the `OFFSET...` arithmetic.
-  * Strings and arrays: `BINSEARCHX` and `QUICKSORTX` (with a compare function),
-    `HBOUNDACROSS`, `LBOUNDACROSS`, `REGEX`, `EDIT`, `PICSPEC`, `MPSTR`,
-    `FOLDEDFULLMATCH`, `FOLDEDSIMPLEMATCH`, `VALIDVALUE`.
+    `LOCNEWVALUE`, `LOCSTG`, `LOCVAL`, `CHECKSTG`, `ALLOC31`.
+  * Strings and arrays: `HBOUNDACROSS`, `LBOUNDACROSS`, `REGEX`,
+    `FOLDEDFULLMATCH`, `FOLDEDSIMPLEMATCH`.
   * Unicode: the `UCHAR` type and its `BYTELENGTH`, `UHIGH` and `ULOW`; `WHIGH`, `WLOW`,
     `WSCOLLAPSE`, `WSREPLACE`, the `...8` and `...16` forms of `BASE64...`, `HEX`,
     `HEXDECODE` and `HEXIMAGE`, and `CHARGRAPHIC`.
-  * Numbers: `SCALE`.
-  * Conditions and program information: `ONAREA`, `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR`,
-    `ONOFFSET`, `ONLINE`, `ONTEXT`, `ONGSOURCE`, `ONUCHAR`, `ONUSOURCE`, `ONCONDCOND`,
-    `ONCONDID`, `ONPACKAGE`, `ONPROCEDURE`, `ONSUBCODE2`, `THREADID`, `ENTRYADDR`,
-    `NULLENTRY`, `VARGLIST`, `VARGSIZE`, `INDICATORS`, `SYSTEM`.
+  * Conditions and program information: `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR`,
+    `ONTEXT`, `ONUCHAR`, `ONUSOURCE`, `THREADID`, `VARGLIST`, `VARGSIZE`, `INDICATORS`.
+    `ONOFFSET` (the machine offset of the failing instruction) has no meaning on the JVM.
   * Workstation files: `FILEOPEN`, `FILEREAD`, `FILEWRITE`, `FILESEEK`, `FILETELL`,
     `FILEID`, `FILENEW`, `FILEDDINT`, `FILEDDTEST`, `FILEDDWORD`.
   * z/OS only, with nothing to stand for here: `STACKADDR`, `REG12`, `GETJCLSYMBOL`,
@@ -210,9 +206,19 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
     `PLITRAN11`–`PLITRAN22`, and the XML parsers `PLISAXC` and `PLISAXD`, which use
     z/OS XML System Services. `XMLSCRUB16` is missing too, since `WIDECHAR` text has no
     byte layout here.
-  * Constants: `'FF'XN` and `'FF'XU` (hexadecimal integers) and `1011B` (binary fixed
-    point) are not supported.
+  * Constants: `1011B` is supported for integers only (not `10.1B`). `'FF'XU` can have
+    at most 63 bits (`UNSIGNED FIXED BIN(64)` is not supported).
 * **Built-in functions that differ:**
+  * `ONSUBCODE2` is always 0 (there are no VSAM codes), and `ONPACKAGE` is always `''`
+    (there is no `ASSERT` statement, so `ASSERTION` is never raised).
+  * `EDIT` raises `SIZE` when the value does not fit the picture, as plic's assignment
+    to a `PICTURE` variable does; IBM drops the high-order digits unless `SIZE` is
+    enabled (so IBM's `EDIT(123456789, 'ZZ9V.99')` is `'789.00'`).
+  * `MPSTR` ignores its rules argument: there is no DBCS text here. `SYSTEM` runs the
+    command with `sh -c` (`cmd /c` on Windows), and is -1 in the browser playground.
+  * `ALLOCATE(n)` and `ALLOCNEXT(n, a)` give storage that a `BASED` variable of any
+    layout can overlay, but `ALLOCSIZE` knows only the sizes of these and of
+    `ALLOCATE` statements.
   * `ONCOUNT` is always 0, and `ONSUBCODE` is 0 except after the JSON built-ins find
     invalid text. `SAMEKEY` is always `'0'B` (keys
     are unique here).

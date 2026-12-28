@@ -205,6 +205,16 @@ final class Lexer {
             out.add(new Token(T.IDENT, src.substring(s, pos).toUpperCase(), line));
             return;
         }
+        if ((peek(0) == 'B' || peek(0) == 'b') && !identPart(peek(1)) && src.substring(s, pos).matches("[01]+")) {
+            // 1011B: a FIXED BINARY constant (its precision: the number of digits)
+            String bits = src.substring(s, pos);
+            pos++;
+            if (bits.length() > 63) throw new CompileError(line, "binary constant " + bits + "B has more than 63 digits");
+            out.add(new Token(T.NUMBER, Long.parseLong(bits, 2) + "#S" + bits.length(), line));
+            return;
+        }
+        if ((peek(0) == 'B' || peek(0) == 'b') && !identPart(peek(1)) && src.substring(s, pos).matches("[01]*\\.[01]*"))
+            throw new CompileError(line, "binary constants with a fraction (" + src.substring(s, pos) + "B) are not supported");
         if (identStart(peek(0))) {
             throw new CompileError(line, "unsupported numeric constant suffix '" + peek(0) + "' after " + src.substring(s, pos));
         }
@@ -271,6 +281,22 @@ final class Lexer {
                 t = r.toString();
             }
             out.add(new Token(T.WSTRING, t, startLine));
+        } else if (suf == 'X' && (suf2 == 'N' || suf2 == 'U') && !identPart(peek(2))) {
+            // 'FF'XN, 'FF'XU: a signed or unsigned FIXED BINARY integer, 4 bits a digit
+            pos += 2;
+            String hex = sb.toString().replace("_", "");
+            if (hex.isEmpty() || !hex.matches("[0-9A-Fa-f]*"))
+                throw new CompileError(startLine, "invalid hexadecimal integer '" + sb + "'X" + suf2);
+            int bits = hex.length() * 4;
+            if (bits > 64) throw new CompileError(startLine, "'" + sb + "'X" + suf2 + " has more than 16 hexadecimal digits");
+            long v = Long.parseUnsignedLong(hex, 16);
+            if (suf2 == 'N') {
+                if (bits < 64) v = v << (64 - bits) >> (64 - bits); // the sign is the leftmost bit
+                out.add(new Token(T.NUMBER, v + "#S" + Math.min(63, bits - 1), startLine));
+            } else {
+                if (v < 0) throw new CompileError(startLine, "'" + sb + "'XU is larger than UNSIGNED FIXED BIN(63), the largest here");
+                out.add(new Token(T.NUMBER, v + "#U" + Math.min(63, bits), startLine));
+            }
         } else if (suf == 'X' && !identPart(peek(1))) {
             pos++;
             String hex = sb.toString().replace("_", ""); // 'C1_C2'X

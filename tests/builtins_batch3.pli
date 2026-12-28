@@ -1,0 +1,109 @@
+ builtins_batch3: proc options(main);
+   /* IBM built-ins, batch 3: conditions, areas, pictures, entries, constants */
+   /* conditions */
+   dcl x fixed bin(31), z fixed bin(31) init(0);
+   on zerodivide begin;
+     put skip list('ZERODIVIDE', oncondid(), online(), onproc(), onprocedure(), oncondcond(), onsubcode2(), onpackage());
+     goto zd;
+   end;
+   x = 1 / z;
+ zd:
+   dcl mine condition;
+   on condition(mine) put skip list('CONDITION', oncondid(), oncondcond(), online());
+   signal condition(mine);
+   dcl c char(3) init('1x3'), n fixed dec(5);
+   on conversion begin;
+     put skip list('CONVERSION', oncondid(), ongsource() = onsource(), online());
+     onsource = '123';
+   end;
+   n = c;
+   put skip list(n);
+   dcl ar area(64), (p, q) ptr, big char(100) based(p);
+   on area begin; put skip list('AREA', oncondid(), onarea(), online(), availablearea(ar)); goto done; end;
+   allocate big in(ar);
+ done:
+   put skip list(oncondid(), online(), onarea(), onproc(), length(ongsource()));
+   call sub;
+   /* areas */
+   dcl ar2 area(1000), w char(99) varz based(q), w9 char(9) based(q);
+   put skip list(availablearea(ar2));
+   allocate w in(ar2);
+   put skip list(availablearea(ar2), allocsize(q), allocsize(p));
+   q = allocnext(10, ar2);
+   put skip list(availablearea(ar2), allocsize(q), q = sysnull());
+   w9 = 'abcdefghi';
+   put skip list(w9, heximage(q, 3));
+   q = allocnext(2000, ar2);
+   put skip list(q = sysnull());
+   dcl 1 rec based(q), 2 id fixed bin(31), 2 nm char(4);
+   q = allocate(8);
+   rec.id = 7; rec.nm = 'ABCD';
+   put skip list(allocsize(q), heximage(q, 8), rec.id);
+   q = offsetadd(q, 4);
+   put skip list(heximage(q, 4), offsetdiff(q, offsetsubtract(q, 4)));
+   /* numbers and pictures */
+   dcl f float bin(53) init(3), sf float bin(21) init(1.5);
+   put skip list(scale(f, 3), scale(sf, -1), scale(1e0, 10));
+   dcl pic1 char(9) init('ZZZZZZZZ9'), pic2 char(7) init('ZZ9V.99'), num fixed dec(9) init(123456789);
+   put skip list('[' || edit(num, pic1) || ']', '[' || edit(89, substr(pic1, 8)) || ']', '[' || edit(789, pic2) || ']');
+   put skip list('[' || edit(9, substr(pic2, 3, 5)) || ']', '[' || edit(789, substr(pic2, 1, 5)) || ']');
+   put skip list('[' || edit('1', substr(pic1, 7, 3)) || ']', edit('PL/I', 'AAXA'), edit(-12.5, 'S999V.9'), edit(1234.5, '9.99E99'));
+   on size begin; put skip list('SIZE', oncondid()); goto sz; end;
+   put skip list(edit(num, pic2));
+ sz:
+   on conversion begin; put skip list('CONVERSION', oncondid(), onsource()); goto cv; end;
+   put skip list(edit('PL/I', 'AAAA'));
+ cv:
+   revert conversion;
+   dcl digits char(5) init('00042'), pn fixed dec(7);
+   pn = 10 + picspec(digits, '(5)9');
+   put skip list(pn, picspec('A1', 'AX'));
+   put skip list('[' || mpstr('abc', 'vs', 5) || ']', '[' || mpstr('abcdef', 'S', 3) || ']', '[' || mpstr('abc', 'V') || ']');
+   dcl yr fixed dec(5) valuerange(1900, 2100), col char(5) valuelist('red', 'green', 'blue');
+   yr = 2026; col = 'green';
+   put skip list(validvalue(yr), validvalue(yr, 1899), validvalue(col), validvalue(col, 'pink'));
+   /* constants */
+   put skip list(1011B, 'FF'XN, 'FF'XU, '7FFF'XN + 1, isigned('FFFF'XU));
+   /* entries */
+   dcl ev entry(fixed bin(31)) variable, ep ptr;
+   put skip list(entryaddr(nullentry()) = sysnull());
+   ev = show;
+   ep = entryaddr(show);
+   put skip list(ep ^= sysnull());
+   ev = nullentry();
+   entryaddr(ev) = ep;
+   call ev(42);
+   put skip list(system('echo from the shell; exit 3'), system('exit 0'));
+   /* sorting with a compare function */
+   dcl names(5) char(6) init('pear', 'Apple', 'fig', 'banana', 'Cherry');
+   call quicksortx(names, cmpci);
+   put skip list(names);
+   dcl key char(6) init('FIG');
+   put skip list(binsearchx(names, addr(key), cmpci), binsearchx(names, addr(key), cmpci, 1, 2));
+   dcl 1 people(4), 2 name char(5) init('Ann', 'Bob', 'Cy', 'Dee'), 2 age fixed bin(31) init(41, 23, 35, 23);
+   call quicksortx(people, byage);
+   put skip list(people.name); put skip list(people.age);
+   dcl nn(0:4) fixed bin(31) init(5, 3, 9, 1, 7);
+   call quicksortx(nn, desc);
+   put skip list(nn);
+ sub: proc;
+   on error begin; put skip list('ERROR in sub', oncondid(), onproc(), online()); goto out; end;
+   signal error;
+ out: revert error;
+ end;
+ show: proc(k); dcl k fixed bin(31); put skip list('show', k); end;
+ cmpci: proc(p1, p2) returns(fixed bin(31));
+   dcl (p1, p2) ptr, a char(6) based(p1), b char(6) based(p2);
+   if uppercase(a) < uppercase(b) then return(-1);
+   if uppercase(a) > uppercase(b) then return(1);
+   return(0);
+ end;
+ byage: proc(p1, p2) returns(fixed bin(31));
+   dcl (p1, p2) ptr, 1 a based(p1), 2 name char(5), 2 age fixed bin(31), 1 b based(p2), 2 name char(5), 2 age fixed bin(31);
+   return(sign(a.age - b.age));
+ end;
+ desc: proc(p1, p2) returns(fixed bin(31));
+   dcl (p1, p2) ptr, a fixed bin(31) based(p1), b fixed bin(31) based(p2);
+   return(sign(b - a));
+ end;
+ end;

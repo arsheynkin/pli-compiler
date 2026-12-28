@@ -903,6 +903,9 @@ final class Resolver {
         v.jsonOmit = it.attrs.jsonOmit;
         v.xmlName = it.attrs.xmlName;
         v.optional = it.attrs.optional;
+        v.valueList = it.attrs.valueList;
+        v.rangeLo = it.attrs.rangeLo;
+        v.rangeHi = it.attrs.rangeHi;
         if (v.jsonOmit && !it.members.isEmpty())
             throw new CompileError(it.line, "JSONOMIT cannot be given for a structure (" + it.name + "), only for its members");
     }
@@ -2254,7 +2257,8 @@ final class Resolver {
 
     /** built-in functions that take a whole array (they are not applied element by element) */
     private static final Set<String> ARRAY_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
-            "HBOUND", "DIM", "DIMENSION", "STRING", "INARRAY", "BINSEARCH", "QUICKSORT", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
+            "HBOUND", "DIM", "DIMENSION", "STRING", "INARRAY", "BINSEARCH", "QUICKSORT", "BINSEARCHX", "QUICKSORTX",
+            "ENTRYADDR", "VALIDVALUE", "AVAILABLEAREA", "ALLOCNEXT", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
             "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
             "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE",
@@ -2771,7 +2775,14 @@ final class Resolver {
                         throw new CompileError(r.line, r.builtin + " pseudovariable needs a variable");
                     return;
                 }
-                if (r.builtin.equals("ONSOURCE") || r.builtin.equals("ONCHAR")) return;
+                if (r.builtin.equals("ONSOURCE") || r.builtin.equals("ONCHAR") || r.builtin.equals("ONGSOURCE")) return;
+                if (r.builtin.equals("ENTRYADDR")) {
+                    Expr x = r.args.get(0);
+                    if (!(x instanceof Ref) || x.type == null || x.type.kind != Kind.ENTRY
+                            || (((Ref) x).kind != RefKind.SCALAR && ((Ref) x).kind != RefKind.ELEMENT))
+                        throw new CompileError(r.line, "the ENTRYADDR pseudovariable needs an ENTRY variable");
+                    return;
+                }
                 if (r.builtin.equals("PLI$UNION")) return;
                 if (r.builtin.equals("UNSPEC")) {
                     Expr s = r.args.get(0);
@@ -2874,7 +2885,7 @@ final class Resolver {
             d.byTemp = temp(vt.ord() != null ? Type.bin(vt.ord().prec) : vt, ctx);
             if (d.by == null || d.by instanceof NumLit) d.bySign = 1;
             else if (d.by instanceof Unary && ((Unary) d.by).op.equals("-") && ((Unary) d.by).e instanceof NumLit) d.bySign = -1;
-            if (d.by instanceof NumLit && Double.parseDouble(((NumLit) d.by).text) == 0) d.bySign = 0;
+            if (d.by instanceof NumLit && Double.parseDouble(((NumLit) d.by).text.replaceAll("#.*", "")) == 0) d.bySign = 0;
             if (d.toTemp != null) {
                 d.testUp = new Binary(">", d.var, d.toTemp);
                 d.testDown = new Binary("<", d.var, d.toTemp);
@@ -3769,6 +3780,12 @@ final class Resolver {
     }
 
     static Type literalType(String text, int line) {
+        int hash = text.indexOf('#');
+        if (hash >= 0) {
+            // 1011B, 'FF'XN: value#S<precision>; 'FF'XU: value#U<precision>
+            int p = Integer.parseInt(text.substring(hash + 2));
+            return text.charAt(hash + 1) == 'U' ? Type.binUnsigned(p) : Type.bin(Math.max(1, p));
+        }
         if (text.endsWith("I")) return Type.cplxOf(literalType(text.substring(0, text.length() - 1), line));
         if (text.contains("E")) {
             String mant = text.substring(0, text.indexOf('E')).replace(".", "");
@@ -4201,7 +4218,7 @@ final class Resolver {
 
     static Long constValue(Expr e) {
         if (e == null) return 1L;
-        if (e instanceof NumLit && ((NumLit) e).text.matches("\\d+")) return Long.parseLong(((NumLit) e).text);
+        if (e instanceof NumLit && ((NumLit) e).text.matches("\\d+(#[SU]\\d+)?")) return Long.parseLong(((NumLit) e).text.replaceAll("#.*", ""));
         if (e instanceof Unary && ((Unary) e).op.equals("-")) {
             Long v = constValue(((Unary) e).e);
             return v == null ? null : -v;

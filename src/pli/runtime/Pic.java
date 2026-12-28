@@ -387,8 +387,14 @@ public final class Pic {
             char c = i < s.length() ? s.charAt(i) : ' ';
             char k = text.charAt(i);
             boolean ok = k == 'X' || (k == 'A' ? Character.isLetter(c) || c == ' ' : Character.isDigit(c) || c == ' ');
-            if (!ok)
+            if (!ok) {
+                RT.CondInfo ci = new RT.CondInfo("CONVERSION", 612); // ONSOURCE and ONCHAR, as for any conversion
+                ci.onsource = s;
+                ci.charPos = Math.min(i, Math.max(0, s.length() - 1));
+                ci.onchar = s.isEmpty() ? " " : String.valueOf(s.charAt(ci.charPos));
+                RT.pendingInfo.set(ci);
                 throw RT.signal("CONVERSION", "'" + s + "' does not match PICTURE '" + text + "' (position " + (i + 1) + ")");
+            }
         }
         return s;
     }

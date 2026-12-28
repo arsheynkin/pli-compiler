@@ -1,0 +1,38 @@
+ZERODIVIDE              23                      9                       BUILTINS_BATCH3         BUILTINS_BATCH3         
+0                       
+CONDITION               3                       MINE                    13
+CONVERSION              4                       '1'B                    19
+123
+AREA                    1                       AR                      23                      64
+0                       0                                                                       0
+ERROR in sub            7                       SUB                     91
+1000
+900                     100                     0
+884                     16                      '0'B
+abcdefghi               616263
+'1'B
+8                       0000000741424344        7
+41424344                4
+2.400000000000000E+01   7.500000E-01            1E+03
+[123456789]             [89]                    [789.00]
+[9.00]                  [789.]
+[  1]                   PL/I                    -012.5                  1.23E01
+
+SIZE                    15
+
+CONVERSION              4                       PL/I
+52                      A1
+[abc  ]                 [abc]                   [abc]
+'1'B                    '0'B                    '1'B                    '0'B
+11                      -1                      255                     32768                   -1
+'1'B
+'1'B
+show                    42
+from the shell
+3                       0
+Apple                   banana                  Cherry                  fig                     pear  
+4                       0
+Bob                     Dee                     Cy                      Ann  
+23                      23                      35                      41
+9                       7                       5                       3                       1
+[exit 0]

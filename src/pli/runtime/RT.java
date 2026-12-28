@@ -439,6 +439,11 @@ public final class RT {
         boolean changed;
         /** ONSUBCODE: more about the condition (the JSON built-ins: the index of the bad byte) */
         long subcode;
+        /** ONLINE: the source line the condition was raised at (0: not known); ONAREA: the AREA's name */
+        int online;
+        String onarea = "";
+        /** ONCONDID: the condition of the ON-unit running (ERROR, for the implicit action of another) */
+        String handling;
 
         CondInfo(String cond, int code) {
             this.cond = cond;
@@ -534,7 +539,12 @@ public final class RT {
         condRaised(cond, u != null && !active.contains(cond));
         if (u == null || active.contains(cond)) return false;
         if (ci == null) ci = new CondInfo(baseCond(cond), oncodeOf(baseCond(cond).replaceAll(":.*", ""), null, false));
-        if (ci.onloc.isEmpty()) ci.onloc = location();
+        if (ci.onloc.isEmpty()) {
+            ci.onloc = location();
+            ci.online = raisingLine();
+        }
+        String wasHandling = ci.handling;
+        ci.handling = baseCond(cond);
         active.add(cond);
         condStack.get().push(ci);
         Object[] where = Conds.saved(); // the ON-unit records its own lines (when lines are tracked)
@@ -551,8 +561,33 @@ public final class RT {
         } finally {
             active.remove(cond);
             condStack.get().pop();
+            ci.handling = wasHandling;
         }
         return true;
+    }
+
+    /** ONLINE: the source line of the statement running in the program (outside ON-units); 0 if not known */
+    static int raisingLine() {
+        StackTraceElement[] st = new Throwable().getStackTrace();
+        for (StackTraceElement e : st) {
+            if (!isProgramClass(e.getClassName()) || e.getLineNumber() <= 0) continue;
+            String m = e.getMethodName();
+            if (m.startsWith("$on") || m.startsWith("lambda$")) continue;
+            String[] src = sourceLine(e.getClassName(), e.getLineNumber());
+            try {
+                return src != null ? Integer.parseInt(src[1].trim()) : e.getLineNumber();
+            } catch (NumberFormatException x) {
+                return e.getLineNumber();
+            }
+        }
+        StackTraceElement t = trackedFrame(st);
+        if (t == null) return 0;
+        String[] src = sourceLine(t.getClassName(), t.getLineNumber());
+        try {
+            return src != null ? Integer.parseInt(src[1].trim()) : t.getLineNumber();
+        } catch (NumberFormatException x) {
+            return t.getLineNumber();
+        }
     }
 
     /**
@@ -2528,11 +2563,17 @@ public final class RT {
         return t;
     }
 
-    public static void areaAlloc(Object area, Rec r, long bytes) {
+    public static void areaAlloc(Object area, Rec r, long bytes) { areaAlloc(area, r, bytes, ""); }
+
+    /** ALLOCATE ... IN(name): name is what ONAREA gives if there is no room */
+    public static void areaAlloc(Object area, Rec r, long bytes, String name) {
         Area a = (Area) area;
         if (a == null) throw signal("ERROR", "ALLOCATE ... IN: the AREA is not allocated");
         synchronized (a) {
             if (a.used + bytes > a.size) {
+                CondInfo ci = new CondInfo("AREA", oncodeOf("AREA", null, false));
+                ci.onarea = name;
+                pendingInfo.set(ci);
                 RuntimeException e = signal("AREA", "no room in an AREA of " + a.size + " bytes ("
                         + (a.size - a.used) + " free) to allocate " + r.name + " (" + bytes + " bytes)");
                 if (a.used + bytes > a.size) throw e; // the ON-unit did not make room

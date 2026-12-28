@@ -1604,4 +1604,307 @@ public final class RTX {
     public static long isigned(long v, int bits) { return bits >= 64 ? v : v << (64 - bits) >> (64 - bits); }
 
     public static long iunsigned(long v, int bits) { return bits >= 64 ? v : v & ((1L << bits) - 1); }
+
+    // ============================================================ IBM built-ins, batch 3
+
+    // ----------------------------------------------- conditions
+
+    /** ONLINE: the line at which the condition was raised; 0 out of an ON-unit */
+    public static long onLine() {
+        RT.CondInfo ci = RT.currentInfo();
+        return ci == null ? 0 : ci.online;
+    }
+
+    private static final String[] CONDIDS = {"AREA", "ATTENTION", "CONDITION", "CONVERSION", "ENDFILE", "ENDPAGE", "ERROR",
+        "FINISH", "FIXEDOVERFLOW", "INVALIDOP", "KEY", "NAME", "OVERFLOW", "RECORD", "SIZE", "STORAGE", "STRINGRANGE",
+        "STRINGSIZE", "SUBSCRIPTRANGE", "TRANSMIT", "UNDEFINEDFILE", "UNDERFLOW", "ZERODIVIDE", "ASSERTION"};
+
+    /** ONCONDID: the number IBM gives the condition the ON-unit is handling (condid_zerodivide is 23 ...) */
+    public static long onCondId() {
+        RT.CondInfo ci = RT.currentInfo();
+        if (ci == null) return 0;
+        String c = ci.handling != null ? ci.handling : ci.cond;
+        if (c.startsWith("CONDITION")) return 3;
+        int k = c.indexOf(':');
+        if (k >= 0) c = c.substring(0, k);
+        for (int i = 0; i < CONDIDS.length; i++) if (CONDIDS[i].equals(c)) return i + 1;
+        return 0;
+    }
+
+    /** ONCONDCOND: the name of the condition of a CONDITION condition */
+    public static String onCondCond() {
+        RT.CondInfo ci = RT.currentInfo();
+        if (ci == null || !ci.cond.startsWith("CONDITION:")) return "";
+        return ci.cond.substring("CONDITION:".length());
+    }
+
+    /** ONGSOURCE: the source of CONVERSION (as GRAPHIC); the null string out of a CONVERSION ON-unit */
+    public static String onGsource() {
+        RT.CondInfo ci = RT.currentInfo();
+        return ci == null || !ci.cond.equals("CONVERSION") ? "" : ci.onsource;
+    }
+
+    /** ONSUBCODE2: VSAM's return and reason codes of an I/O error; there are none here */
+    public static long onSubcode2() { return 0; }
+
+    public static String onArea() {
+        RT.CondInfo ci = RT.currentInfo();
+        return ci == null || !"AREA".equals(ci.cond) ? "" : ci.onarea;
+    }
+
+    /** ONPACKAGE: the package of the ASSERT that raised ASSERTION: there is no ASSERT statement here */
+    public static String onPackage() { return ""; }
+
+    // ----------------------------------------------- SYSTEM
+
+    /** SYSTEM(cmd): run the command (sh -c, or cmd /c on Windows); its exit code, or -1 if it cannot be run */
+    public static long system(String cmd) {
+        System.out.flush();
+        System.err.flush();
+        boolean win = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows");
+        try {
+            ProcessBuilder pb = win ? new ProcessBuilder("cmd", "/c", cmd) : new ProcessBuilder("/bin/sh", "-c", cmd);
+            pb.redirectErrorStream(false);
+            pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+            pb.redirectError(ProcessBuilder.Redirect.PIPE);
+            pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+            Process pr = pb.start();
+            // copied through System.out and System.err, so the output goes where the program's own goes
+            Thread err = new Thread(() -> copy(pr.getErrorStream(), System.err));
+            err.setDaemon(true);
+            err.start();
+            copy(pr.getInputStream(), System.out);
+            int rc = pr.waitFor();
+            err.join(2000);
+            return rc;
+        } catch (java.io.IOException | RuntimeException e) {
+            return -1;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return -1;
+        }
+    }
+
+    private static void copy(java.io.InputStream in, java.io.PrintStream out) {
+        byte[] buf = new byte[8192];
+        try {
+            for (int n; (n = in.read(buf)) > 0; ) {
+                out.write(buf, 0, n);
+                out.flush();
+            }
+        } catch (java.io.IOException e) {
+            // the command ended
+        }
+    }
+
+    // ----------------------------------------------- storage
+
+    /** ALLOCSIZE(p): the bytes allocated at p (by ALLOCATE or NEW); 0 if p is not the start of an allocation */
+    public static long allocSize(Object p) {
+        if (!(p instanceof Rec)) return 0;
+        Rec r = (Rec) p;
+        if (r.view || r.freed) return 0;
+        if (r.bytes > 0) return r.bytes;
+        if (r.layout == null) return 0;
+        try {
+            return PFile.encode(r.m, r.layout).length;
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /** AVAILABLEAREA(a): the largest allocation that fits in the area */
+    public static long availableArea(Object a) {
+        Area x = (Area) a;
+        if (x == null) return 0;
+        synchronized (x) {
+            return Math.max(0, x.size - x.used);
+        }
+    }
+
+    /** storage of n bytes (blanks), which a BASED variable of any layout can overlay */
+    private static Rec rawStorage(long n, String fn) {
+        if (n < 0) throw RT.signal("ERROR", fn + ": the size is negative (" + n + ")");
+        if (n > Integer.MAX_VALUE) throw RT.signal("STORAGE", fn + ": " + n + " bytes cannot be allocated");
+        Rec r = new Rec(1, fn + " storage");
+        r.m[0] = new String[] {" ".repeat((int) n)};
+        r.layout = "C" + n;
+        r.bytes = n;
+        return r;
+    }
+
+    /** ALLOCATE(n [, a]): n bytes of storage (in the area a), as the ALLOCATE statement gets them */
+    public static Object allocate(long n) { return rawStorage(n, "ALLOCATE"); }
+
+    public static Object allocate(long n, Object area) {
+        Rec r = rawStorage(n, "ALLOCATE");
+        RT.areaAlloc(area, r, n, "");
+        return r;
+    }
+
+    /** ALLOCNEXT(n, a): n bytes (a multiple of 8) in the area, or SYSNULL if there is no room (no condition) */
+    public static Object allocNext(long n, Object area) {
+        long bytes = (Math.max(n, 0) + 7) / 8 * 8;
+        Area a = (Area) area;
+        if (a == null) return null;
+        synchronized (a) {
+            if (a.used + bytes > a.size) return null;
+            Rec r = rawStorage(bytes, "ALLOCNEXT");
+            a.used += bytes;
+            a.recs.add(r);
+            r.area = a;
+            return r;
+        }
+    }
+
+    // ----------------------------------------------- numbers and pictures
+
+    /** SCALE(x, n): x times RADIX(x)**n */
+    public static double scale(double x, long n, boolean shortF) {
+        int k = (int) Math.max(Integer.MIN_VALUE / 8, Math.min(Integer.MAX_VALUE / 8, n));
+        double r = PFile.hexadec ? Math.scalb(x, 4 * k) : Math.scalb(x, k);
+        if (shortF) r = (float) r;
+        if (Double.isInfinite(r) && Double.isFinite(x)) throw RT.signal("OVERFLOW", "SCALE(" + x + ", " + n + ") is too large");
+        return r;
+    }
+
+    private static Pic editPic(String pic) {
+        try {
+            return Pic.of(pic);
+        } catch (RuntimeException e) {
+            throw RT.signal("ERROR", "EDIT: '" + pic + "' is not a valid picture");
+        }
+    }
+
+    /** EDIT(x, pic): x as a variable with that PICTURE would hold it */
+    public static String editB(BigDecimal x, String pic) {
+        Pic p = editPic(pic);
+        if (!p.numeric()) return editS(x.toPlainString(), pic);
+        if (p.kind == Pic.Kind.FLOAT) return p.edit(x.doubleValue());
+        return p.edit(p.fit(x));
+    }
+
+    public static String editD(double x, String pic) {
+        Pic p = editPic(pic);
+        if (!p.numeric()) return editS(RT.fmtD(x, 16), pic);
+        if (p.kind == Pic.Kind.FLOAT) return p.edit(x);
+        return p.edit(p.fit(new BigDecimal(x)));
+    }
+
+    public static String editS(String x, String pic) {
+        Pic p = editPic(pic);
+        if (p.numeric()) {
+            BigDecimal v = RT.strToDec(x, -1);
+            return p.kind == Pic.Kind.FLOAT ? p.edit(v.doubleValue()) : p.edit(p.fit(v));
+        }
+        String s = x.length() >= p.len ? x.substring(0, p.len) : x + " ".repeat(p.len - x.length());
+        return p.check(s);
+    }
+
+    /** MPSTR(x, r, n): x in n characters (truncated, or padded with blanks) */
+    public static String mpstr(String x, long n) {
+        if (n < 0) throw RT.signal("ERROR", "MPSTR: the length is negative (" + n + ")");
+        return x.length() >= n ? x.substring(0, (int) n) : x + " ".repeat((int) n - x.length());
+    }
+
+    // ----------------------------------------------- entries
+
+    /** the ENTRYADDR pseudovariable: the entry whose address p is (from ENTRYADDR) */
+    public static Object entryOfAddr(Object p) {
+        if (p == null || p instanceof Entry) return p;
+        throw RT.signal("ERROR", "ENTRYADDR(e) = p: p is not the address of an entry (from ENTRYADDR)");
+    }
+
+    // ----------------------------------------------- QUICKSORTX, BINSEARCHX
+
+    /** the array addr (ADDR(x)) refers to: its elements, by position */
+    private static final class Elems {
+        PArr arr;     // an array of scalars
+        Rec rec;      // an array of structures: each member's array
+        int count, lo, bytes;
+
+        Elems(Object addr, long storage, String fn) {
+            if (addr instanceof Ptr && ((Ptr) addr).base instanceof PArr) {
+                arr = (PArr) ((Ptr) addr).base;
+                count = arr.size;
+                lo = arr.lo[0];
+            } else if (addr instanceof Rec && ((Rec) addr).m.length > 0 && ((Rec) addr).m[0] instanceof PArr) {
+                rec = (Rec) addr;
+                PArr first = (PArr) rec.m[0];
+                count = first.ext[0];
+                lo = first.lo[0];
+            } else {
+                throw RT.signal("ERROR", fn + ": the array has no storage that can be pointed to here");
+            }
+            bytes = count == 0 ? 0 : (int) (storage / count);
+        }
+
+        /** a pointer to element i (0 is the first) */
+        Object ptr(int i) {
+            if (arr != null) return Ptrs.elem(arr, i, bytes);
+            return Ptrs.structElem(rec, new long[] {lo + i}, bytes);
+        }
+
+        /** put the elements in the order: new element k is old element order[k] */
+        void permute(int[] order) {
+            if (arr != null) permute(arr, order);
+            else for (Object o : rec.m) if (o instanceof PArr) permute((PArr) o, order);
+        }
+
+        private void permute(PArr a, int[] order) {
+            int per = a.size / Math.max(1, a.ext[0]); // elements of each of the array's own elements
+            Object data = a.l != null ? a.l : a.d != null ? a.d : a.s != null ? a.s : a.b != null ? a.b : a.o;
+            Object copy = java.lang.reflect.Array.newInstance(data.getClass().getComponentType(), a.size);
+            System.arraycopy(data, 0, copy, 0, a.size);
+            for (int k = 0; k < order.length; k++) System.arraycopy(copy, order[k] * per, data, k * per, per);
+        }
+    }
+
+    private static int compare(Object f, Object p, Object q, String fn) {
+        Object r = RT.callEntry(f, new Object[] {cellFor(f, 0, p), cellFor(f, 1, q)}, "the compare function of " + fn);
+        long v = r instanceof Number ? ((Number) r).longValue() : 0;
+        return Long.signum(v);
+    }
+
+    /** an argument for parameter i of entry f: the pointer, or a cell holding it (a parameter passed by reference) */
+    private static Object cellFor(Object f, int i, Object p) {
+        Class<?> c = ((Entry) f).method().getParameterTypes()[i];
+        return c.isArray() && !c.isInstance(p) ? new Object[] {p} : p;
+    }
+
+    /** QUICKSORTX(x, f): sort x in place, comparing elements with f(ADDR(x(i)), ADDR(x(j))) */
+    public static void quickSortX(Object addr, long storage, Object f) {
+        if (f == null) throw RT.signal("ERROR", "QUICKSORTX: the compare function has no value");
+        Elems e = new Elems(addr, storage, "QUICKSORTX");
+        Integer[] idx = new Integer[e.count];
+        Object[] ptrs = new Object[e.count];
+        for (int i = 0; i < e.count; i++) {
+            idx[i] = i;
+            ptrs[i] = e.ptr(i);
+        }
+        java.util.Arrays.sort(idx, (x, y) -> x.equals(y) ? 0 : compare(f, ptrs[x], ptrs[y], "QUICKSORTX"));
+        int[] order = new int[e.count];
+        for (int k = 0; k < order.length; k++) order[k] = idx[k];
+        e.permute(order);
+    }
+
+    /** BINSEARCHX(x, p, f [, n [, m]]): where the key at p is in the sorted x, with f(ADDR(x(i)), p); 0 if not */
+    public static long binSearchX(Object addr, long storage, Object f, Object key, long n, long m) {
+        if (f == null) throw RT.signal("ERROR", "BINSEARCHX: the compare function has no value");
+        Elems e = new Elems(addr, storage, "BINSEARCHX");
+        if (n == Long.MIN_VALUE) n = e.lo;
+        if (m < 0) m = e.lo + e.count - n;
+        if (n < e.lo || m < 0 || n - e.lo + m > e.count)
+            throw RT.signal("SUBSCRIPTRANGE", "BINSEARCHX: elements " + n + " to " + (n + m - 1) + " are outside the array ("
+                    + e.lo + ":" + (e.lo + e.count - 1) + ")");
+        int lo = (int) (n - e.lo), hi = (int) (n - e.lo + m) - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            int c = compare(f, e.ptr(mid), key, "BINSEARCHX");
+            if (c == 0) return mid + 1;
+            if (c < 0) lo = mid + 1;
+            else hi = mid - 1;
+        }
+        return 0;
+    }
 }

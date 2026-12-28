@@ -540,6 +540,11 @@ final class Parser {
         into.condition |= from.condition;
         into.unsigned |= from.unsigned;
         into.optional |= from.optional;
+        if (into.valueList == null) into.valueList = from.valueList;
+        if (into.rangeLo == null) {
+            into.rangeLo = from.rangeLo;
+            into.rangeHi = from.rangeHi;
+        }
         into.entry |= from.entry;
         into.isLabel |= from.isLabel;
         into.external |= from.external;
@@ -934,6 +939,20 @@ final class Parser {
                     break;
                 case "OPTIONAL":
                     a.optional = true;
+                    break;
+                case "VALUELIST": {
+                    expect("(");
+                    a.valueList = new ArrayList<>();
+                    do a.valueList.add(parseExpr()); while (accept(","));
+                    expect(")");
+                    break;
+                }
+                case "VALUERANGE":
+                    expect("(");
+                    a.rangeLo = parseExpr();
+                    expect(",");
+                    a.rangeHi = parseExpr();
+                    expect(")");
                     break;
                 case "NONASSIGNABLE":
                 case "NONASGN":

@@ -1468,7 +1468,11 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
 * **Sorting:** `PLISRTA`, `PLISRTB`, `PLISRTC` and `PLISRTD`, described
   [below](#sorting-plisrta-to-plisrtd).
 * **Conditions and return codes:** `ONCODE`, `ONCHAR`, `ONSOURCE`, `ONLOC`,
-  `ONWCHAR`, `ONWSOURCE`, `PLIRETC`, `PLIRETV`. `ONCOUNT` is always 0, since
+  `ONWCHAR`, `ONWSOURCE`, `ONGSOURCE`, `PLIRETC`, `PLIRETV`, and in an ON-unit
+  `ONLINE()` (the line that raised the condition), `ONPROCEDURE()` (`ONPROC()`),
+  `ONCONDID()` (IBM's number for the condition: 23 for `ZERODIVIDE`),
+  `ONCONDCOND()` (the name of a `CONDITION`) and `ONAREA()` (the full `AREA`).
+  `ONSUBCODE2` is 0 and `ONPACKAGE` is `''`. `ONCOUNT` is always 0, since
   conditions are handled one at a time. `ONSUBCODE` is 0, except after the JSON
   built-ins find invalid text, where it is the index of the bad byte.
   `CALL PLIDUMP(options, title)` writes the title and the active procedures, with
@@ -1529,10 +1533,25 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
 * **More buffers:** `MEMINDEX`, `MEMSEARCH`, `MEMSEARCHR`, `MEMVERIFY`, `MEMVERIFYR`,
   `MEMCOLLAPSE`, `MEMSQUEEZE`, `MEMREPLACE`, and `CHECKSUM(q, n)`, the checksum of
   z/Architecture's `CKSM` instruction.
+* **Pictures:** `EDIT(x, pic)` (x as a variable with that picture would hold it),
+  `PICSPEC(s, pic)` (the characters of `s` taken as a value of the picture) and
+  `MPSTR(s, rules [, n])`. `SCALE(x, n)` is x times `RADIX(x)**n`.
+* **Valid values:** `VALIDVALUE(x [, y])` tests a value against the `VALUELIST(...)`
+  or `VALUERANGE(lo, hi)` attribute of `x`'s declaration.
+* **Areas:** `AVAILABLEAREA(a)`, `ALLOCNEXT(n, a)` (`SYSNULL()` if there is no room),
+  `ALLOCATE(n [, a])`, `ALLOCSIZE(p)`, and `OFFSETADD`, `OFFSETSUBTRACT`, `OFFSETDIFF`
+  and `OFFSETVALUE` (offsets are pointers here).
+* **Entries:** `ENTRYADDR(e)` (also a pseudovariable), `NULLENTRY()`, and
+  `CALL QUICKSORTX(a, f)` and `BINSEARCHX(a, p, f [, n [, m]])`, which compare
+  elements with `f(p, q)`, a function of two pointers that returns -1, 0 or 1. The
+  arrays may be arrays of structures.
+* **Shell:** `SYSTEM(command)` runs a command and gives its exit code.
 * **Unicode:** UTF-8 in `CHARACTER` and UTF-16 in `WIDECHAR` strings: `ULENGTH`,
   `ULENGTH8`, `ULENGTH16`, `UPOS`, `USUBSTR`, `UVALID`, `UWIDTH`, `USUPPLEMENTARY`,
   `UTF8STG`, `UTF8TOCHAR` and `UTF8TOWCHAR`.
 * Hexadecimal constants may have underscores between the digits: `'C1_C2'X`.
+  `'FF'XN` is a signed integer (-1) and `'FF'XU` an unsigned one (255), 4 bits a
+  digit, and `1011B` is a `FIXED BINARY` integer (11).
 * `SUM` and `PROD` also take `BIT` arrays (each element as a number, so `SUM` of a
   `BIT(1)` array counts its `'1'B`s), `COMPLEX` arrays, and array expressions such as
   `SUM(M(I,*) * N(*,J))`.

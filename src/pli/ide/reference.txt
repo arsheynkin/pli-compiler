@@ -248,6 +248,7 @@ CONDITIONS
    ON AREA ...;   An attached task starts with its parent's ON-units.
    ON ENDFILE(F) ...;  ON KEY(F) ...;  ON UNDEFINEDFILE(F) ...;  (see FILES)
    ONCODE()  ONLOC()  ONSOURCE()  ONCHAR()   in an ON-unit: what happened
+   ONLINE()  ONPROC()  ONCONDID()  ONCONDCOND()  ONAREA()   where, and which condition
    ON CONVERSION ONCHAR() = '0';         fix the bad character: tried again
    (CHECK(X)): P: PROC;  ...             show X after each assignment to it
    ON CHECK(X) ...;   (NOCHECK): X = 1;
@@ -315,9 +316,16 @@ BUILT-IN FUNCTIONS   (Help > Built-in Functions, Shift+F1: each one described, w
                SUBSTR(S, 2, 3) = 'abc';   (assigning into part of a string)
    Arrays:     SUM PROD HBOUND LBOUND DIM DIMENSION INARRAY(X, A) BINSEARCH(A, X)
                CALL QUICKSORT(A)  ALLCOMPARE(S, T, 'LT')
+               CALL QUICKSORTX(A, CMP)  BINSEARCHX(A, ADDR(KEY), CMP)   CMP(P, Q): -1, 0, 1
    Unicode:    ULENGTH UPOS USUBSTR UVALID UWIDTH USUPPLEMENTARY UTF8TOCHAR UTF8TOWCHAR
    Casts:      SIGNED UNSIGNED ISIGNED IUNSIGNED PRECVAL SCALEVAL VALID(PICFIELD)
    Program:    SOURCEFILE() SOURCELINE() ISMAIN() MAINNAME() PACKAGENAME() CODEPAGE()
+               SYSTEM('command')  ENTRYADDR(E)  NULLENTRY()
+   Pictures:   EDIT(X, 'ZZ9V.99')  PICSPEC(S, '(5)9')  MPSTR(S, 'S', N)  SCALE(X, N)
+   Values:     DCL Y FIXED DEC(5) VALUERANGE(1900, 2100);  C CHAR(5) VALUELIST('red', 'blue');
+               VALIDVALUE(Y)  VALIDVALUE(C, 'pink')
+   Areas:      AVAILABLEAREA(A)  ALLOCNEXT(N, A)  ALLOCATE(N [, A])  ALLOCSIZE(P)  OFFSETADD
+   Constants:  'FF'XN = -1   'FF'XU = 255   1011B = 11
    Storage:    ADDR NULL EMPTY ALLOCATION OMITTED PRESENT POINTER OFFSET STORAGE CURRENTSTORAGE
                POINTERADD POINTERDIFF POINTERVALUE BINARYVALUE UNSPEC HEX
    More:       STRING SEARCH SEARCHR TALLY HIGH LOW COLLATE RANK BYTE BOOL

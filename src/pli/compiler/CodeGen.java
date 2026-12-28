@@ -1287,7 +1287,7 @@ final class CodeGen {
 
         void genExpr(Expr e) {
             if (e instanceof NumLit) {
-                String text = ((NumLit) e).text;
+                String text = ((NumLit) e).text.replaceAll("#.*", ""); // 1011B is 11#S4 (see Resolver.literalType)
                 switch (e.type.kind) {
                     case BIN: {
                         String digits = text.endsWith(".") ? text.substring(0, text.length() - 1) : text;
@@ -2367,11 +2367,11 @@ final class CodeGen {
                             break;
                         case 'S': genAs(a.get(i), Type.CHARVAR); d.append(S); break;
                         case 'D': genAs(a.get(i), Type.FLT16); d.append('D'); break;
-                        case 'P': genExpr(a.get(i)); d.append(OBJ); break;
+                        case 'P': case 'A': genExpr(a.get(i)); d.append(OBJ); break;
                         default: genAs(a.get(i), Type.bin(63)); d.append('J');
                     }
                 }
-                d.append(')').append("SBWU".indexOf(sm.ret) >= 0 ? S : sm.ret == 'D' ? "D" : sm.ret == 'V' ? "V" : "J");
+                d.append(')').append("SBWUG".indexOf(sm.ret) >= 0 ? S : sm.ret == 'P' ? OBJ : sm.ret == 'D' ? "D" : sm.ret == 'V' ? "V" : "J");
                 bx(method, d.toString());
                 return;
             }
@@ -2662,6 +2662,69 @@ final class CodeGen {
                     return;
                 case "PLI$EXPR":
                     genAs(a.get(0), rt);
+                    return;
+                case "ENTRYADDR":
+                    genExpr(a.get(0));
+                    return;
+                case "NULLENTRY":
+                    code.aconstNull();
+                    return;
+                case "QUICKSORTX": case "BINSEARCHX": {
+                    // ADDR(x), STORAGE(x), f [, the key's address [, n [, m]]]
+                    genExpr(a.get(0));
+                    genAs(a.get(1), Type.bin(63));
+                    genExpr(a.get(2));
+                    if (n.equals("QUICKSORTX")) {
+                        bx("quickSortX", "(" + OBJ + "J" + OBJ + ")V");
+                        return;
+                    }
+                    genExpr(a.get(3));
+                    if (a.size() > 4) genAs(a.get(4), Type.bin(63));
+                    else code.lconst(Long.MIN_VALUE);
+                    if (a.size() > 5) genAs(a.get(5), Type.bin(63));
+                    else code.lconst(-1);
+                    bx("binSearchX", "(" + OBJ + "J" + OBJ + OBJ + "JJ)J");
+                    return;
+                }
+                case "SCALE":
+                    genAs(a.get(0), Type.FLT16);
+                    genAs(a.get(1), Type.bin(63));
+                    code.iconst(rt.bytes() == 4 ? 1 : 0);
+                    bx("scale", "(DJZ)D");
+                    return;
+                case "EDIT": {
+                    Type x = a.get(0).type;
+                    if (x.isString() && x.pic == null) {
+                        genAs(a.get(0), Type.CHARVAR);
+                        genAs(a.get(1), Type.CHARVAR);
+                        bx("editS", "(" + S + S + ")" + S);
+                    } else if (TypeRules.arithOperand(x, r.line).kind == Kind.FLT) {
+                        genAs(a.get(0), Type.FLT16);
+                        genAs(a.get(1), Type.CHARVAR);
+                        bx("editD", "(D" + S + ")" + S);
+                    } else {
+                        genAs(a.get(0), Type.DECDYN);
+                        genAs(a.get(1), Type.CHARVAR);
+                        bx("editB", "(" + BDD + S + ")" + S);
+                    }
+                    return;
+                }
+                case "PICSPEC":
+                    // the characters taken as the picture's: de-edited to its value (a number) here
+                    genAs(a.get(0), Type.CHARVAR);
+                    if (rt.kind == Kind.CHAR) return;
+                    code.sconst(rt.pic);
+                    if (rt.kind == Kind.DEC) bx("picValueB", "(" + S + S + ")" + BDD);
+                    else bx("picValueD", "(" + S + S + ")D");
+                    return;
+                case "MPSTR":
+                    genAs(a.get(0), Type.CHARVAR);
+                    genAs(a.get(1), Type.CHARVAR);
+                    code.op(POP, -1); // the rules (V, S) are for DBCS text: there is none here
+                    if (a.size() > 2) {
+                        genAs(a.get(2), Type.bin(63));
+                        bx("mpstr", "(" + S + "J)" + S);
+                    }
                     return;
                 case "INARRAY": case "BINSEARCH": case "QUICKSORT": {
                     int at = n.equals("INARRAY") ? 1 : 0;
@@ -3427,10 +3490,19 @@ final class CodeGen {
                     return;
                 }
                 case BUILTIN:
-                    if (t.builtin.equals("ONSOURCE") || t.builtin.equals("ONCHAR")) {
+                    if (t.builtin.equals("ONSOURCE") || t.builtin.equals("ONCHAR") || t.builtin.equals("ONGSOURCE")) {
                         vg.gen();
                         convert(vt, Type.CHARVAR);
-                        bx(t.builtin.equals("ONSOURCE") ? "setOnsource" : "setOnchar", "(" + S + ")V");
+                        bx(t.builtin.equals("ONCHAR") ? "setOnchar" : "setOnsource", "(" + S + ")V");
+                        return;
+                    }
+                    if (t.builtin.equals("ENTRYADDR")) {
+                        // ENTRYADDR(e) = p: e is the entry p is the address of
+                        Ref inner = (Ref) t.args.get(0);
+                        genStore(inner, () -> {
+                            vg.gen();
+                            bx("entryOfAddr", "(" + OBJ + ")" + OBJ);
+                        }, inner.type);
                         return;
                     }
                     if (t.builtin.equals("UNSPEC")) {
@@ -3907,7 +3979,8 @@ final class CodeGen {
                 }
                 code.lconst(fixed);
                 code.op(LADD, -2);
-                bi("areaAlloc", "(Ljava/lang/Object;Lpli/runtime/Rec;J)V");
+                code.sconst(it.in instanceof Ref ? ((Ref) it.in).fullName() : ""); // for ONAREA
+                bi("areaAlloc", "(Ljava/lang/Object;Lpli/runtime/Rec;J" + S + ")V");
             }
             genStore(it.set, () -> tempLoad(it.temp), Type.PTR);
         }

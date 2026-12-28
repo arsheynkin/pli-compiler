@@ -153,6 +153,9 @@ final class Ast {
         static final int XML_OMIT = 1, XML_ATTR = 2, XML_CONTENT = 4;
         /** OPTIONAL: a parameter whose argument may be omitted (* or left off the end) */
         boolean optional;
+        /** VALUELIST(...) and VALUERANGE(lo, hi): the values VALIDVALUE accepts */
+        List<Expr> valueList;
+        Expr rangeLo, rangeHi;
         boolean controlled, based, isPtr, isEvent, isTask, isArea;
         Expr basedPtr;      // BASED(p): the default pointer
         Integer areaSize;   // AREA(n); -1 for AREA(*)

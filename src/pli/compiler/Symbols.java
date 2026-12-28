@@ -75,6 +75,9 @@ final class Symbols {
         boolean jsonOmit;
         /** OPTIONAL parameter: its argument may be omitted, and then its storage is null */
         boolean optional;
+        /** VALUELIST and VALUERANGE (for VALIDVALUE) */
+        List<Ast.Expr> valueList;
+        Ast.Expr rangeLo, rangeHi;
         Type type;
         List<Ast.Bound> dims; // null for scalars
         List<Ast.InitItem> init;

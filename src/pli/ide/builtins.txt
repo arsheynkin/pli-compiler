@@ -67,6 +67,7 @@ MAXEXP|MAXEXP(x)|the largest value EXPONENT(x) can have
 MINEXP|MINEXP(x)|the smallest value EXPONENT(x) can have
 PRED|PRED(x)|the float just below x
 SUCC|SUCC(x)|the float just above x|SUCC(X) - X = EPSILON(X), with X FLOAT holding 1
+SCALE|SCALE(x, n)|x times RADIX(x)**n, for a FLOAT x|SCALE(3E0, 2) = 12 (FLOAT BINARY: radix 2)
 
 ## Complex numbers
 REAL|REAL(z)|the real part of a complex number|REAL(3+4I) = 3
@@ -100,6 +101,8 @@ BINVALUE|BINVALUE(p)|a pointer or ordinal as an integer (BINARYVALUE)
 POINTERVALUE|POINTERVALUE(n)|an integer as a pointer
 PTRVALUE|PTRVALUE(n)|an integer as a pointer (POINTERVALUE)
 VALID|VALID(x)|'1'B if the PICTURE or FIXED DECIMAL variable x holds valid data|IF ^VALID(PRICE) THEN ...; (PRICE: a PICTURE field of a record)
+EDIT|EDIT(x, picture)|x as a variable with that PICTURE would hold it|EDIT(7.5, 'ZZ9V.99') = '  7.50'
+PICSPEC|PICSPEC(s, picture)|the characters of s taken as a value of that PICTURE (no conversion); the picture is a constant|PICSPEC('00042', '(5)9') + 1 = 43
 
 ## Integers as bits
 IAND|IAND(x, y, ...)|the bits of the integers ANDed together|IAND(12, 10) = 8
@@ -151,6 +154,7 @@ CENTRERIGHT|CENTRERIGHT(s, n [, pad])|as CENTERRIGHT
 REPLACE|REPLACE(s, old, new [, start [, times]])|s with old replaced by new (times: how many, 0 for all; default 1)|REPLACE('a-b-c', '-', '+', 1, 0) = 'a+b+c'
 REPLACEBY2|REPLACEBY2(s, pairs, chars)|s with each character of chars replaced by the two characters that follow it in pairs|REPLACEBY2('a&b', '+-', '&') = 'a+-b'
 SCRUBOUT|SCRUBOUT(s, chars [, start])|s with the characters in chars removed (from position start on)|SCRUBOUT('(555) 123-4567', '() -') = '5551234567'
+MPSTR|MPSTR(s, rules [, n])|s in n characters, truncated or padded (the DBCS rules are not needed here)|MPSTR('abc', 'S', 5) = 'abc  '
 COLLAPSE|COLLAPSE(s, c [, start])|s with each run of the character c made one, and c trimmed from both ends|COLLAPSE('  a   b  ', ' ') = 'a b'
 SQUEEZE|SQUEEZE(s, c [, start])|s with each run of the character c made one|SQUEEZE('  a   b  ', ' ') = ' a b '
 STRING|STRING(x)|a structure or array as one string|STRING(S) is the members of structure S joined into one string
@@ -173,6 +177,7 @@ BETWEENRIGHTEXCLUSIVE|BETWEENRIGHTEXCLUSIVE(x, a, b)|'1'B if a <= x < b
 INLIST|INLIST(x, y1, y2, ...)|'1'B if x equals one of the y's|INLIST('b', 'a', 'b', 'c') = '1'B
 IFTHENELSE|IFTHENELSE(test, a, b)|a if test is true (any bit '1'), else b|IFTHENELSE(2 > 1, 'yes', 'no') = 'yes'
 ALLCOMPARE|ALLCOMPARE(x, y [, 'op'])|'1'B if each elementary member of structure x compares with y's: op is EQ (default), NE, LT, LE, GT or GE|IF ALLCOMPARE(OLD, NEW) THEN ...; (every member equal)
+VALIDVALUE|VALIDVALUE(x [, y])|'1'B if y (default: x) is in x's VALUELIST, or in its VALUERANGE|VALIDVALUE(YR) = '1'B, with YR FIXED DEC(5) VALUERANGE(1900, 2100) holding 2026
 
 ## Arrays
 SUM|SUM(array)|the sum of the elements of an array|SUM(A) is the total of A's elements: 6 for A = 1, 2, 3
@@ -187,6 +192,8 @@ DIMENSION|DIMENSION(array [, n])|the number of elements in dimension n (DIM)
 INARRAY|INARRAY(x, array)|'1'B if x equals an element of the array|INARRAY(CODE, CODES): is CODE one of the elements of CODES?
 BINSEARCH|BINSEARCH(array, x [, n [, m]])|where x is in the sorted array (from element n, m elements), counting from 1; 0 if it is not|K = BINSEARCH(NAMES, 'fig'); (NAMES sorted: 0 if not there)
 QUICKSORT|CALL QUICKSORT(array)|sort a one-dimensional array in place, in ascending order|CALL QUICKSORT(NAMES);
+QUICKSORTX|CALL QUICKSORTX(x, f)|sort the array x in place; f(p, q) compares the elements at the pointers p and q: -1, 0 or 1|CALL QUICKSORTX(NAMES, CMP); with CMP: PROC(P, Q) RETURNS(FIXED BIN(31)) comparing the strings at P and Q
+BINSEARCHX|BINSEARCHX(x, p, f [, n [, m]])|where the key at p is in the sorted x (searching m elements from x(n)), with f(ADDR(x(i)), p); 0 if not found
 
 ## Unicode
 UTF8|UTF8(s [, codepage])|s encoded in UTF-8, one character for each byte|UTF8('ä') = 'C3A4'X
@@ -248,6 +255,10 @@ POINTERSUBTRACT|POINTERSUBTRACT(p, n)|p moved back by n bytes
 PTRSUBTRACT|PTRSUBTRACT(p, n)|p moved back by n bytes (POINTERSUBTRACT)
 POINTERDIFF|POINTERDIFF(p, q)|the distance between two pointers
 PTRDIFF|PTRDIFF(p, q)|the distance between two pointers (POINTERDIFF)
+OFFSETADD|OFFSETADD(o, n)|the offset o plus n bytes (offsets are pointers here)
+OFFSETSUBTRACT|OFFSETSUBTRACT(o, n)|the offset o minus n bytes
+OFFSETDIFF|OFFSETDIFF(o, p)|the bytes from offset p to offset o
+OFFSETVALUE|OFFSETVALUE(n)|the offset with the value n (as POINTERVALUE)
 STORAGE|STORAGE(x)|the size of x in bytes|STORAGE(I) = 4, with I FIXED BIN(31)
 STG|STG(x)|the size of x in bytes (STORAGE)
 SIZE|SIZE(x)|the size of x in bytes
@@ -258,6 +269,10 @@ LOCATION|LOCATION(member)|the byte offset of a member in its structure|LOCATION(
 BITLOCATION|BITLOCATION(member)|the bit, in its byte, at which a member starts (0 here)
 UNALLOCATED|UNALLOCATED(p)|'1'B unless p points to storage from ALLOCATE or NEW that is not freed
 PLIFREE|CALL PLIFREE(p)|free the storage p points to (from ALLOCATE or NEW)
+ALLOCATE|ALLOCATE(n [, a])|n bytes of storage (in the AREA a), for a BASED variable to overlay
+ALLOCSIZE|ALLOCSIZE(p)|the bytes allocated at p by ALLOCATE (0 if p is not the start of an allocation)
+ALLOCNEXT|ALLOCNEXT(n, a)|n bytes (rounded up to 8) in the AREA a, or SYSNULL if there is no room (no condition is raised)|P = ALLOCNEXT(10, A); takes 16 bytes of the AREA A
+AVAILABLEAREA|AVAILABLEAREA(a)|the bytes left in the AREA a|AVAILABLEAREA(A) = 1000, for an empty A AREA(1000)
 
 ## Buffers
 HEXIMAGE|HEXIMAGE(p, n [, separator])|the n bytes at p in hexadecimal|HEXIMAGE(ADDR(I), 4) = '00000005' for I FIXED BIN(31) holding 5
@@ -295,6 +310,15 @@ ONSOURCE|ONSOURCE()|the string that raised CONVERSION
 ONWCHAR|ONWCHAR()|the WIDECHAR character that raised CONVERSION
 ONWSOURCE|ONWSOURCE()|the WIDECHAR string that raised CONVERSION
 ONLOC|ONLOC()|the procedure where the condition was raised
+ONPROCEDURE|ONPROCEDURE()|in an ON-unit: the name of the procedure that raised the condition (as ONLOC)
+ONPROC|ONPROC()|as ONPROCEDURE
+ONLINE|ONLINE()|in an ON-unit: the source line at which the condition was raised; 0 elsewhere|ON ERROR PUT LIST(ONLINE()); gives the line of the statement that raised ERROR
+ONCONDID|ONCONDID()|in an ON-unit: the number of its condition (1 AREA, 3 CONDITION, 4 CONVERSION, 7 ERROR, 15 SIZE, 23 ZERODIVIDE ...); 0 elsewhere|ON ZERODIVIDE PUT LIST(ONCONDID()); gives 23
+ONCONDCOND|ONCONDCOND()|in an ON CONDITION(name) unit: the name
+ONAREA|ONAREA()|in an AREA ON-unit: the name of the AREA that was full
+ONGSOURCE|ONGSOURCE()|in a CONVERSION ON-unit: the string that could not be converted, as GRAPHIC (also a pseudovariable)
+ONSUBCODE2|ONSUBCODE2()|the second subcode of an I/O condition: always 0 here (there are no VSAM codes)
+ONPACKAGE|ONPACKAGE()|the package of the ASSERT that raised ASSERTION: always '' here (there is no ASSERT)
 ONFILE|ONFILE()|the file of the I/O condition being handled
 ONKEY|ONKEY()|the key of the I/O condition being handled
 ONCOUNT|ONCOUNT()|the number of conditions still to be handled (always 0 here)
@@ -329,6 +353,9 @@ PRESENT|PRESENT(x)|'1'B if the argument for OPTIONAL parameter x was given
 CODEPAGE|CODEPAGE()|the code page of CHARACTER data (819, or that of DEFAULT(EBCDIC))
 GETENV|GETENV(name)|the value of an environment variable, or the null string|GETENV('HOME') is the home directory
 PUTENV|PUTENV('NAME=value')|set an environment variable for this program; '1'B if it was set
+ENTRYADDR|ENTRYADDR(e)|the address of the entry e, as a POINTER (also a pseudovariable: ENTRYADDR(v) = p)|ENTRYADDR(E) = SYSNULL(), with E = NULLENTRY()
+NULLENTRY|NULLENTRY()|an entry value that is no entry
+SYSTEM|SYSTEM(command)|run the command in the shell (sh -c; cmd /c on Windows); its exit code, or -1 if it cannot be run|SYSTEM('exit 3') = 3
 
 ## JSON
 JSONPUTVALUE|JSONPUTVALUE(p, n, x [, case])|write x as JSON (UTF-8) at p: the bytes written (n = 0: needed)
