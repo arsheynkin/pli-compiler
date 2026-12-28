@@ -2190,6 +2190,38 @@ final class CodeGen {
                 code.invokestatic(J, "skip", "(" + OBJ + "JZ" + S + ")J");
                 return;
             }
+            pushShape(g, put);
+            if (member) code.sconst(g.name);
+            else code.op(ACONST_NULL, 1);
+            if (put) {
+                code.sconst(n);
+                code.invokestatic(J, "putValue", "(" + OBJ + "J" + S + "[" + OBJ + "[" + OBJ + S + S + ")J");
+                return;
+            }
+            genJsonGet(g, n);
+        }
+
+        /** XMLCHAR(x, p, n) and XMLSCRUB(p, m, q, n) */
+        void genXml(Ref r, String n, List<Expr> a) {
+            final String X = "pli/runtime/Xml";
+            if (n.equals("XMLCHAR")) {
+                JsonArgs.Arg g = (JsonArgs.Arg) r.extra;
+                genExpr(a.get(1));
+                genAs(a.get(2), Type.BIN31);
+                pushShape(g, true);
+                code.sconst(g.name);
+                code.invokestatic(X, "xmlChar", "(" + OBJ + "J" + S + "[" + OBJ + "[" + OBJ + S + ")J");
+                return;
+            }
+            genExpr(a.get(0));
+            genAs(a.get(1), Type.BIN31);
+            genExpr(a.get(2));
+            genAs(a.get(3), Type.BIN31);
+            code.invokestatic(X, "scrub", "(" + OBJ + "J" + OBJ + "J)J");
+        }
+
+        /** the shape, leaves and prefix subscripts of a JSON or XML built-in's variable */
+        void pushShape(JsonArgs.Arg g, boolean put) {
             code.sconst(g.shape);
             code.iconst(g.leaves.size());
             code.anewarray("java/lang/Object");
@@ -2219,13 +2251,11 @@ final class CodeGen {
                 code.invokestatic("java/lang/Long", "valueOf", "(J)Ljava/lang/Long;");
                 code.op(AASTORE, -3);
             }
-            if (member) code.sconst(g.name);
-            else code.op(ACONST_NULL, 1);
-            if (put) {
-                code.sconst(n);
-                code.invokestatic(J, "putValue", "(" + OBJ + "J" + S + "[" + OBJ + "[" + OBJ + S + S + ")J");
-                return;
-            }
+        }
+
+        /** JSONGETVALUE and JSONGETMEMBER with a variable: the call, after its arguments, and the stores */
+        void genJsonGet(JsonArgs.Arg g, String n) {
+            final String J = "pli/runtime/Json";
             code.iconst(res.json.runtimeFlags());
             code.sconst(n);
             code.invokestatic(J, "getValue", "(" + OBJ + "J" + S + "[" + OBJ + "[" + OBJ + S + "I" + S + ")" + OBJ);
@@ -2261,6 +2291,10 @@ final class CodeGen {
                 genAs(a.get(0), rt);
                 code.sconst(n);
                 bi("cFunc", "(Ljava/lang/Object;" + S + ")Ljava/lang/Object;");
+                return;
+            }
+            if (n.startsWith("XML")) {
+                genXml(r, n, a);
                 return;
             }
             if (n.startsWith("JSON")) {

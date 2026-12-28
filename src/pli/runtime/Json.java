@@ -39,34 +39,39 @@ public final class Json {
 
     // ------------------------------------------------------------------ shapes
 
-    private abstract static class Node {}
+    abstract static class Node {}
 
-    private static final class Obj extends Node {
+    static final class Obj extends Node {
         final String[] names;
         final boolean[] omit;
+        /** JSONOMIT / XMLOMIT 1, XMLATTR 2, XMLCONTENT 4, an unnamed item XMLCHAR leaves out 8 */
+        final int[] flags;
         final Node[] members;
 
         Obj(int n) {
             names = new String[n];
             omit = new boolean[n];
+            flags = new int[n];
             members = new Node[n];
         }
     }
 
-    private static final class Arr extends Node {
+    static final class Arr extends Node {
         int dims;
         Node elem;
         Leaf first;
     }
 
-    private static final class Leaf extends Node {
+    static final class Leaf extends Node {
         int index, kind, len, scale, prec;
         boolean varying, numeric, bit1;
+        /** a numeric picture's specification (for an array's elements), or null */
+        String pic;
     }
 
     private static final java.util.Map<String, Node> SHAPES = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static Node shape(String s) {
+    static Node shape(String s) {
         return SHAPES.computeIfAbsent(s, k -> {
             String[] t = k.split("\u0000", -1);
             int[] pos = {0};
@@ -82,7 +87,8 @@ public final class Json {
                 Obj o = new Obj(Integer.parseInt(t[p[0]++]));
                 for (int i = 0; i < o.members.length; i++) {
                     o.names[i] = t[p[0]++];
-                    o.omit[i] = t[p[0]++].equals("1");
+                    o.flags[i] = Integer.parseInt(t[p[0]++]);
+                    o.omit[i] = (o.flags[i] & 1) != 0;
                     o.members[i] = node(t, p);
                 }
                 return o;
@@ -104,6 +110,8 @@ public final class Json {
                 l.prec = Integer.parseInt(t[p[0]++]);
                 l.numeric = t[p[0]++].equals("1");
                 l.bit1 = t[p[0]++].equals("1");
+                String pic = t[p[0]++];
+                l.pic = pic.isEmpty() ? null : pic;
                 return l;
             }
             default:
@@ -111,15 +119,18 @@ public final class Json {
         }
     }
 
-    private static Leaf firstLeaf(Node n) {
-        if (n instanceof Leaf) return (Leaf) n;
+    static Leaf firstLeaf(Node n) {
+        if (n instanceof Leaf) return ((Leaf) n).index < 0 ? null : (Leaf) n;
         if (n instanceof Arr) return ((Arr) n).first;
-        Obj o = (Obj) n;
-        return o.members.length == 0 ? null : firstLeaf(o.members[0]);
+        for (Node m : ((Obj) n).members) {
+            Leaf f = firstLeaf(m);
+            if (f != null) return f;
+        }
+        return null;
     }
 
     /** the subscripts so far (0-based) of the arrays a node is in: the prefix's, then the array nodes' */
-    private static final class Pos {
+    static final class Pos {
         final int[] sub;
         int depth;
 
@@ -130,14 +141,14 @@ public final class Json {
     }
 
     /** a leaf's element: its index in the leaf's array, by the subscripts so far */
-    private static int flat(PArr a, Pos at, String fn) {
+    static int flat(PArr a, Pos at, String fn) {
         if (at.depth != a.lo.length) throw new IllegalStateException("internal: " + fn + " leaf has " + a.lo.length + " dimensions, not " + at.depth);
         int idx = 0;
         for (int d = 0; d < at.depth; d++) idx = idx * a.ext[d] + at.sub[d];
         return idx;
     }
 
-    private static Pos start(Object[] leaves, Object[] prefix, Node shape, String fn) {
+    static Pos start(Object[] leaves, Object[] prefix, Node shape, String fn) {
         int k = prefix == null ? 0 : prefix.length;
         int max = k + maxDepth(shape);
         int[] sub = new int[Math.max(max, 1)];
@@ -228,16 +239,17 @@ public final class Json {
         sb.append(']');
     }
 
-    private static String leafValue(Leaf l, Object[] leaves, Pos at) {
+    static String leafValue(Leaf l, Object[] leaves, Pos at) {
         Object v = leaves[l.index];
         if (v instanceof PArr) {
             PArr a = (PArr) v;
-            return RT.elemStr(a, flat(a, at, "JSONPUT"), l.kind, l.prec, false);
+            int i = flat(a, at, "JSONPUT");
+            return RT.elemStr(a, i, l.kind, l.kind == 3 ? l.scale : l.prec, false);
         }
         return (String) v;
     }
 
-    private static boolean omitted(Leaf l, String v) {
+    static boolean omitted(Leaf l, String v) {
         if (l.kind == 2 && !l.numeric) return v.strip().isEmpty();
         if (l.kind == 4) return !v.contains("1");
         String t = number(v.strip(), l);

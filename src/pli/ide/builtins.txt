@@ -142,6 +142,8 @@ JSONPUTMEMBER|JSONPUTMEMBER(p, n, x [, case])|write "name":value of x at p: the 
 JSONGETVALUE|JSONGETVALUE(p, n [, x])|read a JSON value at p into x (or over it): the bytes read
 JSONGETMEMBER|JSONGETMEMBER(p, n [, x])|read "name":value at p into x (or over it): the bytes read
 JSONVALID|JSONVALID(p, n)|0 if the n bytes at p are valid JSON, else the index of the first bad byte
+XMLCHAR|XMLCHAR(x, p, n)|structure x written as XML to the n bytes at p; returns the bytes written (or needed)
+XMLSCRUB|XMLSCRUB(p, m, q, n)|the n bytes at q, escaped for XML, written to the m bytes at p
 JSONPUTOBJECTSTART|JSONPUTOBJECTSTART(p, n)|write { at p: 1
 JSONPUTOBJECTEND|JSONPUTOBJECTEND(p, n)|write } at p: 1
 JSONPUTARRAYSTART|JSONPUTARRAYSTART(p, n)|write [ at p: 1

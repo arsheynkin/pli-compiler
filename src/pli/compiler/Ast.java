@@ -145,6 +145,10 @@ final class Ast {
         String jsonName;
         /** JSONOMIT: the JSONPUT functions leave the item out when it is the null string or 0 */
         boolean jsonOmit;
+        /** XMLNAME('name'), and XMLOMIT, XMLATTR, XMLCONTENT (bits): for XMLCHAR */
+        String xmlName;
+        int xmlFlags;
+        static final int XML_OMIT = 1, XML_ATTR = 2, XML_CONTENT = 4;
         /** OPTIONAL: a parameter whose argument may be omitted (* or left off the end) */
         boolean optional;
         boolean controlled, based, isPtr, isEvent, isTask, isArea;

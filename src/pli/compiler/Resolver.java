@@ -38,6 +38,8 @@ final class Resolver {
     boolean separate;
     /** the JSON compiler option, for the JSON built-ins */
     JsonArgs.Options json = new JsonArgs.Options();
+    /** the XML compiler option (CASE), for XMLCHAR */
+    JsonArgs.Options xml = new JsonArgs.Options();
 
     /** a procedure of another compilation unit (or a sibling) used through an ENTRY declaration */
     static final class Import {
@@ -895,6 +897,7 @@ final class Resolver {
         v.rawName = it.rawName != null ? it.rawName : it.name;
         v.jsonName = it.attrs.jsonName;
         v.jsonOmit = it.attrs.jsonOmit;
+        v.xmlName = it.attrs.xmlName;
         v.optional = it.attrs.optional;
         if (v.jsonOmit && !it.members.isEmpty())
             throw new CompileError(it.line, "JSONOMIT cannot be given for a structure (" + it.name + "), only for its members");
@@ -2227,7 +2230,7 @@ final class Resolver {
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
             "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
             "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE",
-            "ADDRDATA", "OMITTED", "PRESENT", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE"));
+            "ADDRDATA", "OMITTED", "PRESENT", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE", "XMLCHAR"));
     /** of those, the ones whose first argument is an array that may be the value of an array expression */
     private static final Set<String> ARRAY_ARG_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
             "HBOUND", "DIM", "STRING"));

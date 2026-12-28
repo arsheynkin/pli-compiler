@@ -1,0 +1,2 @@
+err_xml.pli:5: error: XMLCHAR: S.A is an array, so it cannot be XMLATTR
+[exit 1]

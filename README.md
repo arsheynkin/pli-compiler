@@ -726,6 +726,43 @@ N = JSONGETVALUE(ADDR(BUF), N, ORDER);   /* and back */
 `tests/json_ibm.pli` runs the examples of IBM's Language Reference, with the results it
 gives. `tests/json_types.pli` and `tests/json_skip.pli` try the other parts.
 
+### XML
+
+`XMLCHAR(x, p, n)`, IBM's built-in, writes structure `x` as XML into the `n` bytes at
+`p`, and returns the bytes written:
+
+```pli
+dcl 1 order,
+      2 orderNr          char(20) init('1729'),
+      2 customer,
+        3 id     xmlattr fixed bin(31) init(2917),
+        3 name   xmlattr char(32) init('jakob'),
+        3 partno         fixed bin(31) init(1367),
+        3 special xmlomit char(35) init('');
+written = xmlchar(order, addr(buffer), stg(buffer));
+/* <ORDER><ORDERNR>1729</ORDERNR><CUSTOMER ID='2917' NAME='jakob'><PARTNO>1367</PARTNO></CUSTOMER></ORDER> */
+```
+
+* Each item is an element, with its value converted to characters and trimmed. Each
+  element of an array is an element of its own.
+* `XMLATTR` makes an item an attribute of the structure that contains it, `XMLCONTENT`
+  writes it as text without tags, and `XMLOMIT` leaves it out when it is the null string
+  (or blank) or 0. `XMLNAME('name')` gives an item any name. An unnamed item (`*`) is left
+  out.
+* `&`, `<` and `>` are escaped, and quotes too in attributes.
+* **If the buffer is too small,** it is filled and the bytes needed are returned, so
+  `XMLCHAR(x, p, 0)` gives the size to allocate.
+* **Names** are written in upper case. `*PROCESS XML(CASE(ASIS));` keeps them as they
+  are written in the source.
+* `x` must be a structure (an element, for an array of structures) of computational
+  items, without `WIDECHAR` or `GRAPHIC`.
+* `XMLSCRUB(p, m, q, n)` copies the `n` bytes of text at `q` into the `m` bytes at `p`,
+  escaping `& < > " '`. It gives `&#xD;` for a carriage return, and a blank for other
+  control characters. It returns the bytes written, the bytes needed if `p` is
+  `SYSNULL()`, or -1 if the buffer is too small.
+
+`tests/xml_ibm.pli` runs IBM's examples, with the results the Language Reference gives.
+
 ### The preprocessor
 
 Before compiling, the preprocessor (the PL/I macro facility) runs the `%`

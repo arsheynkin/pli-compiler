@@ -128,6 +128,7 @@ final class Linker {
             r.separate = separate;
             if (jsonOption != null) r.json.apply(jsonOption);
             JsonArgs.fromProcess(text, r.json);
+            JsonArgs.fromProcess(text, r.xml, "XML");
             r.run(prog);
             Unit u = new Unit();
             u.file = fileName;

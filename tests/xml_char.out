@@ -1,0 +1,9 @@
+159
+<Item Code='A&amp;1'>Tom's &lt;b&gt;<Qty>4</Qty><Qty>4</Qty><Qty>4</Qty><unit-price>12.50</unit-price><Ok>1</Ok><Rate>2.50000E-01</Rate><Amt>$3.50</Amt></Item>
+<Item Code=''><Qty>0</Qty><Qty>9</Qty><Qty>0</Qty><unit-price>0.00</unit-price><Ok>0</Ok><Rate>0.00000E+00</Rate><Amt>$0.00</Amt></Item>
+30                      <tiny><v  |
+30
+41
+41                      a&lt;b &amp; &quot;c&quot; &apos;d&apos; 
+-1
+[exit 0]

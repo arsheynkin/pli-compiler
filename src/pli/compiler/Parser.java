@@ -540,6 +540,8 @@ final class Parser {
         if (into.init == null) into.init = from.init;
         if (into.jsonName == null) into.jsonName = from.jsonName;
         into.jsonOmit |= from.jsonOmit;
+        if (into.xmlName == null) into.xmlName = from.xmlName;
+        into.xmlFlags |= from.xmlFlags;
     }
 
     private List<Bound> parseBounds() {
@@ -681,6 +683,23 @@ final class Parser {
                 }
                 case "JSONOMIT":
                     a.jsonOmit = true;
+                    break;
+                case "XMLNAME": {
+                    expect("(");
+                    Token n = next();
+                    if (n.type != T.STRING || n.text.isEmpty()) throw err("XMLNAME('name') needs a character string constant");
+                    a.xmlName = n.text;
+                    expect(")");
+                    break;
+                }
+                case "XMLOMIT":
+                    a.xmlFlags |= Attrs.XML_OMIT;
+                    break;
+                case "XMLATTR":
+                    a.xmlFlags |= Attrs.XML_ATTR;
+                    break;
+                case "XMLCONTENT":
+                    a.xmlFlags |= Attrs.XML_CONTENT;
                     break;
                 case "EXTERNAL":
                 case "EXT":

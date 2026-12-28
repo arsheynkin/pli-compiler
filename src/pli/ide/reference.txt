@@ -328,6 +328,9 @@ BUILT-IN FUNCTIONS
                JSONPUT/JSONGET + OBJECTSTART OBJECTEND ARRAYSTART ARRAYEND COLON COMMA (P, LEN)
                P: the buffer (ADDR, ADDRDATA), LEN its bytes (UTF-8); N: bytes written or read
                DCL X ... JSONNAME('a-name') JSONOMIT;   *PROCESS JSON(CASE(ASIS)) JSON(SKIP);
+   XML:        N = XMLCHAR(S, P, LEN);  structure S as XML (LEN 0: the bytes needed)
+               DCL 2 X ... XMLATTR | XMLCONTENT | XMLOMIT  XMLNAME('a-name');  *PROCESS XML(CASE(ASIS));
+               N = XMLSCRUB(P, LEN, Q, QLEN);  text at Q with & < > " ' escaped, into P
    HTTP:       %INCLUDE PLIHTTP;   S = HTTP_GET(url);  HTTP_POST/PUT/PATCH(url, body)  HTTP_DELETE(url)
                HTTP_REQUEST(method, url [, body])  CALL HTTP_HEADER(name, value);  HTTP_TIMEOUT(seconds)
                HTTP_BODY()  HTTP_BODY(start, length)  HTTP_BODY_LENGTH()  HTTP_SAVE(file)

@@ -67,6 +67,8 @@ The [README](README.md#supported-language) lists everything in detail. In summar
   checked against IBM's examples only. Choices IBM's manual does not settle: `BIT(1)` is
   written as `true` or `false`, fixed-length strings without trailing blanks, and `FLOAT`
   values in their shortest form.
+* **XML:** `XMLCHAR` with `XMLATTR`, `XMLCONTENT`, `XMLOMIT` and `XMLNAME`, and
+  `XMLSCRUB`.
 * **The 48-character set** of PL/I (F) (`GT`, `CAT`, `..`, `,.`), which Enterprise
   PL/I no longer has: see [the README](README.md#the-48-character-set).
 
@@ -131,7 +133,7 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 * **`SUBSCRIPTRANGE` and `STRINGRANGE` are enabled by default.** IBM PL/I disables
   them unless a prefix enables them. Code that relies on unchecked subscripts raises a
   condition instead.
-* **`*PROCESS` options are ignored**, except `CHARSET(48)` and `JSON(...)`. So
+* **`*PROCESS` options are ignored**, except `CHARSET(48)`, `JSON(...)` and `XML(...)`. So
   `RULES(...)`, `LIMITS(...)`, `DEFAULT(...)` and the like have no effect.
 * **Using an omitted `OPTIONAL` parameter raises `ERROR`.** IBM PL/I passes a null
   pointer and leaves the result undefined, usually a protection exception. A
@@ -147,7 +149,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   traceback of the active procedures.
 * **Built-in functions missing**, among those in IBM's current Language Reference:
   * `STACKADDR`: there is no stack storage to point to.
-  * XML: `XMLCHAR` and `PLISAXA`–`PLISAXD`.
+  * XML: `PLISAXA`–`PLISAXD`, and `XMLSCRUB16` (`XMLCLEAN`), since `WIDECHAR` text
+    has no byte layout here.
 * **Built-in functions that differ:**
   * `ONCOUNT` is always 0, and `ONSUBCODE` is 0 except after the JSON built-ins find
     invalid text. `SAMEKEY` is always `'0'B` (keys

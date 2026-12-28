@@ -1,0 +1,38 @@
+/* XMLCHAR: IBM's two examples */
+ X: PROC OPTIONS(MAIN);
+   dcl buffer    char(800);
+   dcl written fixed bin(31);
+   dcl next      pointer;
+   dcl left      fixed bin(31);
+   dcl
+     1 a,
+       2 a1,
+         3 b1 char(8),
+         3 b2 char(8),
+       2 a2,
+         3 c1 fixed bin,
+         3 c2 fixed dec(5,1);
+   dcl
+        1 order,
+          2 orderNr            char(20) init('1729'),
+          2 customer,
+            3 id               xmlattr fixed bin(31) init('2917'),
+            3 name             xmlattr char(32) init('jakob'),
+            3 firstname        xmlattr char(24) init('michael'),
+            3 partno                   fixed bin(31) init(1367),
+            3 special          xmlomit char(35) init('');
+
+   b1 = ' t1';
+   b2 = 't2';
+   c1 = 17;
+   c2 = -29;
+   next = addr(buffer);
+   left = stg(buffer);
+   written = xmlchar( a, next, left );
+   put skip list(written);
+   put skip list(substr(buffer, 1, written));
+   next += written;
+   left -= written;
+   written = xmlchar(order, next, left);
+   put skip list(written, substr(buffer, 73, written));
+ END X;

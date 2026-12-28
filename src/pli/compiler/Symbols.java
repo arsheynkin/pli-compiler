@@ -71,7 +71,7 @@ final class Symbols {
         String name;     // simple name
         String qual;     // fully qualified (structure members: A.B.C)
         /** the name as written, JSONNAME and JSONOMIT: for the JSON built-ins */
-        String rawName, jsonName;
+        String rawName, jsonName, xmlName;
         boolean jsonOmit;
         /** OPTIONAL parameter: its argument may be omitted, and then its storage is null */
         boolean optional;

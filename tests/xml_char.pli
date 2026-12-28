@@ -1,0 +1,37 @@
+*PROCESS XML(CASE(ASIS));
+/* XMLCHAR with CASE(ASIS), arrays, XMLNAME, XMLCONTENT, escaping, pictures, a short buffer; XMLSCRUB */
+ Y: PROC OPTIONS(MAIN);
+   dcl buf char(400), w fixed bin(31);
+   dcl 1 Item(2),
+         2 Code     xmlattr char(4),
+         2 Note     xmlcontent char(20) varying,
+         2 Qty(3)   fixed bin,
+         2 Price    xmlname('unit-price') fixed dec(7,2),
+         2 Ok       bit(1),
+         2 Rate     float dec(6),
+         2 *        char(5),
+         2 Amt      pic '$$$9V.99';
+   dcl 1 tiny, 2 v char(10) init('abcdefghij');
+   dcl out char(100), k fixed bin(31);
+   dcl src char(30) init('a<b & "c" ''d''');
+
+   Item(1).Code = 'A&1'; Item(1).Note = 'Tom''s <b>'; Item(1).Qty = 4;
+   Item(1).Price = 12.5; Item(1).Ok = '1'B; Item(1).Rate = 0.25; Item(1).Amt = 3.5;
+   Item(2).Code = ''; Item(2).Note = ''; Item(2).Qty(2) = 9;
+   w = xmlchar(Item(1), addr(buf), stg(buf));
+   put skip list(w); put skip list(substr(buf, 1, w));
+   w = xmlchar(Item(2), addr(buf), stg(buf));
+   put skip list(substr(buf, 1, w));
+   /* a buffer too small: filled, and the bytes needed returned */
+   buf = '';
+   w = xmlchar(tiny, addr(buf), 8);
+   put skip list(w, substr(buf, 1, 10) || '|');
+   w = xmlchar(tiny, addr(buf), 0);
+   put skip list(w);
+   /* XMLSCRUB */
+   k = xmlscrub(sysnull(), 0, addr(src), 14);
+   put skip list(k);
+   k = xmlscrub(addr(out), stg(out), addr(src), 14);
+   put skip list(k, substr(out, 1, k));
+   put skip list(xmlscrub(addr(out), 5, addr(src), 14));
+ END Y;

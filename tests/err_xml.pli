@@ -1,0 +1,6 @@
+/* XMLATTR is for elementary items that are not arrays */
+E: PROC OPTIONS(MAIN);
+  DCL B CHAR(99), W FIXED BIN(31);
+  DCL 1 S, 2 A(2) FIXED BIN XMLATTR;
+  W = XMLCHAR(S, ADDR(B), 99);
+END E;

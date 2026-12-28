@@ -101,6 +101,9 @@ final class Builtins {
                 "JSONPUTOBJECTEND", "JSONPUTOBJECTSTART", "JSONVALID");
         def(2, 3, "JSONGETMEMBER", "JSONGETVALUE");
         def(3, 4, "JSONPUTMEMBER", "JSONPUTVALUE");
+        // XML: a structure written as XML into a buffer, and text escaped for XML
+        def(3, 3, "XMLCHAR");
+        def(4, 4, "XMLSCRUB");
         def(1, 1, "ADDRDATA");
         // handles and ordinals: NEW(:t:), FIRST(:t:), LAST(:t:)
         def(0, 0, "NEW", "FIRST", "LAST");
@@ -458,6 +461,7 @@ final class Builtins {
         List<Expr> a = r.args;
         int line = r.line;
         if (n.startsWith("JSON")) return json(res, r, n, b, ctx);
+        if (n.startsWith("XML")) return xml(res, r, n, b, ctx);
         switch (n) {
             case "NULL": return Type.NULL_PTR;
             case "EMPTY": return Type.EMPTY_AREA;
@@ -664,6 +668,24 @@ final class Builtins {
             }
             r.extra = JsonArgs.of(res, a.get(2), b, ctx, nameCase, n, line);
         }
+        return Type.BIN31;
+    }
+
+    /** XMLCHAR(x, p, n): r.extra is the JsonArgs.Arg for x; XMLSCRUB(p, m, q, n) */
+    private static Type xml(Resolver res, Ref r, String n, Block b, Ctx ctx) {
+        List<Expr> a = r.args;
+        int line = r.line;
+        int first = n.equals("XMLCHAR") ? 1 : 0;
+        String[] what = n.equals("XMLCHAR") ? new String[] {null, "a POINTER (to the buffer)", "a number (the bytes in the buffer)"}
+                : new String[] {"a POINTER (to the buffer written)", "a number (its length in bytes)",
+                        "a POINTER (to the text to scrub)", "a number (its length in bytes)"};
+        for (int i = first; i < a.size(); i++) {
+            Type t = res.resolveExpr(a.get(i), b, ctx, false);
+            boolean ptr = what[i].startsWith("a POINTER");
+            if (ptr ? t.kind != Kind.PTR : !t.isNumeric())
+                throw new CompileError(line, n + ": argument " + (i + 1) + " must be " + what[i]);
+        }
+        if (first == 1) r.extra = JsonArgs.of(res, a.get(0), b, ctx, res.xml.nameCase, true, n, line);
         return Type.BIN31;
     }
 
