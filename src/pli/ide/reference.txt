@@ -318,6 +318,11 @@ BUILT-IN FUNCTIONS
                X(P) = 5;  sets the field EXT('java.awt.Point.x') of P;  F() = v sets a static field
                CALL SORT(L, CMP);  a PL/I procedure as a Java interface (a callback)
                plic -cp DIRS:JARS for classes outside the JDK
+   EXEC SQL:   EXEC SQL INCLUDE SQLCA;   EXEC SQL CONNECT TO :URL USER :U USING :P;
+               EXEC SQL SELECT a, b INTO :A, :B :BI FROM t WHERE k = :K;   IF SQLCODE = 100 ...
+               EXEC SQL DECLARE C CURSOR FOR SELECT ...;  OPEN C;  FETCH C INTO :S;  CLOSE C;
+               EXEC SQL WHENEVER SQLERROR GO TO L;   COMMIT;  ROLLBACK;  PREPARE/EXECUTE [IMMEDIATE]
+               no CONNECT: PLISQL_URL, PLISQL_USER, PLISQL_PASSWORD (environment variables)
    SQL:        %INCLUDE PLIDB;   C = DB_CONNECT('jdbc:...', user, pw);   N = DB_EXEC(C, sql);
                S = DB_PREPARE(C, 'SELECT ... WHERE x = ?');  CALL DB_BIND(S, 1, v);  R = DB_QUERY(S);
                DO WHILE(DB_NEXT(R)); ... DB_STR/DB_INT/DB_DEC/DB_FLOAT/DB_ISNULL(R, col) ... END;

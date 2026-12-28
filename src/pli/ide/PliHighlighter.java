@@ -12,7 +12,7 @@ import java.util.Set;
 final class PliHighlighter {
     static final Set<String> KEYWORDS = new HashSet<>(Arrays.asList(
             "PROCEDURE", "PROC", "PACKAGE", "EXPORTS", "ATTENTION", "ATTN", "END", "DECLARE", "DCL", "IF", "THEN", "ELSE", "DO", "WHILE", "UNTIL", "TO", "BY",
-            "FOREVER", "LOOP", "SELECT", "WHEN", "OTHERWISE", "OTHER", "BEGIN", "CALL", "RETURN", "RETURNS", "GO",
+            "FOREVER", "LOOP", "SELECT", "WHEN", "OTHERWISE", "OTHER", "BEGIN", "CALL", "EXEC", "RETURN", "RETURNS", "GO",
             "GOTO", "LEAVE", "ITERATE", "STOP", "EXIT", "PUT", "GET", "LIST", "EDIT", "DATA", "SKIP", "PAGE", "LINE",
             "FILE", "ON", "SIGNAL", "REVERT", "SYSTEM", "SNAP", "OPTIONS", "MAIN", "RECURSIVE", "FIXED", "FLOAT",
             "BINARY", "BIN", "DECIMAL", "DEC", "CHARACTER", "CHAR", "BIT", "VARYING", "VAR", "PICTURE", "PIC", "DEFINED", "DEF", "POSITION", "POS", "REFER", "LIKE", "REPEAT", "COMPLEX", "CPLX", "REAL", "STATIC", "AUTOMATIC",

@@ -13,12 +13,13 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 132 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 145 programs, and it runs 256 Rosetta
 Code solutions.
 
-It is **not** a replacement for the mainframe environment. Code that uses `EXEC SQL`,
-`EXEC CICS`, IMS, Language Environment services, EBCDIC data or the exact byte layout
-of IBM structures will need changes.
+It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
+IMS, Language Environment services, EBCDIC data or the exact byte layout of IBM
+structures will need changes. `EXEC SQL` works with any JDBC database, within the limits
+listed below.
 
 | Area | Status |
 |---|---|
@@ -29,7 +30,8 @@ of IBM structures will need changes.
 | Preprocessor | Supported, with the common built-ins |
 | Built-in functions | The common ones; many newer Enterprise PL/I ones are missing |
 | Tasking (`TASK`, `EVENT`, `WAIT`, `ATTACH`) | Supported, on Java threads |
-| `EXEC SQL`, `EXEC CICS`, `EXEC DLI` | Not supported (see [PLIDB](README.md#databases-plidb) for SQL) |
+| `EXEC SQL` | Supported, translated to JDBC calls: static and dynamic SQL, cursors, `WHENEVER`, the SQLCA ([details](README.md#embedded-sql-exec-sql)) |
+| `EXEC CICS`, `EXEC DLI` | Not supported |
 | EBCDIC | Not supported: text is ASCII and Latin-1 |
 | Compiler options (`*PROCESS`) | Accepted; only `CHARSET(48)` and `JSON(...)` have an effect |
 
@@ -140,10 +142,26 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   `*` parameter descriptor, as in `ENTRY(* OPTIONAL)`, is not accepted: give the
   parameter's attributes.
 
+### EXEC SQL
+
+* **The SQL goes to the database as written**, so it must be in that database's
+  dialect, not necessarily DB2's.
+* **SQLCODE** has DB2's numbers for 100, -305, -811, -501 and -502. For other errors it
+  is the database's own error code made negative, so it differs from DB2's. Test
+  SQLSTATE, or `SQLCODE < 0`.
+* **A `CHAR` host variable loses its trailing blanks** when it is used as a value, so that
+  it compares equal to a `VARCHAR` column, as DB2's blank-padded comparison would.
+* **Values are converted by PL/I's rules**: a column assigned to a numeric host variable
+  that does not hold a number raises `CONVERSION`, where DB2 gives an SQLCODE.
+* Host variables are found by name, as IBM's preprocessor finds them, so a host
+  structure must be declared before the statement that uses it.
+
 ## Not supported
 
-* **Embedded statements:** `EXEC SQL`, `EXEC CICS` and `EXEC DLI` are syntax errors.
-  For SQL, the [PLIDB](README.md#databases-plidb) library calls any JDBC database.
+* **Embedded statements:** `EXEC CICS` and `EXEC DLI`.
+* **In `EXEC SQL`:** `WHERE CURRENT OF` (positioned `UPDATE` and `DELETE`), scrollable
+  cursors, the SQLDA (`DESCRIBE`, `USING DESCRIPTOR`), several connections at once, and
+  output parameters of stored procedures.
 * **IBM services:** `PLISRTA`–`PLISRTD` (DFSORT), `PLITDLI` and `CEETDLI`, and
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.

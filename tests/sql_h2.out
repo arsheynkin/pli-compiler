@@ -1,0 +1,22 @@
+connect                 0
+inserted                0                       1
+total                   8.10                    0
+pear                    3                       1.20                    -1                      0
+null without indicator  -305                    22002
+kiwi                    100                     02000
+apple                   10                      0.45
+pear                    3                       1.20
+update none             100
+update all              0                       3
+deleted                 0                       1
+after rollback          3
+error                   -42122                  42S22
+Column "NONSENSE" not found; SQL statement:
+SELECT nonsense FROM fruit
+apple                   11                      0.45                    0
+kiwi                    25                      0.30                    0
+plum                    25                      0.80                    -1
+set                     42
+values                  2
+whenever sqlerror       -501                    24501                   cursor C2 is not open
+[exit 0]

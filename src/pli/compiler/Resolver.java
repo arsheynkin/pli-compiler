@@ -4259,6 +4259,9 @@ final class Resolver {
                 usesTasks = true; // a callback may run on another thread: PUT statements are serialised
                 shapes.add(new JavaLink.ArgShape(at, false, cb));
             } else {
+                if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr() && p.name.startsWith("PLISQL$"))
+                    throw new CompileError(r.line, "EXEC SQL: a host variable is " + Type.an(at) + "; host variables are"
+                            + " numbers, character strings and BIT(1) values");
                 if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr())
                     throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " is " + Type.an(at)
                         + ", which cannot be passed to a Java method");

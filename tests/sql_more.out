@@ -1,0 +1,6 @@
+addrow                  first                   0
+addrow                  second                  0
+char host variable matches                      1
+sum in nested procedure 10                      0
+012.50                  '1'B                    2.500000000000000E+03
+[exit 0]

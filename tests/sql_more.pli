@@ -1,0 +1,27 @@
+ /* EXEC SQL: host variables of other types, a nested procedure and an external one (lib/sqladdrow.pli) */
+ SQLMORE: PROC OPTIONS(MAIN);
+   EXEC SQL INCLUDE SQLCA;
+   DCL SQLADDROW ENTRY(CHAR(10), FIXED BIN(15));
+   DCL P PIC '999V.99', B BIT(1), F FLOAT BIN(53), H FIXED BIN(15), C CHAR(10), N FIXED BIN(31);
+   EXEC SQL CONNECT TO 'jdbc:h2:mem:sqlmore';
+   EXEC SQL CREATE TABLE k (c VARCHAR(10), h SMALLINT, p DECIMAL(5,2), b BOOLEAN, f DOUBLE);
+   CALL SQLADDROW('first', 1);
+   CALL SQLADDROW('second', 2);
+   P = 12.5; B = '1'B; F = 2.5E3; H = 7; C = 'third';
+   IF H > 0 THEN EXEC SQL INSERT INTO k VALUES (:C, :H, :P, :B, :F);
+   EXEC SQL SELECT COUNT(*) INTO :N FROM k WHERE c = :C;
+   PUT SKIP LIST('char host variable matches', N);
+   CALL SHOW;
+   EXEC SQL
+     SELECT
+       p, b, f
+     INTO :P, :B,
+          :F
+     FROM k WHERE h = 7;
+   PUT SKIP LIST(P, B, F);
+ SHOW: PROC;
+   DCL CNT FIXED BIN(31);
+   EXEC SQL SELECT SUM(h) INTO :CNT FROM k;
+   PUT SKIP LIST('sum in nested procedure', CNT, SQLCODE);
+ END SHOW;
+ END SQLMORE;

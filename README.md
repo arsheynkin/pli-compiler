@@ -617,6 +617,69 @@ report, a parameter query and a transaction that is rolled back. To run it, down
 `h2-*.jar` and run `plic -r examples/database.pli -cp h2.jar`. `tests/fetch-libs.sh`
 fetches the jar for the tests; without it, those tests are skipped.
 
+### Embedded SQL (EXEC SQL)
+
+`EXEC SQL` statements are translated into calls of the same JDBC bridge, as IBM's SQL
+preprocessor translates them into calls of DB2. So a DB2-style program runs against any
+JDBC database. The SQL text goes to the database as written, so it must be in that
+database's dialect.
+
+```pli
+EXEC SQL INCLUDE SQLCA;
+DCL NAME CHAR(12) VAR, QTY FIXED BIN(31), NOTE CHAR(20) VAR, NOTEI FIXED BIN(15);
+EXEC SQL CONNECT TO :URL USER :USR USING :PW;
+EXEC SQL SELECT qty, note INTO :QTY, :NOTE :NOTEI FROM fruit WHERE name = :NAME;
+IF SQLCODE = 100 THEN PUT SKIP LIST('no such fruit');
+
+EXEC SQL DECLARE C1 CURSOR FOR SELECT name, qty FROM fruit WHERE qty > :QTY;
+EXEC SQL OPEN C1;
+EXEC SQL WHENEVER NOT FOUND GO TO DONE;
+DO WHILE('1'B);
+  EXEC SQL FETCH C1 INTO :NAME, :QTY;
+  PUT SKIP LIST(NAME, QTY);
+END;
+DONE: EXEC SQL CLOSE C1;
+EXEC SQL COMMIT;
+```
+
+* **Statements:**
+  * `SELECT ... INTO`, `INSERT`, `UPDATE`, `DELETE` and the other statements that give
+    no rows, such as `CREATE TABLE`.
+  * Cursors: `DECLARE c CURSOR FOR`, `OPEN`, `FETCH [NEXT] [FROM] ... INTO`, `CLOSE`.
+  * `COMMIT` and `ROLLBACK`.
+  * Dynamic SQL: `PREPARE s FROM :text`, `EXECUTE s USING ...`, `EXECUTE IMMEDIATE`, and a
+    cursor `FOR s` opened `USING ...`.
+  * `SET :x = expression` and `VALUES ... INTO`.
+  * `WHENEVER SQLERROR | SQLWARNING | NOT FOUND`, with `CONTINUE` or `GO TO label`.
+  * `INCLUDE SQLCA`, and `INCLUDE member` for host declarations (as `%INCLUDE`).
+  * `BEGIN/END DECLARE SECTION` and `DECLARE ... TABLE` are accepted.
+* **Host variables:**
+  * They are written `:name`, `:a.b`, `:name:ind` or `:name INDICATOR :ind`.
+  * A host structure stands for its members, in order, and an indicator array goes with it.
+  * The values are numbers, strings and `BIT(1)`, converted by PL/I's rules. A `CHAR` value
+    loses its trailing blanks, so it compares equal to a `VARCHAR` column.
+  * A `NULL` leaves the host variable as it was and sets its indicator to -1. A `NULL`
+    without an indicator is SQLCODE -305.
+* **Errors** do not raise a condition. They set the SQLCA, as DB2 does:
+  * SQLCODE is 100 for no row, including an `UPDATE` or `DELETE` that changes none.
+  * DB2's own numbers are used for the errors found here: -305, -811 (more than one row),
+    -501 and -502 (a cursor that is not open, or already open).
+  * Other errors give the database's error code, made negative.
+  * SQLSTATE, SQLERRM and SQLERRD(3), the rows changed, are set too.
+* **The connection** is made by `CONNECT TO :url [USER :u USING :p]`. Without one, it is
+  made at the first statement from the environment variables `PLISQL_URL`, `PLISQL_USER`
+  and `PLISQL_PASSWORD`.
+  * Statements form a unit of work, as on DB2. When the program ends, the work is
+    committed, or rolled back if the program ended with an error.
+  * `CONNECT RESET` and `DISCONNECT` commit and close the connection.
+* **Not supported:**
+  * `WHERE CURRENT OF` (positioned `UPDATE` and `DELETE`).
+  * Scrollable cursors.
+  * The SQLDA, so `DESCRIBE` and `USING DESCRIPTOR`.
+  * Several connections at once, and stored procedures' output parameters.
+
+`tests/sql_h2.pli` and `tests/sql_more.pli` run against H2.
+
 ### HTTP and REST (PLIHTTP)
 
 `%INCLUDE PLIHTTP;` declares a small HTTP library for calling REST services. Like

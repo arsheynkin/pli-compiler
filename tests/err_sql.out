@@ -1,0 +1,2 @@
+err_sql.pli:7: error: EXEC SQL: WHERE CURRENT OF (a positioned UPDATE or DELETE) is not supported; select the row's key in the cursor and use it in the WHERE clause
+[exit 1]

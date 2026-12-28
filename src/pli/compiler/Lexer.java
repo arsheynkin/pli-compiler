@@ -5,7 +5,8 @@ import java.util.List;
 
 /** Converts PL/I source text into tokens. Identifiers and keywords are upper-cased. */
 final class Lexer {
-    enum T { IDENT, NUMBER, STRING, BITSTRING, WSTRING, OP, EOF }
+    /** EXEC: an EXEC SQL (or CICS, DLI) statement: text is the kind, a newline, and the statement's text up to its ';' */
+    enum T { IDENT, NUMBER, STRING, BITSTRING, WSTRING, OP, EXEC, EOF }
 
     static final class Token {
         final T type;
@@ -50,6 +51,12 @@ final class Lexer {
         this.src = src;
     }
 
+    /** text whose first line is line startLine of the source (code the compiler makes for EXEC SQL) */
+    Lexer(String src, int startLine) {
+        this.src = src;
+        this.line = startLine;
+    }
+
     static boolean identStart(char c) {
         return Character.isLetter(c) || c == '_' || c == '#' || c == '@' || c == '$';
     }
@@ -72,7 +79,9 @@ final class Lexer {
             if (identStart(c)) {
                 int s = pos;
                 while (pos < src.length() && identPart(src.charAt(pos))) pos++;
-                out.add(new Token(T.IDENT, src.substring(s, pos).toUpperCase(), startLine, src.substring(s, pos)));
+                String word = src.substring(s, pos).toUpperCase();
+                if (word.equals("EXEC") && execStatement()) continue;
+                out.add(new Token(T.IDENT, word, startLine, src.substring(s, pos)));
             } else if (Character.isDigit(c) || (c == '.' && Character.isDigit(peek(1)))) {
                 lexNumber();
             } else if (c == '\'' || c == '"') {
@@ -83,6 +92,49 @@ final class Lexer {
         }
         out.add(new Token(T.EOF, "", line));
         return out;
+    }
+
+    /**
+     * After the word EXEC: EXEC SQL, EXEC CICS or EXEC DLI starts a statement in another language, which
+     * runs to the next ';' that is not in a string or a comment. It becomes one EXEC token.
+     */
+    private boolean execStatement() {
+        int p = pos;
+        while (p < src.length() && (src.charAt(p) == ' ' || src.charAt(p) == '\t' || src.charAt(p) == '\n' || src.charAt(p) == '\r')) p++;
+        int w = p;
+        while (p < src.length() && identPart(src.charAt(p))) p++;
+        String kind = src.substring(w, p).toUpperCase();
+        if (p == w || !(kind.equals("SQL") || kind.equals("CICS") || kind.equals("DLI"))) return false;
+        int startLine = line;
+        for (int i = pos; i < p; i++) if (src.charAt(i) == '\n') line++;
+        int from = p;
+        while (true) {
+            if (p >= src.length()) throw new CompileError(startLine, "EXEC " + kind + " statement has no ';' at its end");
+            char c = src.charAt(p);
+            if (c == ';') break;
+            if (c == '\n') line++;
+            if (c == '\'' || c == '"') {
+                p++;
+                while (p < src.length() && src.charAt(p) != c) {
+                    if (src.charAt(p) == '\n') line++;
+                    p++;
+                }
+            } else if (c == '-' && p + 1 < src.length() && src.charAt(p + 1) == '-') {
+                while (p < src.length() && src.charAt(p) != '\n') p++;
+                continue;
+            } else if (c == '/' && p + 1 < src.length() && src.charAt(p + 1) == '*') {
+                p += 2;
+                while (p + 1 < src.length() && !(src.charAt(p) == '*' && src.charAt(p + 1) == '/')) {
+                    if (src.charAt(p) == '\n') line++;
+                    p++;
+                }
+                p++;
+            }
+            p++;
+        }
+        out.add(new Token(T.EXEC, kind + "\n" + src.substring(from, p), startLine));
+        pos = p + 1;
+        return true;
     }
 
     private void skipSpaceAndComments() {

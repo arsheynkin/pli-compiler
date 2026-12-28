@@ -19,6 +19,42 @@ final class Parser {
         this.toks = toks;
     }
 
+    // ------------------------------------------------------------- EXEC SQL
+
+    private final SqlTranslator sql = new SqlTranslator();
+    /** an EXEC SQL statement has been seen in the outermost procedure being parsed */
+    private boolean sqlUsed;
+
+    /** EXEC SQL ...;: the PL/I statement the translator makes of it */
+    private Stmt parseExec() {
+        Token t = next();
+        String[] kv = t.text.split("\n", 2);
+        if (!kv[0].equals("SQL"))
+            throw new CompileError(t.line, "EXEC " + kv[0] + " is not supported by this compiler (EXEC SQL is)");
+        String code = sql.translate(kv[1], t.line);
+        sqlUsed = true;
+        Parser sub = new Parser(new Lexer(code, t.line).run());
+        Stmt st = sub.parseStatement();
+        if (sub.peek().type != T.EOF) throw new CompileError(t.line, "internal: EXEC SQL made more than one statement");
+        if (st instanceof DeclStmt) sql.noteDecl((DeclStmt) st);
+        return st;
+    }
+
+    /** the declarations of the PLISQL$ entries that EXEC SQL calls (pli/include/plisql.inc), for procedure ps */
+    private static List<Stmt> sqlDecls(int line) {
+        String text;
+        try (java.io.InputStream in = Parser.class.getResourceAsStream("/pli/include/plisql.inc")) {
+            if (in == null) throw new CompileError(line, "internal: pli/include/plisql.inc is missing");
+            text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            throw new CompileError(line, "internal: cannot read pli/include/plisql.inc: " + e.getMessage());
+        }
+        Parser sub = new Parser(new Lexer(text.replace('\n', ' ').replace('\r', ' '), line).run());
+        List<Stmt> out = new ArrayList<>();
+        while (sub.peek().type != T.EOF) out.add(sub.parseStatement());
+        return out;
+    }
+
     // ------------------------------------------------------------- utilities
 
     private Token peek() { return toks.get(p); }
@@ -79,9 +115,11 @@ final class Parser {
                 parsePackage(prog);
                 continue;
             }
+            sqlUsed = false;
             Stmt s = parseStatement();
             if (s instanceof ProcStmt) prog.procs.add((ProcStmt) s);
             else throw new CompileError(s.line, "only PROCEDUREs may appear at the outermost level");
+            if (sqlUsed) ((ProcStmt) s).body.addAll(0, sqlDecls(s.line));
         }
         if (prog.procs.isEmpty()) throw new CompileError(1, "no procedure found");
         return prog;
@@ -113,6 +151,7 @@ final class Parser {
         expect(";");
         List<Integer> declStarts = new ArrayList<>();
         List<ProcStmt> procs = new ArrayList<>();
+        sqlUsed = false;
         while (true) {
             if (peek().type == T.EOF) {
                 prog.warnings.add("line " + line + ": PACKAGE " + pkg + " has no END; one is assumed at the end of the source");
@@ -153,6 +192,7 @@ final class Parser {
                 shared.add(s);
             }
             ps.body.addAll(0, shared);
+            if (sqlUsed) ps.body.addAll(0, sqlDecls(ps.line));
             prog.procs.add(ps);
         }
         p = end;
@@ -255,6 +295,7 @@ final class Parser {
             return new NullStmt();
         }
         if (t.type == T.EOF) throw err("unexpected end of file (missing END?)");
+        if (t.type == T.EXEC) return parseExec();
         if (t.type == T.OP && t.text.equals("%")) throw err("preprocessor statements (%...) are not supported");
         if (t.type == T.IDENT && keywordStatement()) {
             switch (t.text) {
@@ -412,6 +453,7 @@ final class Parser {
         } while (accept(","));
         expect(";");
         d.items.addAll(buildTree(flat));
+        sql.noteDecl(d);
         return d;
     }
 

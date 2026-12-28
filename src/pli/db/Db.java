@@ -198,7 +198,7 @@ public final class Db {
         return l;
     }
 
-    private static Bridge bridgeFor(String url) {
+    static Bridge bridgeFor(String url) {
         synchronized (registered) {
             for (Bridge b : registered) if (b.accepts(url)) return b;
         }

@@ -193,7 +193,23 @@ public final class RT {
     }
 
     /** close every open file at the end of the program; returns the exit code */
+    /** what runs as the program ends, before its files are closed, with its return code (0: a normal end or STOP) */
+    private static final java.util.List<java.util.function.IntConsumer> endHooks = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** run h as the program ends (EXEC SQL: commit or roll back the unit of work) */
+    public static void atEnd(java.util.function.IntConsumer h) {
+        endHooks.add(h);
+    }
+
     static int closeAll(int rc) {
+        for (java.util.function.IntConsumer h : endHooks) {
+            endHooks.remove(h);
+            try {
+                h.accept(rc);
+            } catch (RuntimeException e) {
+                if (rc == 0) rc = report(e);
+            }
+        }
         java.util.List<PFile> l;
         synchronized (openFiles) {
             l = new java.util.ArrayList<>(openFiles);

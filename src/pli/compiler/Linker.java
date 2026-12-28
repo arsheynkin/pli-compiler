@@ -94,6 +94,7 @@ final class Linker {
     }
 
     private Unit compileSource(String text, String fileName, Path dir, boolean separate, boolean cs48) {
+        text = SqlTranslator.includes(text);
         Preprocessor.LineMap map = null;
         List<String> ppWarnings = new ArrayList<>();
         if (Preprocessor.needed(text, defines)) {
