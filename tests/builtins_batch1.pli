@@ -1,0 +1,69 @@
+ /* IBM built-ins, batch 1: strings, buffers, floating point, integers, conversions, dates, program information */
+ builtins_batch1: proc options(main);
+   dcl x char(6) init('a b  '), n fixed bin(31), i fixed bin;
+   dcl s1 char(28) var init(' abc      :   def     gh   ');
+   /* strings */
+   put skip list(verifyr(x, ' '), verifyr(x, ' ', 2), verifyr('aaa', 'a'));
+   put skip list('[' || replace('a-b-c-d', '-', '+') || ']', '[' || replace('a-b-c-d', '-', '--', 1, 0) || ']',
+                 '[' || replace('a-b-c-d', '-', '', 3, 2) || ']');
+   put skip list('[' || collapse(s1, ' ') || ']', '[' || collapse(s1, ' ', 2) || ']');
+   put skip list('[' || squeeze(s1, ' ') || ']', '[' || squeeze(s1, ' ', index(s1, ':')) || ']');
+   put skip list(unhex('C1C2'), unhex(hex('Hello, world')), unhex(hex('Hello, world', '-'), '-'));
+   put skip list(upperascii('abcé'), lowerascii('ABCÉ'), upperlatin1('abcéÿß'), lowerlatin1('ABCÉ×'));
+   put skip list(length(uuid()), substr(uuid(), 15, 1), substr(uuid4(), 15, 1), uuid() ^= uuid(), mainname(), codepage());
+   /* buffers */
+   dcl src char(5) init('Hello'), b64 char(12), back char(8), m fixed bin(31);
+   m = base64encode(addr(b64), 12, addr(src), 5);
+   put skip list(m, substr(b64, 1, m), base64encode(sysnull(), 0, addr(src), 5), base64encode(addr(b64), 4, addr(src), 5));
+   back = '';
+   m = base64decode(addr(back), 8, addr(b64), 8);
+   put skip list(m, back);
+   dcl hx char(6) init('414243');
+   m = hexdecode(addr(back), 8, addr(hx), 6);
+   put skip list(m, substr(back, 1, 3));
+   dcl eb char(3) init('ÁÂÃ'), as char(3);
+   call pliascii(addr(as), addr(eb), 3);
+   put skip list(as);
+   call pliebcdic(addr(eb), addr(as), 3);
+   put skip list(eb = 'ÁÂÃ');
+   /* floating point */
+   dcl (f, z) float bin(53), sf float bin(21);
+   z = 0; f = 1;
+   put skip list(isnan(f), isinf(f), isfinite(f), isnormal(f), iszero(z), isnormal(z));
+   put skip list(exponent(1), exponent(0.5), exponent(8), exponent(0), exponent(-3));
+   put skip list(places(f), places(sf), radix(f), maxexp(f), minexp(sf));
+   put skip list(pred(f) < 1, succ(f) > 1, succ(f) - 1);
+   /* integers */
+   dcl bb fixed bin(31), ub unsigned fixed bin(16);
+   bb = 16909060; /* '01020304'x */
+   put skip list(popcnt(bb), heximage(addr(bb), 4), iclz(bb), iclz(1), iclz(0));
+   ub = 1; put skip list(iclz(ub));
+   put skip list(maxval(bb), minval(bb), maxval(ub), minval(ub));
+   dcl dd fixed dec(5,2), ss fixed bin(15);
+   put skip list(maxval(dd), minval(dd), maxval(ss), minval(ss));
+   /* rounding, conversions */
+   put skip list(roundtoeven(23.5, 0), roundtoeven(24.5, 0), roundtoeven(-24.5, 0), roundawayfromzero(24.5, 0), roundtoeven(1.25, 1));
+   put skip list(fixedbin(3.75), fixedbin(3.75, 15, 2), fixeddec(1.0e1/3, 5, 3), floatdec(7), floatbin(1, 53), subtract(10, 3.5, 5, 1));
+   dcl arr(3:7) fixed bin;
+   put skip list(dimension(arr), dim(arr), dimension(arr, 1));
+   /* comparisons */
+   put skip list(between(5, 1, 5), betweenexclusive(5, 1, 5), betweenleftexclusive(1, 1, 5), betweenrightexclusive(1, 1, 5));
+   put skip list(inlist('b', 'a', 'b', 'c'), inlist(4, 1, 2, 3), ifthenelse(1 > 0, 'yes', 'no'), ifthenelse('0'b, 1.5, 22));
+   /* dates */
+   put skip list(length(timestamp()), substr(timestamp(), 5, 1), length(utcdatetime()));
+   n = microsecstodays(microsecs('2026-12-28-12.00.00.000000'));
+   put skip list(n, daystodate(n), days('20261228', 'YYYYMMDD'));
+   put skip list(microsecstodate(microsecs('20261228133005123456', 'YYYYMMDDHHMISS999999')));
+   put skip list(microsecstodate(daystomicrosecs(days('20000101', 'YYYYMMDD')), 'YYYY-MM-DD'));
+   put skip list(maxdate('YYYY-MM-DD-HH.MI.SS.999999'), mindate('YYYY-MM-DD-HH.MI.SS.999999'));
+   put skip list(hex(juliantosmf('2026362')), smftojulian(juliantosmf('1999001')));
+   dcl tod fixed bin(63);
+   tod = 0; put skip list(stcktodate(tod));
+   put skip list(abs(utcsecs() - secs()) < 86400, utcmicrosecs() > 0);
+   /* program information */
+   put skip list(sourcefile(), sourceline(), ismain());
+   call inner;
+ inner: proc;
+   put skip list(ismain(), sourceline());
+ end;
+ end;

@@ -69,7 +69,10 @@ public final class RT {
     /** DEFAULT(EBCDIC) and DEFAULT(HEXADEC), as the main procedure was compiled: "EBCDIC=37,HEXADEC", "ASCII", ... */
     public static void dataOptions(String opts) {
         for (String o : opts.split(",")) {
-            if (o.startsWith("EBCDIC=")) CharMap.setRep(CharMap.codePage(Integer.parseInt(o.substring(7))));
+            if (o.startsWith("EBCDIC=")) {
+                CharMap.setRep(CharMap.codePage(Integer.parseInt(o.substring(7))));
+                CharMap.repPage = Integer.parseInt(o.substring(7));
+            }
             else if (o.equals("ASCII")) CharMap.setRep(CharMap.ASCII);
             else if (o.equals("HEXADEC")) PFile.hexadec = true;
         }

@@ -16,6 +16,8 @@ final class Builtins {
 
     /** name -> {min args, max args} */
     private static final Map<String, int[]> ARITY = new HashMap<>();
+    /** the built-ins done by one RTX method (see Simple) */
+    private static final Map<String, Simple> SIMPLE = new HashMap<>();
 
     private static void def(int min, int max, String... names) {
         for (String n : names) ARITY.put(n, new int[] {min, max});
@@ -115,12 +117,94 @@ final class Builtins {
         def(1, 1, "ADDRDATA");
         // handles and ordinals: NEW(:t:), FIRST(:t:), LAST(:t:)
         def(0, 0, "NEW", "FIRST", "LAST");
+
+        // ---- built-ins done by one RTX method each (see Simple): the argument kinds, and the result
+        // strings
+        simple("VERIFYR", "verifyr", 2, "SSJ", 'J');
+        simple("REPLACE", "replace", 3, "SSSJJ", 'S');
+        simple("COLLAPSE", "collapse", 2, "SSJ", 'S');
+        simple("SQUEEZE", "squeeze", 2, "SSJ", 'S');
+        simple("UNHEX", "unhex", 1, "SS", 'S');
+        simple("UPPERASCII", "upperAscii", 1, "S", 'S');
+        simple("LOWERASCII", "lowerAscii", 1, "S", 'S');
+        simple("UPPERLATIN1", "upperLatin1", 1, "S", 'S');
+        simple("LOWERLATIN1", "lowerLatin1", 1, "S", 'S');
+        simple("UUID", "uuid", 0, "", 'S').len = 36;
+        simple("UUID4", "uuid4", 0, "", 'S').len = 36;
+        simple("MAINNAME", "mainName", 0, "", 'S');
+        simple("CODEPAGE", "codePage", 0, "", 'J');
+        // buffers: target pointer and length, source pointer and length
+        simple("BASE64ENCODE", "base64Encode", 4, "PJPJ", 'L');
+        simple("BASE64DECODE", "base64Decode", 4, "PJPJ", 'L');
+        simple("HEXDECODE", "hexDecode", 4, "PJPJ", 'L');
+        simple("PLIASCII", "pliAscii", 3, "PPJ", 'V');
+        simple("PLIEBCDIC", "pliEbcdic", 3, "PPJ", 'V');
+        // floating point
+        simple("ISNAN", "isNan", 1, "D", 'B');
+        simple("ISINF", "isInf", 1, "D", 'B');
+        simple("ISFINITE", "isFinite", 1, "D", 'B');
+        simple("ISNORMAL", "isNormal", 1, "D", 'B');
+        simple("ISZERO", "isZero", 1, "D", 'B');
+        simple("EXPONENT", "exponent", 1, "D", 'J');
+        // dates and times
+        simple("TIMESTAMP", "timestamp", 0, "", 'S').len = 26;
+        simple("UTCDATETIME", "utcDatetime", 0, "", 'S').len = 17;
+        simple("UTCSECS", "utcSecs", 0, "", 'D');
+        simple("UTCMICROSECS", "utcMicrosecs", 0, "", 'L');
+        simple("MICROSECS", "microsecs", 0, "SSJ", 'L');
+        simple("MICROSECSTODATE", "microsecsToDate", 1, "LSJ", 'S');
+        simple("MICROSECSTODAYS", "microsecsToDays", 1, "L", 'J');
+        simple("DAYSTOMICROSECS", "daysToMicrosecs", 1, "J", 'L');
+        simple("MAXDATE", "maxDate", 1, "S", 'S');
+        simple("MINDATE", "minDate", 1, "S", 'S');
+        simple("JULIANTOSMF", "julianToSmf", 1, "S", 'S').len = 4;
+        simple("SMFTOJULIAN", "smfToJulian", 1, "S", 'S').len = 7;
+        simple("STCKTODATE", "stckToDate", 1, "LS", 'S');
+
+        // ---- rewritten into other expressions, or typed here (see resolve)
+        def(3, 3, "BETWEEN", "BETWEENEXCLUSIVE", "BETWEENLEFTEXCLUSIVE", "BETWEENRIGHTEXCLUSIVE", "IFTHENELSE");
+        def(2, 64, "INLIST");
+        def(3, 4, "SUBTRACT");
+        def(1, 3, "FIXEDBIN", "FIXEDDEC");
+        def(1, 2, "FLOATBIN", "FLOATDEC", "DIMENSION", "ROUNDAWAYFROMZERO");
+        def(2, 2, "ROUNDTOEVEN");
+        def(1, 1, "POPCNT", "ICLZ", "PRED", "SUCC", "PLACES", "RADIX", "MAXEXP", "MINEXP", "MAXVAL", "MINVAL");
+        def(0, 0, "SOURCEFILE", "SOURCELINE", "ISMAIN");
     }
+
+    /**
+     * A built-in done by one static method of pli.runtime.RTX, with an overload for each number of
+     * arguments it can be given. args: one letter for each argument, in order: S a string (CHARACTER),
+     * J or L an integer, D a float, P a pointer; ret: S a string, B a BIT(1), J FIXED BIN(31),
+     * L FIXED BIN(63), D FLOAT BIN(53), V none (a subroutine).
+     */
+    static final class Simple {
+        final String method, args;
+        final char ret;
+        /** a result of ret S: CHARACTER(len) if len > 0, else CHARACTER VARYING */
+        int len;
+
+        Simple(String method, String args, char ret) {
+            this.method = method;
+            this.args = args;
+            this.ret = ret;
+        }
+    }
+
+    private static Simple simple(String name, String method, int min, String args, char ret) {
+        Simple s = new Simple(method, args, ret);
+        SIMPLE.put(name, s);
+        def(min, args.length(), name);
+        return s;
+    }
+
+    static Simple simpleOf(String n) { return SIMPLE.get(n); }
 
     /** built-in subroutines: used with CALL */
     static boolean isSubroutine(String n) {
         return n.equals("PLIRETC") || n.equals("PLIFREE") || n.equals("PLIMOVE") || n.equals("PLIOVER") || n.equals("PLIFILL")
-                || n.equals("PLIDUMP") || n.equals("PLISAXA") || n.equals("PLISAXB") || n.startsWith("PLISRT");
+                || n.equals("PLIDUMP") || n.equals("PLISAXA") || n.equals("PLISAXB") || n.startsWith("PLISRT")
+                || n.equals("PLIASCII") || n.equals("PLIEBCDIC");
     }
 
     static boolean isBuiltin(String name) {
@@ -154,6 +238,8 @@ final class Builtins {
             case "PTRSUBTRACT": return "POINTERSUBTRACT";
             case "PTRDIFF": return "POINTERDIFF";
             case "WCHAR": return "WIDECHAR";
+            case "DIMENSION": return "DIM";
+            case "ROUNDAWAYFROMZERO": return "ROUND";
             default: return n;
         }
     }
@@ -193,6 +279,176 @@ final class Builtins {
         return v;
     }
 
+    /**
+     * Built-ins that stand for an expression made of other operations (BETWEEN, INLIST), or for a
+     * constant (SOURCELINE, MAXVAL, PLACES ...): r becomes PLI$EXPR, whose one argument is that
+     * expression, converted to r.extra (a Type) if that is set. null for any other built-in.
+     */
+    private static Type rewrite(Resolver res, Ref r, String n, String raw, Block b, Ctx ctx) {
+        List<Expr> a = r.args;
+        int line = r.line;
+        Expr e;
+        Type target = null;
+        switch (n) {
+            case "BETWEEN": case "BETWEENEXCLUSIVE": case "BETWEENLEFTEXCLUSIVE": case "BETWEENRIGHTEXCLUSIVE": {
+                // (a <= x) & (x <= b), with < for an exclusive end
+                boolean leftOpen = n.equals("BETWEENEXCLUSIVE") || n.equals("BETWEENLEFTEXCLUSIVE");
+                boolean rightOpen = n.equals("BETWEENEXCLUSIVE") || n.equals("BETWEENRIGHTEXCLUSIVE");
+                e = bin("&", bin(leftOpen ? "<" : "<=", a.get(1), a.get(0), line),
+                        bin(rightOpen ? "<" : "<=", Resolver.copyExpr(a.get(0)), a.get(2), line), line);
+                break;
+            }
+            case "INLIST": {
+                // (x = y1) | (x = y2) | ...
+                e = bin("=", a.get(0), a.get(1), line);
+                for (int i = 2; i < a.size(); i++) e = bin("|", e, bin("=", Resolver.copyExpr(a.get(0)), a.get(i), line), line);
+                break;
+            }
+            case "SOURCELINE":
+                e = num(String.valueOf(res.lineMap != null ? res.lineMap.line(line) : line), line);
+                break;
+            case "SOURCEFILE": {
+                String f = res.sourceName == null ? "" : res.lineMap != null ? res.lineMap.file(line, res.sourceName) : res.sourceName;
+                e = new StrLit(f, false);
+                e.line = line;
+                break;
+            }
+            case "ISMAIN": {
+                Symbols.Proc p = ctx.proc();
+                e = new StrLit(p != null && p.isMain ? "1" : "0", true);
+                e.line = line;
+                break;
+            }
+            case "MAXVAL": case "MINVAL": {
+                Type x = TypeRules.arithOperand(res.resolveExpr(a.get(0), b, ctx, false), line);
+                if (x.kind == Kind.CPLX) throw new CompileError(line, raw + " needs a REAL value");
+                target = x.unpictured();
+                java.math.BigDecimal v = extreme(target, n.equals("MAXVAL"));
+                e = v.signum() < 0 ? new Unary("-", num(numText(v.negate(), target), line)) : num(numText(v, target), line);
+                e.line = line;
+                break;
+            }
+            case "PLACES": case "RADIX": case "MAXEXP": case "MINEXP": {
+                Type x = TypeRules.arithOperand(res.resolveExpr(a.get(0), b, ctx, false), line);
+                if (x.kind != Kind.FLT) throw new CompileError(line, raw + " needs a REAL FLOAT value");
+                boolean shortF = x.prec <= 6 || Resolver.MAP_IBM.get() && (x.flags & Type.SHORT) != 0;
+                boolean hex = res.dataRuntime != null && res.dataRuntime.contains("HEXADEC");
+                long v;
+                switch (n) {
+                    case "PLACES": v = hex ? (shortF ? 6 : 14) : (shortF ? 24 : 53); break;
+                    case "RADIX": v = hex ? 16 : 2; break;
+                    case "MAXEXP": v = hex ? 63 : (shortF ? 128 : 1024); break;
+                    default: v = hex ? -64 : (shortF ? -125 : -1021);
+                }
+                e = v < 0 ? new Unary("-", num(String.valueOf(-v), line)) : num(String.valueOf(v), line);
+                e.line = line;
+                target = Type.BIN31;
+                break;
+            }
+            default:
+                return null;
+        }
+        r.builtin = "PLI$EXPR";
+        r.args = new ArrayList<>(List.of(e));
+        r.extra = target;
+        Type t = res.resolveExpr(e, b, ctx, false);
+        return target != null ? target : t;
+    }
+
+    private static Binary bin(String op, Expr l, Expr r, int line) {
+        Binary x = new Binary(op, l, r);
+        x.line = line;
+        return x;
+    }
+
+    private static NumLit num(String text, int line) {
+        NumLit x = new NumLit(text);
+        x.line = line;
+        return x;
+    }
+
+    /** the largest (or smallest) value of an arithmetic type */
+    private static java.math.BigDecimal extreme(Type t, boolean max) {
+        java.math.BigDecimal two = java.math.BigDecimal.valueOf(2), ten = java.math.BigDecimal.TEN;
+        switch (t.kind) {
+            case FLT: {
+                java.math.BigDecimal h = new java.math.BigDecimal(t.prec <= 6 ? (double) Float.MAX_VALUE : Double.MAX_VALUE);
+                return max ? h : h.negate();
+            }
+            case DEC: {
+                java.math.BigDecimal m = ten.pow(t.prec).subtract(java.math.BigDecimal.ONE).movePointLeft(t.scale);
+                return max ? m : m.negate();
+            }
+            default: { // BIN
+                if (t.decimalBase) {
+                    java.math.BigDecimal m = ten.pow(t.prec).subtract(java.math.BigDecimal.ONE);
+                    return max ? m : m.negate();
+                }
+                Type.BinScale bs = t.binScale();
+                int p = bs != null ? bs.p : t.prec, q = bs != null ? bs.q : 0;
+                boolean unsigned = (t.flags & Type.UNSIGNED) != 0;
+                java.math.BigDecimal m = max ? two.pow(p).subtract(java.math.BigDecimal.ONE) : unsigned ? java.math.BigDecimal.ZERO : two.pow(p).negate();
+                return q >= 0 ? m.divide(two.pow(q)) : m.multiply(two.pow(-q));
+            }
+        }
+    }
+
+    private static String numText(java.math.BigDecimal v, Type t) {
+        if (t.kind == Kind.FLT) return String.valueOf(v.doubleValue()).replace("E", "E+").replace("E+-", "E-");
+        return v.toPlainString();
+    }
+
+    /** FIXEDBIN, FIXEDDEC, FLOATBIN and FLOATDEC: the result type, from x and the precision p and scale q given */
+    private static Type conversion(String n, Type x0, Integer p, Integer q, String raw, int line) {
+        Type x = TypeRules.arithOperand(x0, line);
+        if (x.kind == Kind.CPLX) throw new CompileError(line, raw + " needs a REAL value");
+        x = x.unpictured();
+        Type.BinScale bs = x.kind == Kind.BIN ? x.binScale() : null;
+        switch (n) {
+            case "FIXEDBIN": {
+                if (p != null) {
+                    if (p < 1 || p > 63) throw new CompileError(line, raw + ": the precision must be 1 to 63");
+                    return q != null && q != 0 ? Type.binScaled(p, q) : Type.bin(p);
+                }
+                if (x.kind == Kind.BIN && !x.decimalBase) return x;
+                if (x.kind == Kind.FLT) return Type.bin(Math.min(63, (int) Math.ceil(x.prec * 3.32)));
+                int dp = Math.min(63, 1 + (int) Math.ceil(x.prec * 3.32));
+                return x.kind == Kind.DEC && x.scale > 0 ? Type.binScaled(dp, (int) Math.ceil(x.scale * 3.32)) : Type.bin(dp);
+            }
+            case "FIXEDDEC": {
+                if (p != null) {
+                    if (p < 1 || p > 31) throw new CompileError(line, raw + ": the precision must be 1 to 31");
+                    int sc = q == null ? 0 : q;
+                    if (sc != 0) return Type.dec(p, sc);
+                    return p <= 18 ? Type.fixedDec(p) : Type.dec(p, 0);
+                }
+                if (x.kind == Kind.DEC || x.decimalBase) return x;
+                if (x.kind == Kind.FLT) return x.prec <= 18 ? Type.fixedDec(x.prec) : Type.dec(x.prec, 0);
+                if (bs != null) return Type.dec(Math.min(31, (int) Math.ceil(bs.p / 3.32) + 1), Math.max(0, (int) Math.ceil(bs.q / 3.32)));
+                return Type.fixedDec(Math.min(18, (int) Math.ceil(x.prec / 3.32) + 1));
+            }
+            case "FLOATBIN": {
+                if (p != null) {
+                    if (p < 1 || p > 64) throw new CompileError(line, raw + ": the precision must be 1 to 64");
+                    int d = Math.max(1, Math.min(17, (int) Math.ceil(p * 0.30103)));
+                    return p <= 21 ? Type.fltShort(d) : Type.flt(d);
+                }
+                if (x.kind == Kind.FLT) return x;
+                if (x.kind == Kind.DEC || x.decimalBase) return Type.flt(Math.max(1, Math.min(17, x.prec)));
+                return Type.flt(Math.max(1, Math.min(17, (int) Math.ceil((bs != null ? bs.p : x.prec) * 0.30103))));
+            }
+            default: { // FLOATDEC
+                if (p != null) {
+                    if (p < 1 || p > 34) throw new CompileError(line, raw + ": the precision must be 1 to 34");
+                    return Type.flt(Math.min(17, p));
+                }
+                if (x.kind == Kind.FLT) return x;
+                if (x.kind == Kind.DEC || x.decimalBase) return Type.flt(Math.max(1, Math.min(17, x.prec)));
+                return Type.flt(Math.max(1, Math.min(17, (int) Math.ceil((bs != null ? bs.p : x.prec) * 0.30103))));
+            }
+        }
+    }
+
     private static Type flt(Type t) {
         return Type.flt(t.kind == Kind.FLT ? t.prec : TypeRules.DEFAULT_FLOAT_DIGITS);
     }
@@ -211,6 +467,16 @@ final class Builtins {
         if (a.size() < ar[0] || a.size() > ar[1])
             throw new CompileError(r.line, raw + " takes " + (ar[0] == ar[1] ? String.valueOf(ar[0]) : ar[0] + " to " + ar[1])
                     + " argument(s), but " + a.size() + " were given");
+        Type rewritten = rewrite(res, r, n, raw, b, ctx);
+        if (rewritten != null) return rewritten;
+        if (n.equals("SUBTRACT")) {
+            // SUBTRACT(x, y, p [, q]) is ADD(x, -y, p [, q])
+            Unary neg = new Unary("-", a.get(1));
+            neg.line = r.line;
+            a.set(1, neg);
+            n = "ADD";
+            r.builtin = n;
+        }
         Type special = resolveSpecial(res, r, n, raw, b, ctx);
         if (special != null) return special;
         boolean arrayFirst = n.equals("SUM") || n.equals("PROD") || n.equals("HBOUND") || n.equals("LBOUND") || n.equals("DIM");
@@ -218,7 +484,9 @@ final class Builtins {
         for (int i = 0; i < a.size(); i++) {
             Type ti = res.resolveExpr(a.get(i), b, ctx, arrayFirst && i == 0);
             if (ti.kind == Kind.VOID) throw new CompileError(r.line, "argument " + (i + 1) + " of " + raw + " has no value");
-            if (!ti.isData() && !(arrayFirst && i == 0))
+            Simple si = SIMPLE.get(n);
+            boolean ptrArg = si != null && i < si.args.length() && si.args.charAt(i) == 'P' && ti.kind == Kind.PTR;
+            if (!ti.isData() && !(arrayFirst && i == 0) && !ptrArg)
                 throw new CompileError(r.line, "argument " + (i + 1) + " of " + raw + " cannot be a " + ti);
             t.add(ti);
         }
@@ -228,7 +496,65 @@ final class Builtins {
                 throw new CompileError(r.line, raw + " needs an array (without subscripts) as its first argument");
         }
         int line = r.line;
+        Simple sm = SIMPLE.get(n);
+        if (sm != null) {
+            for (int i = 0; i < t.size(); i++) {
+                char k = sm.args.charAt(i);
+                if (k == 'P') {
+                    if (t.get(i).kind != Kind.PTR) throw new CompileError(line, "argument " + (i + 1) + " of " + raw + " must be a POINTER");
+                } else if (k == 'S') {
+                    if (!t.get(i).isString() && !t.get(i).isNumeric())
+                        throw new CompileError(line, "argument " + (i + 1) + " of " + raw + " must be a string");
+                } else {
+                    TypeRules.arithOperand(t.get(i), line);
+                }
+            }
+            switch (sm.ret) {
+                case 'S': return sm.len > 0 ? Type.chr(sm.len, false) : Type.CHARVAR;
+                case 'B': return Type.bit(1);
+                case 'J': return Type.BIN31;
+                case 'L': return Type.bin(63);
+                case 'D': return Type.FLT16;
+                default: return Type.VOID;
+            }
+        }
         switch (n) {
+            case "FIXEDBIN": case "FIXEDDEC": case "FLOATBIN": case "FLOATDEC":
+                return conversion(n, t.get(0), a.size() > 1 ? needConst(r, 1) : null, a.size() > 2 ? needConst(r, 2) : null, raw, line);
+            case "ROUNDTOEVEN": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                if (x.kind == Kind.CPLX) throw new CompileError(line, raw + " needs a real number");
+                int k = needConst(r, 1);
+                if (x.kind == Kind.DEC) return Type.dec(31, Math.max(k, 0));
+                return x.unpictured();
+            }
+            case "POPCNT": case "ICLZ": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                if (x.kind != Kind.BIN || x.binScale() != null)
+                    throw new CompileError(line, raw + " needs a FIXED BINARY integer (with no scale factor)");
+                // a whole FIXED DECIMAL number (such as a constant) is taken as FIXED BIN(31)
+                return n.equals("ICLZ") || x.decimalBase ? Type.BIN31 : x.unpictured();
+            }
+            case "PRED": case "SUCC": {
+                Type x = TypeRules.arithOperand(t.get(0), line);
+                if (x.kind != Kind.FLT) throw new CompileError(line, raw + " needs a REAL FLOAT value");
+                return x.unpictured();
+            }
+            case "IFTHENELSE": {
+                Type c = t.get(0);
+                if (!c.isData() || c.kind == Kind.CPLX) throw new CompileError(line, raw + ": the first argument must convert to BIT");
+                Type y = t.get(1), z = t.get(2);
+                if (y.kind == Kind.PTR && z.kind == Kind.PTR) return Type.PTR;
+                if (y.isNumeric() && z.isNumeric()) {
+                    Type u = TypeRules.arith("+", TypeRules.arithOperand(y, line), TypeRules.arithOperand(z, line));
+                    // the common type, not the type of their sum: no extra digit
+                    if (u.kind == Kind.DEC) return Type.dec(Math.max(y.unpictured().prec, z.unpictured().prec) + Math.abs(y.unpictured().scale - z.unpictured().scale), u.scale);
+                    return u;
+                }
+                if (y.isString() && z.isString()) return y.isBitLike() && z.isBitLike() ? Type.bit(-1) : Type.CHARVAR;
+                throw new CompileError(line, raw + ": the second and third arguments must both be numbers, both strings,"
+                        + " or both pointers (they are " + y + " and " + z + ")");
+            }
             case "ABS": {
                 Type x = TypeRules.arithOperand(t.get(0), line);
                 if (x.kind == Kind.CPLX) return Type.flt(x.cplxFixed() ? 16 : x.prec);

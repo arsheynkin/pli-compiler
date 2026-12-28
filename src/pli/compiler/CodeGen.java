@@ -2346,6 +2346,21 @@ final class CodeGen {
                 bi("cFunc", "(Ljava/lang/Object;" + S + ")Ljava/lang/Object;");
                 return;
             }
+            Builtins.Simple sm = Builtins.simpleOf(n);
+            if (sm != null) {
+                StringBuilder d = new StringBuilder("(");
+                for (int i = 0; i < a.size(); i++) {
+                    switch (sm.args.charAt(i)) {
+                        case 'S': genAs(a.get(i), Type.CHARVAR); d.append(S); break;
+                        case 'D': genAs(a.get(i), Type.FLT16); d.append('D'); break;
+                        case 'P': genExpr(a.get(i)); d.append(OBJ); break;
+                        default: genAs(a.get(i), Type.bin(63)); d.append('J');
+                    }
+                }
+                d.append(')').append(sm.ret == 'S' || sm.ret == 'B' ? S : sm.ret == 'D' ? "D" : sm.ret == 'V' ? "V" : "J");
+                bx(sm.method, d.toString());
+                return;
+            }
             if (n.startsWith("XML")) {
                 genXml(r, n, a);
                 return;
@@ -2627,9 +2642,50 @@ final class CodeGen {
                     return;
                 }
                 case "FIXED": case "BINARY": case "DECIMAL": case "FLOAT": case "CHAR": case "BIT":
+                case "FIXEDBIN": case "FIXEDDEC": case "FLOATBIN": case "FLOATDEC":
                     genAs(a.get(0), rt);
                     fit(rt);
                     return;
+                case "PLI$EXPR":
+                    genAs(a.get(0), rt);
+                    return;
+                case "ROUNDTOEVEN": {
+                    Type x = TypeRules.arithOperand(a.get(0).type, r.line);
+                    int k = Builtins.constInt(a.get(1));
+                    genAs(a.get(0), x);
+                    code.lconst(k);
+                    if (x.kind == Kind.BIN) bx("roundEvenL", "(JJ)J");
+                    else if (x.kind == Kind.FLT) bx("roundEvenD", "(DJ)D");
+                    else bx("roundEvenB", "(" + BDD + "J)" + BDD);
+                    return;
+                }
+                case "POPCNT": case "ICLZ": {
+                    Type x = TypeRules.arithOperand(a.get(0).type, r.line).unpictured();
+                    boolean unsigned = (x.flags & Type.UNSIGNED) != 0;
+                    int bits = x.decimalBase ? 32 : 8 * x.bytes();
+                    if (n.equals("ICLZ") && bits < 32) bits = 32; // BIN(15) is taken as BIN(31), UNSIGNED BIN(16) as BIN(32)
+                    genAs(a.get(0), Type.bin(63));
+                    code.iconst(bits);
+                    code.iconst(unsigned ? 1 : 0);
+                    bx(n.equals("ICLZ") ? "iclz" : "popcnt", "(JIZ)J");
+                    return;
+                }
+                case "PRED": case "SUCC":
+                    genAs(a.get(0), Type.FLT16);
+                    code.iconst(rt.bytes() == 4 ? 1 : 0);
+                    bx(n.equals("PRED") ? "pred" : "succ", "(DZ)D");
+                    return;
+                case "IFTHENELSE": {
+                    Label els = code.label(), end = code.label();
+                    cond(a.get(0));
+                    code.jump(IFEQ, els);
+                    genAs(a.get(1), rt);
+                    code.jump(GOTO, end);
+                    code.place(els);
+                    genAs(a.get(2), rt);
+                    code.place(end);
+                    return;
+                }
                 case "LENGTH":
                     genExpr(a.get(0));
                     if (a.get(0).type.kind == Kind.BOOL) convert(Type.BOOL, Type.bit(1));

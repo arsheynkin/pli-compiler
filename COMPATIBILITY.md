@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 152 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 153 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -186,10 +186,33 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 * **IBM services:** `PLITDLI` and `CEETDLI`, and
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.
-* **Built-in functions missing**, among those in IBM's current Language Reference:
-  * `STACKADDR`: there is no stack storage to point to.
-  * XML: `PLISAXC` and `PLISAXD`, which use z/OS XML System Services, and `XMLSCRUB16`
-    (`XMLCLEAN`), since `WIDECHAR` text has no byte layout here.
+* **Built-in functions missing.** IBM's current Language Reference names about 400
+  built-in functions, subroutines and pseudovariables; about 140 of them are not here yet:
+  * Memory: the `MEM...` family (`MEMINDEX`, `MEMSEARCH`, `MEMVERIFY`, `MEMREPLACE`,
+    `MEMCONVERT`, `MEMCU..`), `CHECKSUM`, `CS`, `CDS`, `LOCNEWSPACE`, `LOCNEWVALUE`,
+    `LOCSTG`, `LOCVAL`, `ALLOCSIZE`, `ALLOCNEXT`, `AVAILABLEAREA`, `CHECKSTG`, `ALLOC31`,
+    and the `OFFSET...` arithmetic.
+  * Strings and arrays: `ALLCOMPARE`, `INARRAY`, `BINSEARCH`, `QUICKSORT` (and their
+    `X` forms), `HBOUNDACROSS`, `LBOUNDACROSS`, `REGEX`, `EDIT`, `PICSPEC`, `MPSTR`,
+    `FOLDEDFULLMATCH`, `FOLDEDSIMPLEMATCH`, `VALID`, `VALIDVALUE`, `BYTELENGTH`.
+  * Unicode: `ULENGTH`, `UPOS`, `USUBSTR`, `UVALID`, `UWIDTH`, `UHIGH`, `ULOW`,
+    `USUPPLEMENTARY`, `UTF8STG`, `UTF8TOCHAR`, `UTF8TOWCHAR`, `WHIGH`, `WLOW`,
+    `WSCOLLAPSE`, `WSREPLACE`, and the `...8` and `...16` forms of `BASE64...`, `HEX`,
+    `HEXDECODE` and `HEXIMAGE`; also `CHARGRAPHIC`.
+  * Numbers: `SCALE`, `SCALEVAL`, `PRECVAL`, `SIGNED`, `UNSIGNED`, `ISIGNED`,
+    `IUNSIGNED`.
+  * Conditions and program information: `ONAREA`, `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR`,
+    `ONOFFSET`, `ONLINE`, `ONTEXT`, `ONGSOURCE`, `ONUCHAR`, `ONUSOURCE`, `ONCONDCOND`,
+    `ONCONDID`, `ONPACKAGE`, `ONPROCEDURE`, `ONSUBCODE2`, `PACKAGENAME`, `THREADID`,
+    `ENTRYADDR`, `NULLENTRY`, `VARGLIST`, `VARGSIZE`, `INDICATORS`, `SYSTEM`.
+  * Workstation files: `FILEOPEN`, `FILEREAD`, `FILEWRITE`, `FILESEEK`, `FILETELL`,
+    `FILEID`, `FILENEW`, `FILEDDINT`, `FILEDDTEST`, `FILEDDWORD`.
+  * z/OS only, with nothing to stand for here: `STACKADDR`, `REG12`, `GETJCLSYMBOL`,
+    `ISJCLSYMBOL`, `GETSYSINT`, `GETSYSWORD`, `PLISTCK...` (store clock),
+    `STCKETODATE`, `PLICKPT`, `PLIREST`, `PLICANC`, `PLIATTN`, `PLIDELETE`,
+    `PLITRAN11`–`PLITRAN22`, and the XML parsers `PLISAXC` and `PLISAXD`, which use
+    z/OS XML System Services. `XMLSCRUB16` is missing too, since `WIDECHAR` text has no
+    byte layout here.
 * **Built-in functions that differ:**
   * `ONCOUNT` is always 0, and `ONSUBCODE` is 0 except after the JSON built-ins find
     invalid text. `SAMEKEY` is always `'0'B` (keys

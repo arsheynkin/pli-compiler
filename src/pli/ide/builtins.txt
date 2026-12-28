@@ -165,3 +165,67 @@ JSONGETARRAYSTART|JSONGETARRAYSTART(p, n)|read [ (after blanks): the bytes read,
 JSONGETARRAYEND|JSONGETARRAYEND(p, n)|read ] (after blanks): the bytes read, or 0
 JSONGETCOLON|JSONGETCOLON(p, n)|read : (after blanks): the bytes read, or 0
 JSONGETCOMMA|JSONGETCOMMA(p, n)|read , (after blanks): the bytes read, or 0
+VERIFYR|VERIFYR(s, chars [, start])|the last character of s (from start leftwards) not in chars, or 0
+REPLACE|REPLACE(s, old, new [, start [, times]])|s with old replaced by new (times: how many, 0 for all; default 1)
+COLLAPSE|COLLAPSE(s, c [, start])|s with each run of the character c made one, and c trimmed from both ends
+SQUEEZE|SQUEEZE(s, c [, start])|s with each run of the character c made one
+UNHEX|UNHEX(hex [, separator])|the characters whose bytes the hexadecimal digits give (the reverse of HEX)
+UPPERASCII|UPPERASCII(s)|s with a-z in upper case
+LOWERASCII|LOWERASCII(s)|s with A-Z in lower case
+UPPERLATIN1|UPPERLATIN1(s)|s with the ASCII and Latin-1 letters in upper case
+LOWERLATIN1|LOWERLATIN1(s)|s with the ASCII and Latin-1 letters in lower case
+UUID|UUID()|a version 5 universally unique identifier, CHAR(36)
+UUID4|UUID4()|a random (version 4) universally unique identifier, CHAR(36)
+MAINNAME|MAINNAME()|the name of the MAIN procedure
+CODEPAGE|CODEPAGE()|the code page of CHARACTER data (819, or that of DEFAULT(EBCDIC))
+BASE64ENCODE|BASE64ENCODE(p, m, q, n)|the n bytes at q as base 64 text at p (m bytes); returns the bytes written, or -1
+BASE64DECODE|BASE64DECODE(p, m, q, n)|the base 64 text at q decoded into p (m bytes); returns the bytes written, or -1
+HEXDECODE|HEXDECODE(p, m, q, n)|the hexadecimal digits at q decoded into p (m bytes); returns the bytes written, or -1
+PLIASCII|CALL PLIASCII(x, y, n)|the n bytes of EBCDIC at y, translated to ASCII at x
+PLIEBCDIC|CALL PLIEBCDIC(x, y, n)|the n bytes of ASCII at y, translated to EBCDIC at x
+ISNAN|ISNAN(x)|'1'B if the float x is not a number
+ISINF|ISINF(x)|'1'B if the float x is infinite
+ISFINITE|ISFINITE(x)|'1'B if the float x is neither infinite nor NaN
+ISNORMAL|ISNORMAL(x)|'1'B if the float x is not zero, subnormal, infinite or NaN
+ISZERO|ISZERO(x)|'1'B if the float x is zero
+EXPONENT|EXPONENT(x)|the exponent e of the float x: RADIX(x)**(e-1) <= ABS(x) < RADIX(x)**e
+PLACES|PLACES(x)|the digits (of RADIX(x)) a float like x holds
+RADIX|RADIX(x)|the base of the float format: 2, or 16 with DEFAULT(HEXADEC)
+MAXEXP|MAXEXP(x)|the largest value EXPONENT(x) can have
+MINEXP|MINEXP(x)|the smallest value EXPONENT(x) can have
+PRED|PRED(x)|the float just below x
+SUCC|SUCC(x)|the float just above x
+MAXVAL|MAXVAL(x)|the largest value of the type of x
+MINVAL|MINVAL(x)|the smallest value of the type of x
+POPCNT|POPCNT(x)|in each byte of the FIXED BIN x, the number of its bits that are 1
+ICLZ|ICLZ(x)|the number of leading zero bits of the FIXED BIN x
+ROUNDTOEVEN|ROUNDTOEVEN(x, n)|x rounded at digit n, halves to the even digit
+ROUNDAWAYFROMZERO|ROUNDAWAYFROMZERO(x, n)|x rounded at digit n, halves away from zero (as ROUND)
+FIXEDBIN|FIXEDBIN(x [, p [, q]])|x as FIXED BINARY(p, q)
+FIXEDDEC|FIXEDDEC(x [, p [, q]])|x as FIXED DECIMAL(p, q)
+FLOATBIN|FLOATBIN(x [, p])|x as FLOAT BINARY(p)
+FLOATDEC|FLOATDEC(x [, p])|x as FLOAT DECIMAL(p)
+SUBTRACT|SUBTRACT(x, y, p [, q])|x - y with precision p (and scale q)
+DIMENSION|DIMENSION(array [, n])|the number of elements in dimension n (DIM)
+BETWEEN|BETWEEN(x, a, b)|'1'B if a <= x <= b
+BETWEENEXCLUSIVE|BETWEENEXCLUSIVE(x, a, b)|'1'B if a < x < b
+BETWEENLEFTEXCLUSIVE|BETWEENLEFTEXCLUSIVE(x, a, b)|'1'B if a < x <= b
+BETWEENRIGHTEXCLUSIVE|BETWEENRIGHTEXCLUSIVE(x, a, b)|'1'B if a <= x < b
+INLIST|INLIST(x, y1, y2, ...)|'1'B if x equals one of the y's
+IFTHENELSE|IFTHENELSE(test, a, b)|a if test is true (any bit '1'), else b
+TIMESTAMP|TIMESTAMP()|now, as 'YYYY-MM-DD-HH.MI.SS.999999'
+UTCDATETIME|UTCDATETIME()|Coordinated Universal Time now, as 'YYYYMMDDHHMISS999'
+UTCSECS|UTCSECS()|Coordinated Universal Time now, in seconds (as SECS)
+UTCMICROSECS|UTCMICROSECS()|Coordinated Universal Time now, in microseconds (as MICROSECS)
+MICROSECS|MICROSECS([date [, pattern [, window]]])|microseconds since 14 October 1582 of a date (default: now)
+MICROSECSTODATE|MICROSECSTODATE(us [, pattern [, window]])|microseconds (from MICROSECS) as a date and time
+MICROSECSTODAYS|MICROSECSTODAYS(us)|microseconds as whole days
+DAYSTOMICROSECS|DAYSTOMICROSECS(days)|days (from DAYS) as microseconds
+MAXDATE|MAXDATE(pattern)|the latest date of the pattern ('9999-12-31...')
+MINDATE|MINDATE(pattern)|the earliest date of the pattern ('1582-10-14...')
+JULIANTOSMF|JULIANTOSMF(yyyyddd)|a date in SMF's 4-byte packed format (0cyydddF)
+SMFTOJULIAN|SMFTOJULIAN(smf)|an SMF date as 'YYYYDDD'
+STCKTODATE|STCKTODATE(stck [, pattern])|the date and time of a z/OS store-clock (STCK) value
+SOURCEFILE|SOURCEFILE()|the name of the source file of the statement
+SOURCELINE|SOURCELINE()|the line number of the statement
+ISMAIN|ISMAIN()|'1'B in a procedure with OPTIONS(MAIN)

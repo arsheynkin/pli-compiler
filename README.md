@@ -1490,6 +1490,29 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   `BYTE`), `HUGE TINY EPSILON`, `PROCEDURENAME()` (`PROCNAME()`).
 * **Mathematics:** `GAMMA`, `LOGGAMMA`, `ERF`, `ERFC`, `SQRTF` (as `SQRT`), and trigonometry in degrees:
   `SIND`, `COSD`, `TAND`, `ATAND(x [, y])`.
+* **More strings:** `VERIFYR(s, chars [, n])`, `REPLACE(s, old, new [, n [, times]])`
+  (`times` 0 replaces every one), `COLLAPSE(s, c [, n])` and `SQUEEZE(s, c [, n])` (runs
+  of `c` made one; `COLLAPSE` also trims `c`), `UNHEX(h [, sep])`, `UPPERASCII`,
+  `LOWERASCII`, `UPPERLATIN1`, `LOWERLATIN1`, `UUID()` (version 5) and `UUID4()`.
+* **Buffers:** `BASE64ENCODE(p, m, q, n)`, `BASE64DECODE` and `HEXDECODE` return the
+  bytes written to `p`, the bytes needed if `p` is `SYSNULL()`, or -1 if `m` is too
+  small. `CALL PLIASCII(to, from, n)` and `CALL PLIEBCDIC(to, from, n)` translate
+  between ASCII and EBCDIC (that of `DEFAULT(EBCDIC)`, else code page 037).
+* **Floating point:** `ISNAN ISINF ISFINITE ISNORMAL ISZERO`, `EXPONENT`, `PLACES`,
+  `RADIX`, `MAXEXP`, `MINEXP` (radix 16 with `DEFAULT(HEXADEC)`), `PRED`, `SUCC`.
+* **Numbers:** `MAXVAL(x)` and `MINVAL(x)` (the range of x's type), `POPCNT`, `ICLZ`,
+  `ROUNDTOEVEN(x, n)`, `ROUNDAWAYFROMZERO` (as `ROUND`), `FIXEDBIN`, `FIXEDDEC`,
+  `FLOATBIN`, `FLOATDEC`, `SUBTRACT(x, y, p [, q])`, `DIMENSION` (as `DIM`).
+* **Tests:** `BETWEEN(x, a, b)`, `BETWEENEXCLUSIVE`, `BETWEENLEFTEXCLUSIVE`,
+  `BETWEENRIGHTEXCLUSIVE`, `INLIST(x, y1, y2, ...)`, `IFTHENELSE(test, a, b)` (only
+  the chosen value is evaluated).
+* **More dates:** `TIMESTAMP()` (`'YYYY-MM-DD-HH.MI.SS.999999'`), `UTCDATETIME`,
+  `UTCSECS`, `UTCMICROSECS`, `MICROSECS([d [, pattern [, w]]])`, `MICROSECSTODATE`,
+  `MICROSECSTODAYS`, `DAYSTOMICROSECS`, `MAXDATE(pattern)`, `MINDATE(pattern)`,
+  `JULIANTOSMF`, `SMFTOJULIAN` (SMF's packed `0cyydddF`), `STCKTODATE(x [, pattern])`
+  (a z/OS store-clock value).
+* **Program information:** `SOURCEFILE()`, `SOURCELINE()`, `ISMAIN()`, `MAINNAME()`,
+  `CODEPAGE()` (819, or the page of `DEFAULT(EBCDIC)`).
 * `SUM` and `PROD` also take `BIT` arrays (each element as a number, so `SUM` of a
   `BIT(1)` array counts its `'1'B`s), `COMPLEX` arrays, and array expressions such as
   `SUM(M(I,*) * N(*,J))`.

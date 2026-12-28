@@ -28,6 +28,8 @@ public final class CharMap {
 
     /** the representation of characters in storage: ASCII, or EBCDIC with DEFAULT(EBCDIC) */
     static volatile CharMap rep = ASCII;
+    /** the code page DEFAULT(EBCDIC) or CODEPAGE(n) asked for (1140 holds the same characters as 037 here) */
+    static volatile int repPage = 819;
 
     public final String name;
     /** byte -> character, and character (0-255) -> byte; null for Latin-1 */

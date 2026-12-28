@@ -843,4 +843,373 @@ public final class RTX {
         }
         return Math.exp(-x * x) / Math.sqrt(Math.PI) / f;
     }
+
+    // ============================================================ more IBM built-ins
+
+    private static RuntimeException strRangeOr(String msg) {
+        return RT.signal("STRINGRANGE", msg);
+    }
+
+    /** VERIFYR(x, y [, n]): the position of the last character of x, from n leftwards, that is not in y; 0 if none */
+    public static long verifyr(String x, String y) { return verifyr(x, y, x.length()); }
+
+    public static long verifyr(String x, String y, long n) {
+        if (n < 0 || n > x.length()) {
+            if (!Conds.disabled("STRINGRANGE")) throw strRangeOr("VERIFYR: position " + n + " is outside the string (length " + x.length() + ")");
+            n = Math.max(0, Math.min(n, x.length()));
+        }
+        for (int i = (int) n - 1; i >= 0; i--) if (y.indexOf(x.charAt(i)) < 0) return i + 1;
+        return 0;
+    }
+
+    /** REPLACE(x, f, t [, n [, i]]): x with f replaced by t, from position n on, i times (0: every time) */
+    public static String replace(String x, String f, String t) { return replace(x, f, t, 1, 1); }
+
+    public static String replace(String x, String f, String t, long n) { return replace(x, f, t, n, 1); }
+
+    public static String replace(String x, String f, String t, long n, long times) {
+        if (n < 1 || n > x.length()) {
+            if (!Conds.disabled("STRINGRANGE")) throw strRangeOr("REPLACE: position " + n + " is outside the string (length " + x.length() + ")");
+            return "";
+        }
+        if (times < 0) throw RT.signal("ERROR", "REPLACE: the number of replacements is negative (" + times + ")");
+        if (f.isEmpty()) return x;
+        StringBuilder sb = new StringBuilder(x.substring(0, (int) n - 1));
+        int at = (int) n - 1;
+        long done = 0;
+        while (times == 0 || done < times) {
+            int k = x.indexOf(f, at);
+            if (k < 0) break;
+            sb.append(x, at, k).append(t);
+            at = k + f.length();
+            done++;
+        }
+        return sb.append(x, at, x.length()).toString();
+    }
+
+    /** COLLAPSE(x, y [, n]): from position n on, each run of the character y made one, and y trimmed from both ends */
+    public static String collapse(String x, String y) { return squash(x, y, 1, true, "COLLAPSE"); }
+
+    public static String collapse(String x, String y, long n) { return squash(x, y, n, true, "COLLAPSE"); }
+
+    /** SQUEEZE(x, y [, n]): from position n on, each run of the character y made one */
+    public static String squeeze(String x, String y) { return squash(x, y, 1, false, "SQUEEZE"); }
+
+    public static String squeeze(String x, String y, long n) { return squash(x, y, n, false, "SQUEEZE"); }
+
+    private static String squash(String x, String y, long n, boolean trim, String fn) {
+        if (y.length() != 1) throw RT.signal("ERROR", fn + ": the second argument must be a single character, not '" + y + "'");
+        char c = y.charAt(0);
+        if (n < 1) n = 1;
+        if (n > x.length()) return x;
+        StringBuilder sb = new StringBuilder(x.substring(0, (int) n - 1));
+        int start = sb.length();
+        boolean prev = false;
+        for (int i = (int) n - 1; i < x.length(); i++) {
+            char ch = x.charAt(i);
+            if (ch == c) {
+                if (prev || trim && sb.length() == start) continue;
+                prev = true;
+            } else {
+                prev = false;
+            }
+            sb.append(ch);
+        }
+        if (trim && sb.length() > start && sb.charAt(sb.length() - 1) == c) sb.setLength(sb.length() - 1);
+        return sb.toString();
+    }
+
+    /** UNHEX(x [, c]): the characters whose bytes HEX(y [, c]) gives as x */
+    public static String unhex(String x) { return unhex(x, null); }
+
+    public static String unhex(String x, String sep) {
+        StringBuilder h = new StringBuilder(x.length());
+        for (int i = 0; i < x.length(); i++) {
+            if (sep != null && !sep.isEmpty() && i % 9 == 8) {
+                if (x.charAt(i) != sep.charAt(0))
+                    throw RT.signal("CONVERSION", "UNHEX: '" + x + "' has no separator '" + sep.charAt(0) + "' at position " + (i + 1));
+                continue;
+            }
+            h.append(x.charAt(i));
+        }
+        if (h.length() % 2 != 0) throw RT.signal("CONVERSION", "UNHEX: '" + x + "' has an odd number of hexadecimal digits");
+        StringBuilder sb = new StringBuilder(h.length() / 2);
+        CharMap m = CharMap.rep;
+        for (int i = 0; i < h.length(); i += 2) {
+            int hi = Character.digit(h.charAt(i), 16), lo = Character.digit(h.charAt(i + 1), 16);
+            if (hi < 0 || lo < 0) throw RT.signal("CONVERSION", "UNHEX: '" + x + "' contains a character that is not a hexadecimal digit");
+            sb.append(m.toChar(hi * 16 + lo));
+        }
+        return sb.toString();
+    }
+
+    public static String upperAscii(String x) { return mapCase(x, false, true); }
+
+    public static String lowerAscii(String x) { return mapCase(x, false, false); }
+
+    /** UPPERLATIN1, LOWERLATIN1: the Latin-1 letters too (but not y with diaeresis or sharp s, which have no pair here) */
+    public static String upperLatin1(String x) { return mapCase(x, true, true); }
+
+    public static String lowerLatin1(String x) { return mapCase(x, true, false); }
+
+    private static String mapCase(String x, boolean latin1, boolean upper) {
+        char[] c = x.toCharArray();
+        for (int i = 0; i < c.length; i++) {
+            char ch = c[i];
+            if (upper) {
+                if (ch >= 'a' && ch <= 'z' || latin1 && ch >= 'à' && ch <= 'þ' && ch != '÷') c[i] = (char) (ch - 32);
+            } else {
+                if (ch >= 'A' && ch <= 'Z' || latin1 && ch >= 'À' && ch <= 'Þ' && ch != '×') c[i] = (char) (ch + 32);
+            }
+        }
+        return new String(c);
+    }
+
+    private static final java.util.concurrent.atomic.AtomicLong UUIDS = new java.util.concurrent.atomic.AtomicLong();
+
+    /** UUID: a version 5 UUID (RFC 4122), from this machine, process and time */
+    public static String uuid() {
+        try {
+            java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-1");
+            // the URL namespace of RFC 4122
+            sha.update(new byte[] {0x6b, (byte) 0xa7, (byte) 0xb8, 0x11, (byte) 0x9d, (byte) 0xad, 0x11, (byte) 0xd1,
+                (byte) 0x80, (byte) 0xb4, 0x00, (byte) 0xc0, 0x4f, (byte) 0xd4, 0x30, (byte) 0xc8});
+            String host;
+            try {
+                host = java.net.InetAddress.getLocalHost().getHostName();
+            } catch (Exception e) {
+                host = "localhost";
+            }
+            String name = Runtime.getRuntime().availableProcessors() + "/" + host + "/" + Runtime.getRuntime().maxMemory() + "/"
+                    + System.currentTimeMillis() + "/" + System.nanoTime() + "/" + ProcessHandle.current().pid() + "/" + UUIDS.incrementAndGet();
+            byte[] h = sha.digest(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            h[6] = (byte) (h[6] & 0x0f | 0x50);
+            h[8] = (byte) (h[8] & 0x3f | 0x80);
+            long hi = 0, lo = 0;
+            for (int i = 0; i < 8; i++) hi = hi << 8 | (h[i] & 0xFF);
+            for (int i = 8; i < 16; i++) lo = lo << 8 | (h[i] & 0xFF);
+            return new java.util.UUID(hi, lo).toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return uuid4();
+        }
+    }
+
+    /** UUID4: a random (version 4) UUID */
+    public static String uuid4() { return java.util.UUID.randomUUID().toString(); }
+
+    public static String mainName() { return RT.mainName; }
+
+    /** CODEPAGE: the code page characters are held in (819, ISO-8859-1, unless DEFAULT(EBCDIC) gives another) */
+    public static long codePage() { return CharMap.rep.ascii() ? 819 : CharMap.repPage; }
+
+    // ----------------------------------------------- buffers (pointer and length)
+
+    private static byte[] source(Object q, long n, String fn) {
+        if (n < 0) throw RT.signal("ERROR", fn + ": the length of the source is negative (" + n + ")");
+        return n == 0 ? new byte[0] : Views.read(q, n, fn);
+    }
+
+    /** the bytes written to the buffer p of m bytes: their number; the number needed if p is NULL; -1 if m is too small */
+    private static long target(Object p, long m, byte[] b, String fn) {
+        if (p == null) return b.length;
+        if (b.length > m) return -1;
+        if (b.length > 0) Views.write(p, b, fn);
+        return b.length;
+    }
+
+    /** BASE64ENCODE(p, m, q, n): the n bytes at q in base 64, as text of the program's code page */
+    public static long base64Encode(Object p, long m, Object q, long n) {
+        byte[] src = source(q, n, "BASE64ENCODE");
+        return target(p, m, CharMap.rep.bytes(java.util.Base64.getEncoder().encodeToString(src)), "BASE64ENCODE");
+    }
+
+    public static long base64Decode(Object p, long m, Object q, long n) {
+        byte[] src = source(q, n, "BASE64DECODE");
+        byte[] out;
+        try {
+            out = java.util.Base64.getMimeDecoder().decode(CharMap.rep.chars(src, 0, src.length).trim());
+        } catch (IllegalArgumentException e) {
+            throw RT.signal("CONVERSION", "BASE64DECODE: the source is not base 64 text (" + e.getMessage() + ")");
+        }
+        return target(p, m, out, "BASE64DECODE");
+    }
+
+    /** HEXDECODE(p, m, q, n): the bytes whose hexadecimal digits are the n characters at q */
+    public static long hexDecode(Object p, long m, Object q, long n) {
+        byte[] src = source(q, n, "HEXDECODE");
+        String h = CharMap.rep.chars(src, 0, src.length);
+        if (h.length() % 2 != 0) throw RT.signal("CONVERSION", "HEXDECODE: the source has an odd number of hexadecimal digits");
+        byte[] out = new byte[h.length() / 2];
+        for (int i = 0; i < out.length; i++) {
+            int hi = Character.digit(h.charAt(2 * i), 16), lo = Character.digit(h.charAt(2 * i + 1), 16);
+            if (hi < 0 || lo < 0) throw RT.signal("CONVERSION", "HEXDECODE: the source contains a character that is not a hexadecimal digit");
+            out[i] = (byte) (hi * 16 + lo);
+        }
+        return target(p, m, out, "HEXDECODE");
+    }
+
+    /** the EBCDIC of PLIASCII and PLIEBCDIC: that of DEFAULT(EBCDIC), else code page 037 */
+    private static CharMap ebcdic() { return CharMap.rep.ascii() ? CharMap.EBCDIC037 : CharMap.rep; }
+
+    /** PLIASCII(x, y, z): the z bytes of EBCDIC at y, as ASCII at x */
+    public static void pliAscii(Object x, Object y, long z) {
+        byte[] b = source(y, z, "PLIASCII");
+        if (b.length > 0) Views.write(x, CharMap.translate(b, ebcdic(), CharMap.ASCII), "PLIASCII");
+    }
+
+    public static void pliEbcdic(Object x, Object y, long z) {
+        byte[] b = source(y, z, "PLIEBCDIC");
+        if (b.length > 0) Views.write(x, CharMap.translate(b, CharMap.ASCII, ebcdic()), "PLIEBCDIC");
+    }
+
+    // ----------------------------------------------- floating point
+
+    private static String bit(boolean b) { return b ? "1" : "0"; }
+
+    public static String isNan(double x) { return bit(Double.isNaN(x)); }
+
+    public static String isInf(double x) { return bit(Double.isInfinite(x)); }
+
+    public static String isFinite(double x) { return bit(Double.isFinite(x)); }
+
+    public static String isNormal(double x) { return bit(Double.isFinite(x) && Math.abs(x) >= Double.MIN_NORMAL); }
+
+    public static String isZero(double x) { return bit(x == 0); }
+
+    /** EXPONENT(x): e with radix**(e-1) <= ABS(x) < radix**e (radix 2, or 16 with DEFAULT(HEXADEC)); 0 for 0 */
+    public static long exponent(double x) {
+        if (x == 0 || !Double.isFinite(x)) return 0;
+        int e = Math.getExponent(x);
+        if (e < Double.MIN_EXPONENT) e = Math.getExponent(x * 0x1p54) - 54; // subnormal
+        return PFile.hexadec ? Math.floorDiv(e, 4) + 1 : e + 1;
+    }
+
+    public static double pred(double x, boolean shortF) { return nearest(shortF ? Math.nextDown((float) x) : Math.nextDown(x), "PRED"); }
+
+    public static double succ(double x, boolean shortF) { return nearest(shortF ? Math.nextUp((float) x) : Math.nextUp(x), "SUCC"); }
+
+    private static double nearest(double r, String fn) {
+        if (Double.isInfinite(r)) throw RT.signal("OVERFLOW", fn + ": there is no such FLOAT value");
+        // no subnormal numbers: PRED(TINY(x)) is 0
+        return Math.abs(r) < Double.MIN_NORMAL && Math.abs(r) < Float.MIN_NORMAL ? 0 * Math.signum(r) : r;
+    }
+
+    public static long roundEvenL(long v, long n) {
+        if (n >= 0) return v;
+        return BigDecimal.valueOf(v).setScale((int) n, RoundingMode.HALF_EVEN).longValue();
+    }
+
+    public static double roundEvenD(double v, long n) {
+        if (!Double.isFinite(v)) return v;
+        return new BigDecimal(v).setScale((int) n, RoundingMode.HALF_EVEN).doubleValue();
+    }
+
+    public static BigDecimal roundEvenB(BigDecimal v, long n) {
+        BigDecimal r = v.setScale((int) n, RoundingMode.HALF_EVEN);
+        return n < 0 ? r.setScale(0) : r;
+    }
+
+    /** POPCNT(x): in each byte of x (bits of them), the number of its bits that are 1 */
+    public static long popcnt(long v, int bits, boolean unsigned) {
+        long u = bits >= 64 ? v : v & ((1L << bits) - 1);
+        long r = 0;
+        for (int i = 0; i < bits / 8; i++) r |= (long) Long.bitCount(u >>> (8 * i) & 0xFF) << (8 * i);
+        return r;
+    }
+
+    /** ICLZ(x): the number of leading zero bits of x, as an integer of that many bits */
+    public static long iclz(long v, int bits, boolean unsigned) {
+        long u = bits >= 64 ? v : v & ((1L << bits) - 1);
+        return Long.numberOfLeadingZeros(u) - (64 - bits);
+    }
+
+    // ----------------------------------------------- dates and times in microseconds
+
+    private static final String TS = "YYYY-MM-DD-HH.MI.SS.999999";
+    private static final long DAY_US = 86_400_000_000L;
+
+    private static long micros(java.time.LocalDateTime t) {
+        return (t.toLocalDate().toEpochDay() - LILIAN0) * DAY_US + t.toLocalTime().toNanoOfDay() / 1000;
+    }
+
+    private static java.time.LocalDateTime ofMicros(long m) {
+        return java.time.LocalDate.ofEpochDay(Math.floorDiv(m, DAY_US) + LILIAN0).atStartOfDay()
+                .plusNanos(Math.floorMod(m, DAY_US) * 1000);
+    }
+
+    private static java.time.LocalDateTime utcNow() { return java.time.LocalDateTime.now(java.time.ZoneOffset.UTC); }
+
+    /** TIMESTAMP(): now, as 'YYYY-MM-DD-HH.MI.SS.999999' */
+    public static String timestamp() { return format(java.time.LocalDateTime.now(), TS); }
+
+    /** UTCDATETIME(): Coordinated Universal Time, as 'YYYYMMDDHHMISS999' */
+    public static String utcDatetime() { return format(utcNow(), FULL); }
+
+    public static double utcSecs() { return micros(utcNow()) / 1e6; }
+
+    public static long utcMicrosecs() { return micros(utcNow()); }
+
+    /** MICROSECS([d [, p [, w]]]): microseconds since 14 October 1582, 00:00 (Lilian), of now or of d in pattern p */
+    public static long microsecs() { return micros(java.time.LocalDateTime.now()); }
+
+    public static long microsecs(String d) { return micros(parse(d, TS)); }
+
+    public static long microsecs(String d, String p) { return micros(parse(d, p)); }
+
+    public static long microsecs(String d, String p, long w) { return micros(parse(d, p, windowStart(w, true))); }
+
+    public static String microsecsToDate(long m) { return microsecsToDate(m, TS); }
+
+    public static String microsecsToDate(long m, String p) {
+        if (m < DAY_US) throw RT.signal("ERROR", "MICROSECSTODATE(" + m + "): microseconds start at 15 October 1582 (" + DAY_US + ")");
+        return format(ofMicros(m), p);
+    }
+
+    public static String microsecsToDate(long m, String p, long w) {
+        String r = microsecsToDate(m, p);
+        int start = windowStart(w, true), y = ofMicros(m).getYear();
+        if (p.contains("YY") && !p.contains("YYYY") && (y < start || y > start + 99))
+            throw RT.signal("ERROR", "MICROSECSTODATE: the year " + y + " is outside the century window " + start + "-" + (start + 99));
+        return r;
+    }
+
+    public static long microsecsToDays(long x) { return x / DAY_US; }
+
+    public static long daysToMicrosecs(long x) { return x * DAY_US; }
+
+    /** MAXDATE(p), MINDATE(p): the latest and earliest dates of the pattern */
+    public static String maxDate(String p) { return format(java.time.LocalDateTime.of(9999, 12, 31, 23, 59, 59, 999_999_000), p); }
+
+    public static String minDate(String p) { return format(java.time.LocalDateTime.of(1582, 10, 14, 0, 0), p); }
+
+    /** JULIANTOSMF(d): the date 'YYYYDDD' in SMF's format, four bytes of packed decimal: 0cyydddF (c: the century from 1900) */
+    public static String julianToSmf(String d) {
+        if (!d.matches("\\d{7}")) throw RT.signal("CONVERSION", "JULIANTOSMF: '" + d + "' is not a date in the pattern YYYYDDD");
+        int c = Integer.parseInt(d.substring(0, 2)) - 19;
+        if (c < 0 || c > 9) throw RT.signal("ERROR", "JULIANTOSMF: the year of '" + d + "' cannot be held in SMF's format (1900-2899)");
+        int[] n = new int[7];
+        for (int i = 0; i < 7; i++) n[i] = d.charAt(i) - '0';
+        CharMap m = CharMap.rep;
+        return new String(new char[] {m.toChar(c), m.toChar(n[2] << 4 | n[3]), m.toChar(n[4] << 4 | n[5]), m.toChar(n[6] << 4 | 0xF)});
+    }
+
+    public static String smfToJulian(String s) {
+        if (s.length() != 4) throw RT.signal("CONVERSION", "SMFTOJULIAN: an SMF date is 4 bytes, not " + s.length());
+        CharMap m = CharMap.rep;
+        int[] b = new int[4];
+        for (int i = 0; i < 4; i++) b[i] = m.toByte(s.charAt(i));
+        int[] nib = {b[0] >> 4, b[0] & 0xF, b[1] >> 4, b[1] & 0xF, b[2] >> 4, b[2] & 0xF, b[3] >> 4, b[3] & 0xF};
+        for (int i = 0; i < 7; i++)
+            if (nib[i] > 9 || i == 0 && nib[i] != 0)
+                throw RT.signal("CONVERSION", "SMFTOJULIAN: the bytes are not an SMF date (0cyydddF)");
+        if (nib[7] < 0xA) throw RT.signal("CONVERSION", "SMFTOJULIAN: the bytes are not an SMF date (0cyydddF)");
+        return String.valueOf(19 + nib[1]) + nib[2] + nib[3] + nib[4] + nib[5] + nib[6];
+    }
+
+    /** STCKTODATE(x [, p]): the date of a store-clock value (bit 51 is a microsecond, from 1900-01-01 00:00) */
+    public static String stckToDate(long x) { return stckToDate(x, TS); }
+
+    public static String stckToDate(long x, String p) {
+        return format(java.time.LocalDateTime.of(1900, 1, 1, 0, 0).plus(x >>> 12, java.time.temporal.ChronoUnit.MICROS), p);
+    }
 }

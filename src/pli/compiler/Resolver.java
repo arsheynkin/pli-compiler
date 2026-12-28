@@ -2253,14 +2253,14 @@ final class Resolver {
 
     /** built-in functions that take a whole array (they are not applied element by element) */
     private static final Set<String> ARRAY_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
-            "HBOUND", "DIM", "STRING", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
+            "HBOUND", "DIM", "DIMENSION", "STRING", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
             "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
             "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE",
             "ADDRDATA", "OMITTED", "PRESENT", "JSONGETMEMBER", "JSONGETVALUE", "JSONPUTMEMBER", "JSONPUTVALUE", "XMLCHAR", "PLISAXA", "PLISAXB", "PLISRTA", "PLISRTB", "PLISRTC", "PLISRTD"));
     /** of those, the ones whose first argument is an array that may be the value of an array expression */
     private static final Set<String> ARRAY_ARG_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
-            "HBOUND", "DIM", "STRING"));
+            "HBOUND", "DIM", "DIMENSION", "STRING"));
 
     /** the loop indexes of array expressions in use (those below this are taken by loops containing the one being made) */
     private int idxBase = 0;
@@ -3429,6 +3429,9 @@ final class Resolver {
     boolean ibmMap;
     /** EBCDIC and HEXADEC, for the main procedure to tell the runtime (see DataOpts.runtime); null for the defaults */
     String dataRuntime;
+    /** the source file, and where the preprocessor's lines came from (null if it did not run): SOURCEFILE, SOURCELINE */
+    String sourceName;
+    Preprocessor.LineMap lineMap;
 
     /**
      * The layout of structure s as IBM maps it (see pli.runtime.Mapping), or null: if IBM's mapping
@@ -3965,7 +3968,7 @@ final class Resolver {
             throw new CompileError(r.line, r.fullName() + (s == null ? " is not declared" : " is not a BASED variable")
                     + ", so it cannot be located with a pointer (->)");
         if (s == BUILTIN || (s == null && r.names.size() == 1 && Builtins.isBuiltin(name))) {
-            if (r.args != null && !r.args.isEmpty() && (name.equals("HBOUND") || name.equals("LBOUND") || name.equals("DIM"))
+            if (r.args != null && !r.args.isEmpty() && (name.equals("HBOUND") || name.equals("LBOUND") || name.equals("DIM") || name.equals("DIMENSION"))
                     && r.args.get(0) instanceof Ref && ((Ref) r.args.get(0)).args == null) {
                 // HBOUND(S) of an array of structures: the bounds of its first elementary member, which has them
                 Object so = lookup((Ref) r.args.get(0), b);

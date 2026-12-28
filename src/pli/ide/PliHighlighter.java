@@ -55,6 +55,20 @@ final class PliHighlighter {
             "ISRA", "ASCII", "HUGE", "TINY", "EPSILON", "PROCEDURENAME", "PROCNAME", "PLISAXA", "PLISAXB", "PLISRTA", "PLISRTB", "PLISRTC", "PLISRTD", "GETENV", "PUTENV",
             "GAMMA", "LOGGAMMA", "ERF", "ERFC", "SIND", "COSD", "TAND", "ATAND"));
 
+    static {
+        // and every built-in that code completion knows (builtins.txt: NAME|signature|description)
+        try (java.io.InputStream in = PliHighlighter.class.getResourceAsStream("builtins.txt")) {
+            if (in != null) {
+                for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+                    int bar = line.indexOf('|');
+                    if (bar > 0 && !line.startsWith("#")) BUILTINS.add(line.substring(0, bar).trim());
+                }
+            }
+        } catch (java.io.IOException e) {
+            // the list above is enough
+        }
+    }
+
     private SimpleAttributeSet normal, keyword, builtin, string, number, comment;
     private Theme styled;
 

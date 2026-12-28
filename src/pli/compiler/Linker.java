@@ -139,6 +139,8 @@ final class Linker {
             r.ibmMap = d.ibmMap;
             Resolver.MAP_IBM.set(d.ibmMap);
             r.dataRuntime = d.runtime();
+            r.sourceName = fileName;
+            r.lineMap = map;
             r.run(prog);
             Unit u = new Unit();
             u.file = fileName;
