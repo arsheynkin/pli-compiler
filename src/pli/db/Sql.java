@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,19 +22,44 @@ import java.util.Map;
  * indicator, -811 more than one row, -501 and -502 for cursors), the database's own error code, made
  * negative, for the errors it reports.
  *
- * <p>There is one connection, made by CONNECT or, at the first statement, from the environment variables
- * PLISQL_URL, PLISQL_USER and PLISQL_PASSWORD. Statements form a unit of work, ended by COMMIT or
- * ROLLBACK; when the program ends, it is committed, or rolled back if the program ended with an error.
+ * <p>A connection is made by CONNECT or, at the first statement, from the environment variables
+ * PLISQL_URL, PLISQL_USER and PLISQL_PASSWORD. CONNECT TO ... AS name makes another, named, one, as DB2's
+ * type 2 connections are: statements go to the current connection, which SET CONNECTION chooses; DISCONNECT
+ * and RELEASE end one, or ALL. Statements form a unit of work, ended by COMMIT or ROLLBACK, for every
+ * connection; when the program ends, it is committed, or rolled back if the program ended with an error.
  */
 public final class Sql {
     private Sql() {}
 
-    private static Bridge.Session session;
-    private static String url;
-    /** prepared statements, by their SQL text */
-    private static final Map<String, Bridge.Statement> cache = new HashMap<>();
+    /** a connection, and the statements prepared on it */
+    private static final class Conn {
+        final String name;
+        Bridge.Session session;
+        String url;
+        /** prepared statements, by their SQL text */
+        final Map<String, Bridge.Statement> cache = new HashMap<>();
+
+        Conn(String name) {
+            this.name = name;
+        }
+    }
+
+    /** the connections, by name ("" for the one CONNECT without AS made) */
+    private static final Map<String, Conn> conns = new LinkedHashMap<>();
+    /** the current connection, or null */
+    private static Conn cur;
+
+    /** an open cursor: its rows, its connection, and how it was declared */
+    private static final class Open {
+        Bridge.Cursor rows;
+        Conn conn;
+        boolean scroll, updatable, hold;
+        /** positioned on a row (that UPDATE or DELETE WHERE CURRENT OF can change) */
+        boolean onRow;
+    }
+
     /** open cursors, by name */
-    private static final Map<String, Bridge.Cursor> cursors = new HashMap<>();
+    private static final Map<String, Open> cursors = new HashMap<>();
     /** PREPARE s FROM ...: the statement's SQL text, by name */
     private static final Map<String, String> prepared = new HashMap<>();
     private static boolean hooked;
@@ -41,7 +67,9 @@ public final class Sql {
     // the statement being run
     private static String sql = "";
     private static final List<Object> params = new ArrayList<>();
-    /** the values of the row that INTO assigns (null: none) */
+    /** UPDATE ... WHERE CURRENT OF: the columns SET names, in order (params has their values) */
+    private static final List<String> setColumns = new ArrayList<>();
+    /** the values of the row that INTO assigns (null: none); for CALL, the parameters' (Bridge.IN: an input) */
     private static Object[] row;
 
     // the outcome: what the SQLCA gets
@@ -108,67 +136,121 @@ public final class Sql {
         return code > 0 && code != 100 ? "W" : " ";
     }
 
-    // ------------------------------------------------------------------ the connection
+    // ------------------------------------------------------------------ the connections
 
-    /** CONNECT TO url [USER u USING p] */
+    /** CONNECT TO url [USER u USING p]: the current connection is replaced (there is one if no AS is used) */
     public static synchronized void connect(String u) {
         connect(u, "", "");
     }
 
     public static synchronized void connect(String u, String user, String password) {
-        disconnectQuietly(false);
+        Conn c = cur != null ? cur : conns.get("");
+        String name = c != null ? c.name : "";
+        if (c != null) disconnectQuietly(c, false);
+        open(name, u, user, password);
+    }
+
+    /** CONNECT TO url AS name [USER u USING p]: another connection, which becomes the current one */
+    public static synchronized void connectAs(String u, String name, String user, String password) {
+        String n = name.trim().toUpperCase(Locale.ROOT);
+        if (conns.containsKey(n)) {
+            ok();
+            rows = 0;
+            error(-842, "08002", "a connection named " + n + " already exists");
+            return;
+        }
+        open(n, u, user, password);
+    }
+
+    private static void open(String name, String u, String user, String password) {
         ok();
         rows = 0;
         String target = u.trim();
         Bridge b = Db.bridgeFor(target);
         try {
-            session = b.connect(target, user.trim(), password.trim());
-            session.autoCommit(false);
-            url = target;
+            Conn c = new Conn(name);
+            c.session = b.connect(target, user.trim(), password.trim());
+            c.session.autoCommit(false);
+            c.url = target;
+            conns.put(name, c);
+            cur = c;
             hook();
         } catch (Exception e) {
-            session = null;
+            if (cur != null && cur.session == null) cur = null;
             fail(e);
         }
     }
 
-    /** CONNECT RESET and DISCONNECT: the unit of work is committed */
+    /** SET CONNECTION name */
+    public static synchronized void setConnection(String name) {
+        ok();
+        rows = 0;
+        Conn c = conns.get(name.trim().toUpperCase(Locale.ROOT));
+        if (c == null) error(-843, "08003", "there is no connection named " + name.trim().toUpperCase(Locale.ROOT));
+        else cur = c;
+    }
+
+    /** CONNECT RESET, DISCONNECT and RELEASE [CURRENT]: the current connection, its unit of work committed */
     public static synchronized void disconnect() {
         ok();
         rows = 0;
-        if (session == null) return;
+        if (cur == null) return;
+        end(cur);
+    }
+
+    /** DISCONNECT name, RELEASE name; ALL: every connection */
+    public static synchronized void disconnect(String name) {
+        ok();
+        rows = 0;
+        String n = name.trim().toUpperCase(Locale.ROOT);
+        if (n.equals("ALL")) {
+            for (Conn c : new ArrayList<>(conns.values())) end(c);
+            return;
+        }
+        if (n.equals("CURRENT")) {
+            if (cur != null) end(cur);
+            return;
+        }
+        Conn c = conns.get(n);
+        if (c == null) error(-843, "08003", "there is no connection named " + n);
+        else end(c);
+    }
+
+    private static void end(Conn c) {
         try {
-            session.commit();
+            c.session.commit();
         } catch (Exception e) {
             fail(e);
         }
-        disconnectQuietly(false);
+        disconnectQuietly(c, false);
     }
 
-    private static void disconnectQuietly(boolean rollback) {
-        if (session == null) return;
-        for (Bridge.Cursor c : cursors.values()) closeQuietly(c);
-        cursors.clear();
-        for (Bridge.Statement s : cache.values()) {
+    private static void disconnectQuietly(Conn c, boolean rollback) {
+        cursors.values().removeIf(o -> {
+            if (o.conn != c) return false;
+            closeQuietly(o.rows);
+            return true;
+        });
+        for (Bridge.Statement s : c.cache.values()) {
             try {
                 s.close();
             } catch (Exception e) {
                 // closing anyway
             }
         }
-        cache.clear();
+        c.cache.clear();
         try {
-            if (rollback) session.rollback();
+            if (rollback) c.session.rollback();
         } catch (Exception e) {
             // closing anyway
         }
         try {
-            session.close();
+            c.session.close();
         } catch (Exception e) {
             // closing anyway
         }
-        session = null;
-        url = null;
+        conns.remove(c.name);
+        if (cur == c) cur = null;
     }
 
     private static void hook() {
@@ -176,24 +258,29 @@ public final class Sql {
         hooked = true;
         RT.atEnd(rc -> {
             synchronized (Sql.class) {
-                if (session == null) return;
-                if (rc == 0) {
-                    try {
-                        session.commit();
-                    } catch (Exception e) {
-                        disconnectQuietly(true);
-                        throw RT.signal("ERROR", "EXEC SQL: the unit of work could not be committed as the program ended: "
-                                + message(e));
+                for (Conn c : new ArrayList<>(conns.values())) {
+                    if (rc == 0) {
+                        try {
+                            c.session.commit();
+                        } catch (Exception e) {
+                            for (Conn d : new ArrayList<>(conns.values())) disconnectQuietly(d, true);
+                            throw RT.signal("ERROR", "EXEC SQL: the unit of work could not be committed as the program ended: "
+                                    + message(e));
+                        }
                     }
+                    disconnectQuietly(c, rc != 0);
                 }
-                disconnectQuietly(rc != 0);
             }
         });
     }
 
-    /** the connection, made from PLISQL_URL at the first statement */
+    /** the current connection, made from PLISQL_URL at the first statement */
     private static boolean session() {
-        if (session != null) return true;
+        if (cur != null) return true;
+        if (!conns.isEmpty()) {
+            error(-900, "08003", "there is no current connection: use SET CONNECTION, or CONNECT");
+            return false;
+        }
         String u = pli.runtime.RTX.env("PLISQL_URL");
         if (u == null || u.isBlank())
             throw RT.signal("ERROR", "EXEC SQL: there is no database connection. Run EXEC SQL CONNECT TO :url first, or set the"
@@ -201,39 +288,44 @@ public final class Sql {
                     + " if the database needs them");
         String user = pli.runtime.RTX.env("PLISQL_USER"), pw = pli.runtime.RTX.env("PLISQL_PASSWORD");
         connect(u, user == null ? "" : user, pw == null ? "" : pw);
-        return session != null;
+        return cur != null;
     }
 
-    /** COMMIT [WORK] */
+    /** COMMIT [WORK]: every connection; cursors declared WITH HOLD stay open */
     public static synchronized void commit() {
         ok();
         rows = 0;
-        if (session == null) return;
-        try {
-            session.commit();
-        } catch (Exception e) {
-            fail(e);
+        for (Conn c : conns.values()) {
+            try {
+                c.session.commit();
+            } catch (Exception e) {
+                fail(e);
+            }
         }
-        closeCursors();
+        closeCursors(false);
     }
 
-    /** ROLLBACK [WORK] */
+    /** ROLLBACK [WORK]: every connection */
     public static synchronized void rollback() {
         ok();
         rows = 0;
-        if (session == null) return;
-        try {
-            session.rollback();
-        } catch (Exception e) {
-            fail(e);
+        for (Conn c : conns.values()) {
+            try {
+                c.session.rollback();
+            } catch (Exception e) {
+                fail(e);
+            }
         }
-        closeCursors();
+        closeCursors(true);
     }
 
-    /** COMMIT and ROLLBACK close the cursors */
-    private static void closeCursors() {
-        for (Bridge.Cursor c : cursors.values()) closeQuietly(c);
-        cursors.clear();
+    /** COMMIT and ROLLBACK close the cursors (COMMIT not those declared WITH HOLD) */
+    private static void closeCursors(boolean all) {
+        cursors.values().removeIf(o -> {
+            if (o.hold && !all) return false;
+            closeQuietly(o.rows);
+            return true;
+        });
     }
 
     private static void closeQuietly(Bridge.Cursor c) {
@@ -250,6 +342,7 @@ public final class Sql {
     public static synchronized void start(String text) {
         sql = text;
         params.clear();
+        setColumns.clear();
         row = null;
         rows = 0;
         ok();
@@ -298,10 +391,19 @@ public final class Sql {
 
     /** the prepared statement for key: the SQL text, or for a cursor its name and text (a cursor has its own) */
     private static Bridge.Statement statement(String key) throws Exception {
-        Bridge.Statement st = cache.get(key);
+        return statement(key, 0);
+    }
+
+    /** kind: 0 a statement, 1 a CALL, 2 a cursor's query (then the OPEN flags, shifted by 2) */
+    private static Bridge.Statement statement(String key, int kind) throws Exception {
+        Bridge.Statement st = cur.cache.get(key);
         if (st == null) {
-            st = session.prepare(sql);
-            cache.put(key, st);
+            if (kind == 1) st = cur.session.prepareCall(sql);
+            else if (kind >= 2) {
+                int f = kind >> 2;
+                st = f == 0 ? cur.session.prepare(sql) : cur.session.prepare(sql, (f & 1) != 0, (f & 2) != 0, (f & 4) != 0);
+            } else st = cur.session.prepare(sql);
+            cur.cache.put(key, st);
         }
         return st;
     }
@@ -319,6 +421,24 @@ public final class Sql {
         } catch (Exception e) {
             fail(e);
         }
+    }
+
+    /** CALL of a stored procedure: its output parameters go back to their host variables (see isOut) */
+    public static synchronized void call() {
+        if (code < 0 || !session()) return;
+        try {
+            Bridge.Statement st = statement("CALL\n" + sql, 1);
+            Bridge.Cursor r = st.run(params.toArray());
+            if (r != null) r.close();
+            row = st.outputs();
+        } catch (Exception e) {
+            fail(e);
+        }
+    }
+
+    /** after CALL: whether parameter k (1 is the first) is an output, that its host variable gets */
+    public static synchronized boolean isOut(int k) {
+        return row != null && code >= 0 && k <= row.length && row[k - 1] != Bridge.IN;
     }
 
     private static String firstWord(String s) {
@@ -363,18 +483,29 @@ public final class Sql {
 
     /** OPEN cursor: run its query with the host variables' values now */
     public static synchronized void open(String name) {
+        open(name, 0);
+    }
+
+    /** flags: 1 SCROLL, 2 FOR UPDATE (WHERE CURRENT OF can change its rows), 4 WITH HOLD */
+    public static synchronized void open(String name, int flags) {
         if (code < 0 || !session()) return;
         if (cursors.containsKey(name)) {
             error(-502, "24502", "cursor " + name + " is already open");
             return;
         }
         try {
-            Bridge.Cursor r = statement("CURSOR " + name + "\n" + sql).run(params.toArray());
+            Bridge.Cursor r = statement("CURSOR " + name + " " + flags + "\n" + sql, 2 + (flags << 2)).run(params.toArray());
             if (r == null) {
                 error(-1, "07005", "the statement of cursor " + name + " gives no rows");
                 return;
             }
-            cursors.put(name, r);
+            Open o = new Open();
+            o.rows = r;
+            o.conn = cur;
+            o.scroll = (flags & 1) != 0;
+            o.updatable = (flags & 2) != 0;
+            o.hold = (flags & 4) != 0;
+            cursors.put(name, o);
         } catch (Exception e) {
             fail(e);
         }
@@ -382,30 +513,86 @@ public final class Sql {
 
     /** FETCH cursor INTO ...: the next row (100 after the last) */
     public static synchronized void fetch(String name) {
+        fetch(name, "NEXT", 0);
+    }
+
+    /** FETCH how [n] FROM cursor (a SCROLL cursor's): PRIOR, FIRST, LAST, CURRENT, BEFORE, AFTER, ABSOLUTE n, RELATIVE n */
+    public static synchronized void fetch(String name, String how, long n) {
         start("");
-        Bridge.Cursor r = cursors.get(name);
-        if (r == null) {
+        Open o = cursors.get(name);
+        if (o == null) {
             error(-501, "24501", "cursor " + name + " is not open");
             return;
         }
         try {
-            if (r.next()) row = values(r);
-            else notFound();
+            boolean at = how.equals("NEXT") ? o.rows.next() : o.rows.move(how, n);
+            o.onRow = at;
+            if (at) row = values(o.rows);
+            else if (!how.equals("BEFORE") && !how.equals("AFTER")) notFound();
+        } catch (Exception e) {
+            o.onRow = false;
+            fail(e);
+        }
+    }
+
+    /** UPDATE ... SET column = value WHERE CURRENT OF: the column, whose value is the next one bound */
+    public static synchronized void setColumn(String column) {
+        setColumns.add(column);
+    }
+
+    /** UPDATE ... WHERE CURRENT OF cursor */
+    public static synchronized void updateCurrent(String name) {
+        Open o = positioned(name);
+        if (o == null) return;
+        try {
+            o.rows.update(setColumns.toArray(new String[0]), params.toArray());
+            rows = 1;
         } catch (Exception e) {
             fail(e);
         }
     }
 
+    /** DELETE ... WHERE CURRENT OF cursor: the cursor is then before the next row */
+    public static synchronized void deleteCurrent(String name) {
+        Open o = positioned(name);
+        if (o == null) return;
+        try {
+            o.rows.delete();
+            o.onRow = false;
+            rows = 1;
+        } catch (Exception e) {
+            fail(e);
+        }
+    }
+
+    private static Open positioned(String name) {
+        if (code < 0) return null;
+        Open o = cursors.get(name);
+        if (o == null) {
+            error(-501, "24501", "cursor " + name + " is not open");
+            return null;
+        }
+        if (!o.updatable) {
+            error(-510, "42828", "cursor " + name + " is not declared FOR UPDATE, so WHERE CURRENT OF cannot change its rows");
+            return null;
+        }
+        if (!o.onRow) {
+            error(-508, "24504", "cursor " + name + " is not positioned on a row");
+            return null;
+        }
+        return o;
+    }
+
     /** CLOSE cursor */
     public static synchronized void close(String name) {
         start("");
-        Bridge.Cursor r = cursors.remove(name);
-        if (r == null) {
+        Open o = cursors.remove(name);
+        if (o == null) {
             error(-501, "24501", "cursor " + name + " is not open");
             return;
         }
         try {
-            r.close();
+            o.rows.close();
         } catch (Exception e) {
             fail(e);
         }
@@ -438,6 +625,7 @@ public final class Sql {
      */
     public static synchronized boolean got(int col, boolean indicator) {
         if (row == null || code < 0) return false;
+        if (col <= row.length && row[col - 1] == Bridge.IN) return false;
         if (col > row.length) {
             error(-1, "07001", "INTO names more host variables than the " + row.length + " column(s) the statement gives");
             return false;

@@ -1,2 +1,2 @@
-err_sql.pli:7: error: EXEC SQL: WHERE CURRENT OF (a positioned UPDATE or DELETE) is not supported; select the row's key in the cursor and use it in the WHERE clause
+err_sql.pli:7: error: EXEC SQL: in a positioned UPDATE, n can be set to a host variable, a constant or NULL (not an expression: n + 1)
 [exit 1]

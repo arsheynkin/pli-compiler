@@ -57,6 +57,18 @@ public final class JdbcBridge implements Bridge {
         }
 
         @Override
+        public Statement prepare(String sql, boolean scroll, boolean updatable, boolean hold) throws SQLException {
+            return new JStatement(c.prepareStatement(sql, scroll ? ResultSet.TYPE_SCROLL_INSENSITIVE : ResultSet.TYPE_FORWARD_ONLY,
+                    updatable ? ResultSet.CONCUR_UPDATABLE : ResultSet.CONCUR_READ_ONLY,
+                    hold ? ResultSet.HOLD_CURSORS_OVER_COMMIT : ResultSet.CLOSE_CURSORS_AT_COMMIT));
+        }
+
+        @Override
+        public Statement prepareCall(String sql) throws SQLException {
+            return new JCall(c.prepareCall(sql));
+        }
+
+        @Override
         public void autoCommit(boolean on) throws SQLException {
             c.setAutoCommit(on);
         }
@@ -77,7 +89,62 @@ public final class JdbcBridge implements Bridge {
         }
     }
 
-    private static final class JStatement implements Statement {
+    /**
+     * CALL: the parameters the database says are OUT or INOUT are registered as outputs (with the type it
+     * gives them); one whose mode it does not know is an input.
+     */
+    private static final class JCall extends JStatement {
+        final java.sql.CallableStatement cs;
+        int[] modes, types;
+
+        JCall(java.sql.CallableStatement cs) {
+            super(cs);
+            this.cs = cs;
+        }
+
+        @Override
+        public Cursor run(Object[] params) throws SQLException {
+            if (modes == null) {
+                modes = new int[params.length];
+                types = new int[params.length];
+                try {
+                    java.sql.ParameterMetaData md = cs.getParameterMetaData();
+                    for (int i = 0; i < params.length && i < md.getParameterCount(); i++) {
+                        modes[i] = md.getParameterMode(i + 1);
+                        types[i] = md.getParameterType(i + 1);
+                    }
+                } catch (SQLException | UnsupportedOperationException e) {
+                    // modes not known: all inputs
+                }
+            }
+            for (int i = 0; i < params.length; i++) {
+                boolean out = modes[i] == java.sql.ParameterMetaData.parameterModeOut
+                        || modes[i] == java.sql.ParameterMetaData.parameterModeInOut;
+                if (modes[i] != java.sql.ParameterMetaData.parameterModeOut) {
+                    if (params[i] == null) cs.setNull(i + 1, Types.NULL);
+                    else cs.setObject(i + 1, params[i]);
+                }
+                if (out) cs.registerOutParameter(i + 1, types[i] == 0 ? Types.VARCHAR : types[i]);
+            }
+            return cs.execute() ? new JCursor(cs.getResultSet()) : null;
+        }
+
+        @Override
+        public Object[] outputs() throws SQLException {
+            if (modes == null) return null;
+            Object[] v = new Object[modes.length];
+            boolean any = false;
+            for (int i = 0; i < v.length; i++) {
+                boolean out = modes[i] == java.sql.ParameterMetaData.parameterModeOut
+                        || modes[i] == java.sql.ParameterMetaData.parameterModeInOut;
+                v[i] = out ? cs.getObject(i + 1) : IN;
+                any |= out;
+            }
+            return any ? v : null;
+        }
+    }
+
+    private static class JStatement implements Statement {
         final PreparedStatement ps;
 
         JStatement(PreparedStatement ps) {
@@ -130,6 +197,36 @@ public final class JdbcBridge implements Bridge {
         @Override
         public boolean next() throws SQLException {
             return rs.next();
+        }
+
+        @Override
+        public boolean move(String how, long n) throws SQLException {
+            switch (how) {
+                case "NEXT": return rs.next();
+                case "PRIOR": return rs.previous();
+                case "FIRST": return rs.first();
+                case "LAST": return rs.last();
+                case "CURRENT": return rs.getRow() != 0;
+                case "BEFORE": rs.beforeFirst(); return false;
+                case "AFTER": rs.afterLast(); return false;
+                case "ABSOLUTE": return rs.absolute((int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, n)));
+                case "RELATIVE": return rs.relative((int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, n)));
+                default: throw new SQLException("FETCH " + how + " is not known");
+            }
+        }
+
+        @Override
+        public void update(String[] columns, Object[] values) throws SQLException {
+            for (int i = 0; i < columns.length; i++) {
+                if (values[i] == null) rs.updateNull(columns[i]);
+                else rs.updateObject(columns[i], values[i]);
+            }
+            rs.updateRow();
+        }
+
+        @Override
+        public void delete() throws SQLException {
+            rs.deleteRow();
         }
 
         @Override

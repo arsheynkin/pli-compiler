@@ -18,6 +18,12 @@ package pli.db;
  * times, java.time values, java.sql.Clob; anything else is taken by its toString().
  */
 public interface Bridge {
+    /** in {@link Statement#outputs()}: a parameter that is an input only */
+    Object IN = new Object() {
+        @Override
+        public String toString() { return "IN"; }
+    };
+
     /** whether this bridge serves the URL */
     boolean accepts(String url);
 
@@ -28,6 +34,22 @@ public interface Bridge {
     interface Session {
         /** an SQL statement, with ? for its parameters */
         Statement prepare(String sql) throws Exception;
+
+        /**
+         * A query for a cursor (EXEC SQL): scroll, its rows can be read in any order ({@link Cursor#move});
+         * updatable, its current row can be changed ({@link Cursor#update}, {@link Cursor#delete}); hold, it
+         * stays open after COMMIT. A bridge that has none of these needs only {@link #prepare(String)}.
+         */
+        default Statement prepare(String sql, boolean scroll, boolean updatable, boolean hold) throws Exception {
+            if (scroll) throw new UnsupportedOperationException("this database bridge has no scrollable cursors");
+            if (updatable) throw new UnsupportedOperationException("this database bridge has no updatable cursors (WHERE CURRENT OF)");
+            return prepare(sql);
+        }
+
+        /** CALL of a stored procedure: its output parameters are given by {@link Statement#outputs()} */
+        default Statement prepareCall(String sql) throws Exception {
+            return prepare(sql);
+        }
 
         void autoCommit(boolean on) throws Exception;
 
@@ -48,6 +70,14 @@ public interface Bridge {
         /** after a run that gave no rows: the number of rows it changed (-1: not known) */
         long updateCount() throws Exception;
 
+        /**
+         * After a run of a CALL ({@link Session#prepareCall}): the value of each parameter, {@link Bridge#IN} for
+         * one that is an input only. null: none is an output.
+         */
+        default Object[] outputs() throws Exception {
+            return null;
+        }
+
         void close() throws Exception;
     }
 
@@ -60,6 +90,25 @@ public interface Bridge {
 
         /** move to the next row: false when there are no more */
         boolean next() throws Exception;
+
+        /**
+         * FETCH of a scrollable cursor: how is NEXT, PRIOR, FIRST, LAST, CURRENT, BEFORE, AFTER, ABSOLUTE or
+         * RELATIVE (n: the row for the last two). False when there is no row there (always for BEFORE and AFTER).
+         */
+        default boolean move(String how, long n) throws Exception {
+            if (how.equals("NEXT")) return next();
+            throw new UnsupportedOperationException("this database bridge has no scrollable cursors (FETCH " + how + ")");
+        }
+
+        /** UPDATE ... WHERE CURRENT OF: the columns of the current row get these values (null: SQL NULL) */
+        default void update(String[] columns, Object[] values) throws Exception {
+            throw new UnsupportedOperationException("this database bridge has no updatable cursors (WHERE CURRENT OF)");
+        }
+
+        /** DELETE ... WHERE CURRENT OF: the current row is deleted */
+        default void delete() throws Exception {
+            throw new UnsupportedOperationException("this database bridge has no updatable cursors (WHERE CURRENT OF)");
+        }
 
         /** the value in column col of the current row; null for SQL NULL */
         Object get(int col) throws Exception;

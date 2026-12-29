@@ -1,0 +1,47 @@
+ /* EXEC SQL: CALL with OUT and INOUT parameters, and cursors, in Apache Derby (stored procedures: java/plitest/SqlProcs.java) */
+ SQLDERBY: PROC OPTIONS(MAIN);
+   EXEC SQL INCLUDE SQLCA;
+   DCL (AMT, TOT, CNT, ID) FIXED BIN(31), NAME CHAR(10) VAR, NI FIXED BIN(15);
+   EXEC SQL CONNECT TO 'jdbc:derby:memory:procs;create=true';
+   EXEC SQL CREATE PROCEDURE add_tax(IN amt INT, OUT tot INT, INOUT cnt INT)
+     PARAMETER STYLE JAVA LANGUAGE JAVA NO SQL EXTERNAL NAME 'plitest.SqlProcs.addTax';
+   EXEC SQL CREATE PROCEDURE name_of(IN id INT, OUT name VARCHAR(10))
+     PARAMETER STYLE JAVA LANGUAGE JAVA NO SQL EXTERNAL NAME 'plitest.SqlProcs.nameOf';
+   AMT = 250; TOT = -1; CNT = 7;
+   EXEC SQL CALL add_tax(:AMT, :TOT, :CNT);
+   PUT SKIP LIST('add_tax', SQLCODE, AMT, TOT, CNT);
+   EXEC SQL CALL add_tax(100, :TOT, :CNT);
+   PUT SKIP LIST('again', SQLCODE, TOT, CNT);
+   ID = 3;
+   EXEC SQL CALL name_of(:ID, :NAME :NI);
+   PUT SKIP LIST('name_of 3', NAME, NI);
+   ID = 0; NAME = 'kept';
+   EXEC SQL CALL name_of(:ID, :NAME :NI);
+   PUT SKIP LIST('name_of 0', NAME, NI);
+   EXEC SQL CALL name_of(:ID, :NAME);
+   PUT SKIP LIST('NULL without an indicator', SQLCODE);
+   EXEC SQL CALL no_such(:ID);
+   PUT SKIP LIST('no such procedure', SQLCODE < 0, SQLSTATE);
+
+   /* scrollable and updatable cursors in Derby too */
+   EXEC SQL CREATE TABLE t (id INT PRIMARY KEY, name VARCHAR(10));
+   DO ID = 1 TO 3;
+     EXEC SQL INSERT INTO t VALUES (:ID, 'x');
+   END;
+   EXEC SQL DECLARE c SCROLL CURSOR FOR SELECT id FROM t ORDER BY id;
+   EXEC SQL OPEN c;
+   EXEC SQL FETCH LAST FROM c INTO :ID; PUT SKIP LIST('LAST', ID);
+   EXEC SQL FETCH ABSOLUTE 1 FROM c INTO :ID; PUT SKIP LIST('ABSOLUTE 1', ID);
+   EXEC SQL CLOSE c;
+   EXEC SQL DECLARE u CURSOR FOR SELECT id, name FROM t FOR UPDATE OF name;
+   EXEC SQL OPEN u;
+   DO WHILE ('1'B);
+     EXEC SQL FETCH u INTO :ID, :NAME;
+     IF SQLCODE ^= 0 THEN LEAVE;
+     IF ID = 2 THEN EXEC SQL UPDATE t SET name = 'two' WHERE CURRENT OF u;
+     IF ID = 3 THEN EXEC SQL DELETE FROM t WHERE CURRENT OF u;
+   END;
+   EXEC SQL CLOSE u;
+   EXEC SQL SELECT COUNT(*) INTO :CNT FROM t; PUT SKIP LIST('rows', CNT);
+   EXEC SQL SELECT name INTO :NAME FROM t WHERE id = 2; PUT SKIP LIST('row 2', NAME);
+ END SQLDERBY;

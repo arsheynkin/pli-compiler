@@ -1,0 +1,11 @@
+add_tax                 0                       250                     275                     8
+again                   0                       110                     9
+name_of 3               item3                   0
+name_of 0               kept                    -1
+NULL without an indicator                       -305
+no such procedure       '1'B                    42Y03
+LAST                    3
+ABSOLUTE 1              1
+rows                    2
+row 2                   two
+[exit 0]

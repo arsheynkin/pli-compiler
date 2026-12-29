@@ -651,6 +651,16 @@ EXEC SQL COMMIT;
   * `SELECT ... INTO`, `INSERT`, `UPDATE`, `DELETE` and the other statements that give
     no rows, such as `CREATE TABLE`.
   * Cursors: `DECLARE c CURSOR FOR`, `OPEN`, `FETCH [NEXT] [FROM] ... INTO`, `CLOSE`.
+    `WITH HOLD` keeps a cursor open after `COMMIT`.
+  * Scrollable cursors: `DECLARE c SCROLL CURSOR FOR`, then `FETCH PRIOR`, `FIRST`,
+    `LAST`, `CURRENT`, `ABSOLUTE n` and `RELATIVE n` (`n` an integer or a host variable),
+    and `FETCH BEFORE` or `AFTER` to move without reading a row.
+  * Positioned changes: `UPDATE t SET col = value, ... WHERE CURRENT OF c` and `DELETE
+    FROM t WHERE CURRENT OF c`, for a cursor whose `SELECT` ends `FOR UPDATE [OF ...]`.
+    The row is changed through the cursor (a JDBC updatable result set), so a value is a
+    host variable, a constant or `NULL`, not an SQL expression.
+  * `CALL proc(...)`: the host variables that the database says are `OUT` or `INOUT`
+    parameters get their values back, with indicators for `NULL`.
   * `COMMIT` and `ROLLBACK`.
   * Dynamic SQL: `PREPARE s FROM :text`, `EXECUTE s USING ...`, `EXECUTE IMMEDIATE`, and a
     cursor `FOR s` opened `USING ...`.
@@ -668,7 +678,9 @@ EXEC SQL COMMIT;
 * **Errors** do not raise a condition. They set the SQLCA, as DB2 does:
   * SQLCODE is 100 for no row, including an `UPDATE` or `DELETE` that changes none.
   * DB2's own numbers are used for the errors found here: -305, -811 (more than one row),
-    -501 and -502 (a cursor that is not open, or already open).
+    -501 and -502 (a cursor that is not open, or already open), -508 and -510 (`WHERE
+    CURRENT OF` a cursor that is not on a row, or not `FOR UPDATE`), and -842, -843 and
+    -900 for connections.
   * Other errors give the database's error code, made negative.
   * SQLSTATE, SQLERRM and SQLERRD(3), the rows changed, are set too.
 * **The connection** is made by `CONNECT TO :url [USER :u USING :p]`. Without one, it is
@@ -677,13 +689,15 @@ EXEC SQL COMMIT;
   * Statements form a unit of work, as on DB2. When the program ends, the work is
     committed, or rolled back if the program ended with an error.
   * `CONNECT RESET` and `DISCONNECT` commit and close the connection.
-* **Not supported:**
-  * `WHERE CURRENT OF` (positioned `UPDATE` and `DELETE`).
-  * Scrollable cursors.
-  * The SQLDA, so `DESCRIBE` and `USING DESCRIPTOR`.
-  * Several connections at once, and stored procedures' output parameters.
+  * **Several connections:** `CONNECT TO :url AS name` opens another one, as DB2's type
+    2 connections do, and makes it current. `SET CONNECTION name` chooses the current
+    one. `DISCONNECT` or `RELEASE` with `name`, `CURRENT` or `ALL` ends one or all.
+    `COMMIT` and `ROLLBACK` apply to every connection. A `CONNECT` without `AS`
+    replaces the current connection, as before.
+* **Not supported:** the SQLDA, so `DESCRIBE`, `PREPARE ... INTO` and `USING DESCRIPTOR`.
 
-`tests/sql_h2.pli` and `tests/sql_more.pli` run against H2.
+`tests/sql_h2.pli`, `tests/sql_more.pli` and `tests/sql_cursors.pli` run against H2, and
+`tests/sql_derby.pli` against Apache Derby, for stored procedures with `OUT` parameters.
 
 ### HTTP and REST (PLIHTTP)
 

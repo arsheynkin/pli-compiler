@@ -366,6 +366,8 @@ BUILT-IN FUNCTIONS   (Help > Built-in Functions, Shift+F1: each one described, w
                EXEC SQL SELECT a, b INTO :A, :B :BI FROM t WHERE k = :K;   IF SQLCODE = 100 ...
                EXEC SQL DECLARE C CURSOR FOR SELECT ...;  OPEN C;  FETCH C INTO :S;  CLOSE C;
                EXEC SQL WHENEVER SQLERROR GO TO L;   COMMIT;  ROLLBACK;  PREPARE/EXECUTE [IMMEDIATE]
+               DECLARE C SCROLL CURSOR ...;  FETCH PRIOR | FIRST | LAST | ABSOLUTE n | RELATIVE n FROM C
+               UPDATE t SET c = :V WHERE CURRENT OF C;   CALL proc(:IN, :OUT);   CONNECT TO :U AS name
                no CONNECT: PLISQL_URL, PLISQL_USER, PLISQL_PASSWORD (environment variables)
    SQL:        %INCLUDE PLIDB;   C = DB_CONNECT('jdbc:...', user, pw);   N = DB_EXEC(C, sql);
                S = DB_PREPARE(C, 'SELECT ... WHERE x = ?');  CALL DB_BIND(S, 1, v);  R = DB_QUERY(S);

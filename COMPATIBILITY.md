@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 164 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 166 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -169,7 +169,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 
 * **The SQL goes to the database as written**, so it must be in that database's
   dialect, not necessarily DB2's.
-* **SQLCODE** has DB2's numbers for 100, -305, -811, -501 and -502. For other errors it
+* **SQLCODE** has DB2's numbers for 100, -305, -811, -501, -502, -508, -510, -842, -843
+  and -900. For other errors it
   is the database's own error code made negative, so it differs from DB2's. Test
   SQLSTATE, or `SQLCODE < 0`.
 * **A `CHAR` host variable loses its trailing blanks** when it is used as a value, so that
@@ -178,13 +179,23 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   that does not hold a number raises `CONVERSION`, where DB2 gives an SQLCODE.
 * Host variables are found by name, as IBM's preprocessor finds them, so a host
   structure must be declared before the statement that uses it.
+* **Positioned `UPDATE` changes the row through the cursor** (a JDBC updatable result
+  set), not by sending the statement: a column can be set to a host variable, a
+  constant or `NULL`, but not to an SQL expression such as `n + 1`. The cursor must be
+  declared `FOR UPDATE`, and the database must allow the query to be updatable (for
+  most, one table and its key).
+* **A scrollable cursor is insensitive**: `SENSITIVE` is accepted, but the cursor does not
+  see changes made after it was opened.
+* **`CALL` finds the output parameters by asking the database** (JDBC parameter metadata).
+  A database that does not say treats them all as inputs.
+* **Several connections** follow DB2's type 2 rules, with ANSI's `CONNECT TO ... AS name`
+  to name them (a DB2 location name is a URL here). `RELEASE` ends a connection at once,
+  after committing it, not at the next `COMMIT`.
 
 ## Not supported
 
 * **Embedded statements:** `EXEC CICS` and `EXEC DLI`.
-* **In `EXEC SQL`:** `WHERE CURRENT OF` (positioned `UPDATE` and `DELETE`), scrollable
-  cursors, the SQLDA (`DESCRIBE`, `USING DESCRIPTOR`), several connections at once, and
-  output parameters of stored procedures.
+* **In `EXEC SQL`:** the SQLDA (`DESCRIBE`, `PREPARE ... INTO`, `USING DESCRIPTOR`).
 * **IBM services:** `PLITDLI` and `CEETDLI`, and
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.

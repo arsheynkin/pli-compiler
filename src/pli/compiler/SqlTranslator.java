@@ -32,6 +32,12 @@ final class SqlTranslator {
         List<Host> in = new ArrayList<>();
         /** DECLARE c CURSOR FOR s: the prepared statement */
         String stmt;
+        /** SCROLL; FOR UPDATE (UPDATE and DELETE WHERE CURRENT OF can change its rows); WITH HOLD */
+        boolean scroll, updatable, hold;
+
+        int flags() {
+            return (scroll ? 1 : 0) | (updatable ? 2 : 0) | (hold ? 4 : 0);
+        }
     }
 
     private final Map<String, Cursor> cursors = new HashMap<>();
@@ -347,9 +353,20 @@ final class SqlTranslator {
             case "CONNECT":
                 return connect(s, w, at, line);
             case "DISCONNECT":
-            case "RELEASE":
-                o.append("CALL PLISQL$DISCONNECT(); ");
+            case "RELEASE": {
+                // DISCONNECT [name | :host | CURRENT | ALL [SQL]]
+                List<String> rest = new ArrayList<>(w.subList(1, w.size()));
+                if (!rest.isEmpty() && rest.get(rest.size() - 1).equals("SQL")) rest.remove(rest.size() - 1);
+                String tail = s.substring(at.get(0)[1]).trim().replaceFirst("(?i)\\s*\\bSQL$", "");
+                if (tail.isEmpty() || rest.size() == 1 && rest.get(0).equals("CURRENT"))
+                    o.append("CALL PLISQL$DISCONNECT(); ");
+                else if (tail.startsWith(":")) o.append("CALL PLISQL$DISCONNECT(").append(operand(tail, verb, line).ref).append("); ");
+                else if (rest.size() == 1 && tail.equalsIgnoreCase(rest.get(0))) o.append("CALL PLISQL$DISCONNECT(").append(str(rest.get(0))).append("); ");
+                else throw err(line, "expected " + verb + " [connection-name | CURRENT | ALL]");
                 return finish(o);
+            }
+            case "CALL":
+                return call(s, line);
             case "PREPARE":
                 return prepare(s, w, at, line);
             case "EXECUTE":
@@ -365,6 +382,13 @@ final class SqlTranslator {
                 return query(hostVars(s.substring(0, at.get(k)[0]), line), into, line);
             }
             case "SET":
+                if (w.size() >= 2 && w.get(1).equals("CONNECTION")) {
+                    String tail = s.substring(at.get(1)[1]).trim();
+                    if (tail.startsWith(":")) o.append("CALL PLISQL$SETCONNECTION(").append(operand(tail, "SET CONNECTION", line).ref).append("); ");
+                    else if (w.size() == 3 && tail.equalsIgnoreCase(w.get(2))) o.append("CALL PLISQL$SETCONNECTION(").append(str(w.get(2))).append("); ");
+                    else throw err(line, "expected SET CONNECTION connection-name");
+                    return finish(o);
+                }
                 if (s.length() > 4 && s.substring(3).trim().startsWith(":")) {
                     // SET :x = expression: the value of VALUES (expression)
                     int eq = s.indexOf('=');
@@ -376,15 +400,100 @@ final class SqlTranslator {
             default:
                 break;
         }
-        if (w.contains("CURRENT") && w.indexOf("CURRENT") > 0 && w.get(w.indexOf("CURRENT") - 1).equals("WHERE")
-                && w.indexOf("CURRENT") + 1 < w.size() && w.get(w.indexOf("CURRENT") + 1).equals("OF"))
-            throw err(line, "WHERE CURRENT OF (a positioned UPDATE or DELETE) is not supported; select the row's key in the"
-                    + " cursor and use it in the WHERE clause");
+        int wc = w.indexOf("CURRENT");
+        if (wc > 0 && w.get(wc - 1).equals("WHERE") && wc + 1 < w.size() && w.get(wc + 1).equals("OF"))
+            return positioned(s, w, at, wc, line);
         // INSERT, UPDATE, DELETE, CREATE, ...: run it as the database has it
         Text t = hostVars(s, line);
         o.append("CALL PLISQL$START(").append(str(t.sql.toString())).append("); ");
         bind(o, t.hosts);
         o.append("CALL PLISQL$EXEC(); ");
+        return finish(o);
+    }
+
+    /**
+     * UPDATE table SET column = value, ... WHERE CURRENT OF cursor, DELETE FROM table WHERE CURRENT OF cursor:
+     * through the cursor's rows (it must be declared FOR UPDATE). A value is a host variable, a constant or
+     * NULL, since the row is changed where the program has it, not by the database's SQL.
+     */
+    private String positioned(String s, List<String> w, List<int[]> at, int wc, int line) {
+        String verb = w.get(0);
+        if (wc + 3 != w.size()) throw err(line, "expected WHERE CURRENT OF cursor-name at the end of the " + verb);
+        String name = w.get(wc + 2);
+        Cursor c = cursor(name, line);
+        if (!c.updatable)
+            throw err(line, "WHERE CURRENT OF " + name + " needs a cursor declared with FOR UPDATE (DECLARE " + name
+                    + " CURSOR FOR SELECT ... FOR UPDATE)");
+        StringBuilder o = new StringBuilder();
+        if (verb.equals("DELETE")) {
+            o.append("CALL PLISQL$START(''); CALL PLISQL$DELETECURRENT(").append(str(name)).append("); ");
+            return finish(o);
+        }
+        if (!verb.equals("UPDATE")) throw err(line, "WHERE CURRENT OF is for UPDATE and DELETE");
+        int set = w.indexOf("SET");
+        if (set < 0 || set > wc) throw err(line, "expected UPDATE table SET column = value, ... WHERE CURRENT OF " + name);
+        String list = s.substring(at.get(set)[1], at.get(wc - 1)[0]);
+        o.append("CALL PLISQL$START(''); ");
+        for (String item : splitTop(list)) {
+            int eq = item.indexOf('=');
+            String col = eq < 0 ? "" : item.substring(0, eq).trim();
+            if (!col.matches("[A-Za-z_$#@][A-Za-z0-9_$#@]*"))
+                throw err(line, "expected column = value in the SET of a positioned UPDATE, not " + item.trim());
+            String v = item.substring(eq + 1).trim();
+            o.append("CALL PLISQL$SETCOLUMN(").append(str(col.toUpperCase(Locale.ROOT))).append("); ");
+            if (v.equalsIgnoreCase("NULL")) o.append("CALL PLISQL$INNULL(); ");
+            else if (v.matches("[+-]?(\\d+\\.?\\d*|\\.\\d+)([Ee][+-]?\\d+)?") || v.matches("'([^']|'')*'"))
+                o.append("CALL PLISQL$IN(").append(v).append("); ");
+            else if (v.startsWith(":")) {
+                List<Host> hs = new ArrayList<>();
+                hs.add(operand(v, "the value of " + col, line));
+                bind(o, hs);
+            } else {
+                throw err(line, "in a positioned UPDATE, " + col + " can be set to a host variable, a constant or NULL"
+                        + " (not an expression: " + v + ")");
+            }
+        }
+        o.append("CALL PLISQL$UPDATECURRENT(").append(str(name)).append("); ");
+        return finish(o);
+    }
+
+    /** s split at its commas that are outside parentheses and strings */
+    private static List<String> splitTop(String s) {
+        List<String> out = new ArrayList<>();
+        int depth = 0, from = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\'') {
+                int j = s.indexOf('\'', i + 1);
+                while (j >= 0 && j + 1 < s.length() && s.charAt(j + 1) == '\'') j = s.indexOf('\'', j + 2);
+                i = j < 0 ? s.length() : j;
+            } else if (c == '(') depth++;
+            else if (c == ')') depth--;
+            else if (c == ',' && depth == 0) {
+                out.add(s.substring(from, i));
+                from = i + 1;
+            }
+        }
+        out.add(s.substring(from));
+        return out;
+    }
+
+    /** CALL procedure [(arguments)]: the host variables that are output parameters get their values back */
+    private String call(String s, int line) {
+        Text t = hostVars(s, line);
+        StringBuilder o = new StringBuilder();
+        o.append("CALL PLISQL$START(").append(str(t.sql.toString())).append("); ");
+        bind(o, t.hosts);
+        o.append("CALL PLISQL$CALL(); ");
+        for (int k = 0; k < t.hosts.size(); k++) {
+            Host h = t.hosts.get(k);
+            int col = k + 1;
+            o.append("IF PLISQL$ISOUT(").append(col).append(") THEN DO; ");
+            o.append("IF PLISQL$GOT(").append(col).append(h.ind != null ? ", '1'B" : ", '0'B").append(") THEN ")
+                    .append(h.ref).append(" = PLISQL$STR(").append(col).append("); ");
+            if (h.ind != null) o.append("IF PLISQL$CODE() >= 0 THEN ").append(h.ind).append(" = PLISQL$IND(").append(col).append("); ");
+            o.append("END; ");
+        }
         return finish(o);
     }
 
@@ -425,10 +534,25 @@ final class SqlTranslator {
     private String declare(String s, List<String> w, List<int[]> at, int line) {
         if (w.size() >= 3 && w.get(2).equals("TABLE")) return ";"; // documentation for the precompiler
         if (w.size() >= 2 && w.get(w.size() - 1).equals("STATEMENT")) return ";";
-        if (w.size() >= 4 && w.get(2).equals("CURSOR")) {
+        int cu = w.indexOf("CURSOR");
+        if (cu >= 2 && w.size() >= cu + 2) {
             int f = w.indexOf("FOR");
             if (f < 0 || f + 1 >= w.size()) throw err(line, "expected DECLARE cursor-name CURSOR FOR select-statement");
             Cursor c = new Cursor();
+            // DECLARE c [INSENSITIVE | SENSITIVE [STATIC | DYNAMIC] | ASENSITIVE] [NO] SCROLL CURSOR
+            // [WITH HOLD | WITHOUT HOLD] [WITH RETURN ... | WITHOUT RETURN] FOR ...
+            for (int k = 2; k < cu; k++) {
+                String x = w.get(k);
+                if (x.equals("SCROLL")) c.scroll = !(k > 2 && w.get(k - 1).equals("NO"));
+                else if (!x.matches("INSENSITIVE|SENSITIVE|ASENSITIVE|STATIC|DYNAMIC|NO"))
+                    throw err(line, "expected DECLARE " + w.get(1) + " [INSENSITIVE | SENSITIVE] [SCROLL] CURSOR ..., not " + x);
+            }
+            for (int k = cu + 1; k < f; k++) {
+                String x = w.get(k);
+                if (x.equals("HOLD")) c.hold = w.get(k - 1).equals("WITH");
+                else if (!x.matches("WITH|WITHOUT|RETURN|TO|CALLER|CLIENT|ROWSET|POSITIONING"))
+                    throw err(line, "expected WITH HOLD or WITH RETURN after CURSOR, not " + x);
+            }
             String q = s.substring(at.get(f)[1]).trim();
             if (f + 2 == w.size() && !w.get(f + 1).equals("SELECT") && !w.get(f + 1).equals("VALUES")
                     && !w.get(f + 1).equals("WITH")) {
@@ -439,7 +563,10 @@ final class SqlTranslator {
                     throw err(line, "the SELECT of a cursor has no INTO: name the host variables on FETCH");
                 c.sql = t.sql.toString();
                 c.in = t.hosts;
+                // FOR UPDATE [OF columns]: its rows can be changed through the cursor
+                c.updatable = c.sql.matches("(?is).*\\bFOR\\s+UPDATE\\b.*");
             }
+            if (c.stmt != null) c.updatable = true; // a prepared statement: perhaps FOR UPDATE (the database says, if not)
             cursors.put(w.get(1), c);
             return ";";
         }
@@ -462,26 +589,50 @@ final class SqlTranslator {
         if (c.stmt != null) o.append("CALL PLISQL$STARTPREPARED(").append(str(c.stmt)).append("); ");
         else o.append("CALL PLISQL$START(").append(str(c.sql)).append("); ");
         bind(o, c.stmt != null ? using : c.in);
-        o.append("CALL PLISQL$OPEN(").append(str(name)).append("); ");
+        o.append("CALL PLISQL$OPEN(").append(str(name));
+        if (c.flags() != 0) o.append(", ").append(c.flags());
+        o.append("); ");
         return finish(o);
     }
 
+    private static final String ORIENTATIONS = "NEXT|PRIOR|FIRST|LAST|CURRENT|BEFORE|AFTER|ABSOLUTE|RELATIVE";
+
+    /** FETCH [orientation] [FROM] cursor [INTO :host-variable, ...] */
     private String fetch(String s, List<String> w, List<int[]> at, int line) {
         int k = 1;
-        if (k < w.size() && w.get(k).equals("NEXT")) k++;
-        else if (k < w.size() && w.get(k).matches("PRIOR|FIRST|LAST|CURRENT|BEFORE|AFTER|ABSOLUTE|RELATIVE|SENSITIVE|INSENSITIVE"))
-            throw err(line, "FETCH " + w.get(k) + " (a scrollable cursor) is not supported; only FETCH [NEXT]");
+        String how = "NEXT", n = "0";
+        if (k < w.size() && w.get(k).matches("SENSITIVE|INSENSITIVE")) k++;
+        if (k < w.size() && w.get(k).matches(ORIENTATIONS) && k + 1 < w.size()) {
+            how = w.get(k++);
+            if (how.equals("ABSOLUTE") || how.equals("RELATIVE")) {
+                // the row: an integer constant or a host variable, before FROM or the cursor's name
+                int from = at.get(k - 1)[1], to = k < w.size() ? at.get(k)[0] : s.length();
+                String num = s.substring(from, to).trim();
+                if (num.isEmpty() && k < w.size()) throw err(line, "FETCH " + how + " needs the row: an integer or a host variable");
+                if (num.startsWith(":")) n = operand(num, "the row of FETCH " + how, line).ref;
+                else if (num.matches("[+-]?\\d+")) n = num;
+                else throw err(line, "FETCH " + how + " needs the row: an integer or a host variable, not " + num);
+            }
+        }
         if (k < w.size() && w.get(k).equals("FROM")) k++;
         if (k >= w.size()) throw err(line, "expected FETCH cursor-name INTO :host-variable, ...");
         String name = w.get(k);
-        cursor(name, line);
+        Cursor c = cursor(name, line);
+        if (!how.equals("NEXT") && !c.scroll)
+            throw err(line, "FETCH " + how + " needs a scrollable cursor: DECLARE " + name + " SCROLL CURSOR FOR ...");
         int i = w.indexOf("INTO");
-        if (i != k + 1) throw err(line, "expected FETCH " + name + " INTO :host-variable, ...");
-        Text into = hostVars(s.substring(at.get(i)[1]), line);
-        if (into.hosts.isEmpty()) throw err(line, "INTO names no host variables");
+        boolean noRow = how.equals("BEFORE") || how.equals("AFTER");
+        if (noRow && i >= 0) throw err(line, "FETCH " + how + " positions the cursor, so it has no INTO");
+        if (!noRow && i != k + 1) throw err(line, "expected FETCH " + name + " INTO :host-variable, ...");
+        if (noRow && k + 1 != w.size()) throw err(line, "expected FETCH " + how + " FROM " + name);
         StringBuilder o = new StringBuilder();
-        o.append("CALL PLISQL$FETCH(").append(str(name)).append("); ");
-        into(o, into.hosts);
+        if (how.equals("NEXT")) o.append("CALL PLISQL$FETCH(").append(str(name)).append("); ");
+        else o.append("CALL PLISQL$FETCH(").append(str(name)).append(", ").append(str(how)).append(", BINARY(").append(n).append(", 63)); ");
+        if (!noRow) {
+            Text into = hostVars(s.substring(at.get(i)[1]), line);
+            if (into.hosts.isEmpty()) throw err(line, "INTO names no host variables");
+            into(o, into.hosts);
+        }
         return finish(o);
     }
 
@@ -519,14 +670,27 @@ final class SqlTranslator {
         }
         if (w.size() < 2 || !w.get(1).equals("TO") || at.size() < 2)
             throw err(line, "expected CONNECT TO :url [USER :user USING :password] (or CONNECT RESET)");
-        int u = w.indexOf("USER"), p = w.indexOf("USING");
-        String target = s.substring(at.get(1)[1], u > 0 ? at.get(u)[0] : s.length());
+        int u = w.indexOf("USER"), p = w.indexOf("USING"), as = w.indexOf("AS");
+        if (as > 0 && u > 0 && as > u) throw err(line, "expected CONNECT TO :url AS name USER :user USING :password");
+        String target = s.substring(at.get(1)[1], as > 0 ? at.get(as)[0] : u > 0 ? at.get(u)[0] : s.length());
         Host t = operand(target, "the database to CONNECT TO", line);
+        String name = null;
+        if (as > 0) {
+            // AS name, or AS :host-variable
+            String n = s.substring(at.get(as)[1], u > 0 ? at.get(u)[0] : s.length()).trim();
+            if (n.startsWith(":")) name = operand(n, "the connection name", line).ref;
+            else if (n.matches("[A-Za-z_$#@][A-Za-z0-9_$#@]*")) name = str(n.toUpperCase(Locale.ROOT));
+            else if (n.startsWith("'")) name = n;
+            else throw err(line, "expected CONNECT TO ... AS connection-name");
+        }
         if (u > 0) {
             if (p < u) throw err(line, "expected CONNECT TO :url USER :user USING :password");
             Host us = operand(s.substring(at.get(u)[1], at.get(p)[0]), "USER", line);
             Host pw = operand(s.substring(at.get(p)[1]), "USING", line);
-            o.append("CALL PLISQL$CONNECT(").append(t.ref).append(", ").append(us.ref).append(", ").append(pw.ref).append("); ");
+            if (name != null) o.append("CALL PLISQL$CONNECTAS(").append(t.ref).append(", ").append(name).append(", ").append(us.ref).append(", ").append(pw.ref).append("); ");
+            else o.append("CALL PLISQL$CONNECT(").append(t.ref).append(", ").append(us.ref).append(", ").append(pw.ref).append("); ");
+        } else if (name != null) {
+            o.append("CALL PLISQL$CONNECTAS(").append(t.ref).append(", ").append(name).append(", '', ''); ");
         } else {
             o.append("CALL PLISQL$CONNECT(").append(t.ref).append("); ");
         }

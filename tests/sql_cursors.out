@@ -1,0 +1,22 @@
+LAST                    5                       row5
+PRIOR                   4                       row4
+FIRST                   1                       row1
+ABSOLUTE 3              3                       row3
+RELATIVE -2             1                       row1
+CURRENT                 1                       row1
+ABSOLUTE -1             5                       row5
+AFTER                   0
+PRIOR                   5                       row5
+PRIOR before the first  100
+ABSOLUTE 9              100
+WITH HOLD after COMMIT  2                       0
+without HOLD after COMMIT                       -501
+not on a row            -508
+rows, names             4                       3
+row 2                   second
+rows in two             1
+AS an existing name     -842                    08002
+SET CONNECTION nosuch   -843                    08003
+after DISCONNECT, no current one                -900
+CALL with inputs        0                       20
+[exit 0]

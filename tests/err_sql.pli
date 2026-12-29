@@ -1,7 +1,7 @@
- /* a positioned UPDATE (WHERE CURRENT OF) is not supported */
+ /* a positioned UPDATE (WHERE CURRENT OF) can set a column only to a host variable, a constant or NULL */
  ERRSQL: PROC OPTIONS(MAIN);
    DCL N FIXED BIN(31);
-   EXEC SQL DECLARE C CURSOR FOR SELECT n FROM t;
+   EXEC SQL DECLARE C CURSOR FOR SELECT n FROM t FOR UPDATE;
    EXEC SQL OPEN C;
    EXEC SQL FETCH C INTO :N;
    EXEC SQL UPDATE t SET n = n + 1 WHERE CURRENT OF C;
