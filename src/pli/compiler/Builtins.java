@@ -1703,10 +1703,11 @@ final class Builtins {
                     if (!n.equals("UNSPEC")) return hexArgs(res, r, b, ctx);
                     return Type.bit(total);
                 }
-                if (unspecBits(t) < 0 && !(t.kind == Kind.CHAR && (t.len < 0 || t.uchar())))
+                boolean starLen = (t.kind == Kind.CHAR || t.kind == Kind.BIT) && t.len < 0;
+                if (unspecBits(t) < 0 && !starLen && !(t.kind == Kind.CHAR && t.uchar()))
                     throw new CompileError(line, raw + " of a " + t + " is not supported");
                 if (!n.equals("UNSPEC")) return hexArgs(res, r, b, ctx);
-                return Type.bit(t.varying || t.kind == Kind.CHAR && (t.len < 0 || t.uchar()) ? -1 : unspecBits(t));
+                return Type.bit(t.varying || starLen || t.kind == Kind.CHAR && t.uchar() ? -1 : unspecBits(t));
             }
             case "STRING": {
                 Ref x = a.get(0) instanceof Ref ? (Ref) a.get(0) : null;

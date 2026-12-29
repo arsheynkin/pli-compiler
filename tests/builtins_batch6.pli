@@ -130,6 +130,14 @@ errors: proc;
   end;
   n = memconvert(addr(buf), 8, 99999, addr(buf), 8, 819);
 next:
+  call bitstar('101011110001'b, '1011'b);
   put skip list('done');
+end;
+
+ /* HEX and UNSPEC of a BIT(*) parameter, fixed and VARYING */
+bitstar: proc(x, y);
+  dcl x bit(*), y bit(*) varying;
+  put skip list(hex(x), hex(unspec(x)), length(unspec(x)));
+  put skip list(hex(y), length(unspec(y)));
 end;
 end;

@@ -3497,7 +3497,7 @@ final class Resolver {
 
     /**
      * The layout of structure s as IBM maps it (see pli.runtime.Mapping), or null: if IBM's mapping
-     * is not asked for, or s holds an item that has no byte layout, a UNION, or a REFER length.
+     * is not asked for, or s holds an item that has no byte layout (UCHAR, WIDECHAR VARYINGZ), a UNION, or a REFER length.
      */
     String mappedLayout(Var s) {
         if (!ibmMap || s == null || !s.structure || s.decl == null || s.leaves == null) return null;
@@ -3525,7 +3525,6 @@ final class Resolver {
         Var l = leaves.get(k[0]++);
         if (l.lenExpr != null || l.boundRefers != null || l.unionBits != null) return false;
         if ((l.type.kind == Kind.CHAR || l.type.kind == Kind.BIT) && l.type.len < 0) return false;
-        if (l.type.kind == Kind.CHAR && l.type.wide()) return false;
         String item;
         try {
             item = layoutItem(l.type, l.qual, 0);

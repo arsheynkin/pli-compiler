@@ -125,8 +125,9 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   2 A CHAR(1), 2 C FIXED BIN(15);` is 7 bytes by default and 8 with `--map=ibm`.
   * Not checked against IBM's compiler: the length of an array of structures counts
     the padding after its last element (each element is padded to its alignment).
-  * `UNION`s, and structures with `REFER` lengths or `WIDECHAR` members, keep the
-    default layout.
+  * `UNION`s, and structures with `REFER` lengths or `UCHAR` or `WIDECHAR VARYINGZ`
+    members, keep the default layout. `WIDECHAR` members are on halfword boundaries
+    when `ALIGNED`, as on z/OS.
 * **Variable-length records** from z/OS are read with `TYPE(LLZZ)` (a 4-byte record
   descriptor word), as in IBM's workstation PL/I; `TYPE(LL)`, `TYPE(VARMS)` and
   `TYPE(VARLS)` are also supported. Text files have `CHARSET(ASCII)` unless they say

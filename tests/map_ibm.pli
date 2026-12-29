@@ -80,4 +80,11 @@
    open file(g) title('/map_ibm.tmp,type(fixed),recsize(19)');
    read file(g) into(r);
    put skip list(r.name, r.qty, r.price, r.rate);
+   /* WIDECHAR members: halfword boundaries when ALIGNED; an overlay sees the padding */
+   dcl 1 ws, 2 wx widechar(1) aligned, 2 wa char(1), 2 wy widechar(1) aligned;
+   dcl wb char(6) based(addr(ws));
+   ws = ''; ws.wx = 'X'; ws.wa = 'a'; ws.wy = 'Y';
+   put skip list(stg(ws), hex(wb));
+   dcl 1 w2, 2 w2x widechar(2), 2 w2a char(1), 2 wv widechar(3) varying aligned;
+   put skip list(stg(w2));
  end;

@@ -41,5 +41,7 @@ UTF conversions
 WIDECHAR records
 Ω€                      03A920AC
 ERROR:                  1000
+AF10                    AF10                    12
+B0                      4
 done
 [exit 0]
