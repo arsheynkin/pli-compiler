@@ -426,6 +426,21 @@ public final class RT {
         else onUnits.get().put(cond, new Unit(cls, id));
     }
 
+    /**
+     * Entering a procedure (or ON-unit) with ON or REVERT statements: it gets its own copy of the
+     * ON-units; unitsLeave, on every way out, puts back the ones of its caller.
+     */
+    public static Object unitsEnter() {
+        Map<String, Unit> m = onUnits.get();
+        onUnits.set(new HashMap<>(m));
+        return m;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static void unitsLeave(Object saved) {
+        if (saved != null) onUnits.set((Map<String, Unit>) saved);
+    }
+
     static boolean hasUnit(String cond) {
         return onUnits.get().containsKey(cond);
     }

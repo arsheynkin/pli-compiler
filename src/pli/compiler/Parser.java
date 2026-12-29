@@ -453,6 +453,28 @@ final class Parser {
             flat.addAll(parseDeclItem());
         } while (accept(","));
         expect(";");
+        // OFFSET LOCATES(attributes): a hidden BASED variable of those attributes, which LOCVAL(x) is x -> it
+        java.util.Map<Attrs, String> hidden = new java.util.IdentityHashMap<>();
+        for (DeclItem it : new ArrayList<>(flat)) {
+            Attrs loc = it.attrs.locates;
+            if (loc == null) continue;
+            String hn = hidden.get(loc);
+            if (hn == null) {
+                hn = "LOCATES$" + (++locatesCount);
+                hidden.put(loc, hn);
+                DeclItem h = new DeclItem();
+                h.level = 1;
+                h.name = hn;
+                h.line = it.line;
+                Attrs ha = new Attrs();
+                ha.line = it.line;
+                merge(ha, loc);
+                ha.based = true;
+                h.attrs = ha;
+                flat.add(h);
+            }
+            it.attrs.locatesName = hn;
+        }
         d.items.addAll(buildTree(flat));
         sql.noteDecl(d);
         return d;
@@ -479,6 +501,8 @@ final class Parser {
 
     /** unnamed declarations so far (DCL 1 *): each gets the name *n */
     private int fillers;
+    /** the hidden variables of LOCATES attributes so far */
+    private int locatesCount;
 
     private List<DeclItem> parseDeclItem() {
         int line = peek().line;
@@ -513,6 +537,10 @@ final class Parser {
             if (factored || it.level == 0) it.level = level;
             if (dims != null && it.dims == null) it.dims = dims;
             merge(it.attrs, a);
+            if (it.attrs.dimacrossBounds != null) {
+                if (it.dims != null) throw new CompileError(line, it.name + " has both dimensions and DIMACROSS(...) bounds");
+                it.dims = it.attrs.dimacrossBounds;
+            }
         }
         return group;
     }
@@ -540,6 +568,12 @@ final class Parser {
         into.condition |= from.condition;
         into.unsigned |= from.unsigned;
         into.optional |= from.optional;
+        into.dimacross |= from.dimacross;
+        if (into.dimacrossBounds == null) into.dimacrossBounds = from.dimacrossBounds;
+        into.list |= from.list;
+        if (into.offsetArea == null) into.offsetArea = from.offsetArea;
+        into.isOffset |= from.isOffset;
+        if (into.locates == null) into.locates = from.locates;
         if (into.valueList == null) into.valueList = from.valueList;
         if (into.rangeLo == null) {
             into.rangeLo = from.rangeLo;
@@ -855,9 +889,29 @@ final class Parser {
                     a.isPtr = true;
                     break;
                 case "OFFSET":
-                    // an offset is held as a pointer; the area it is relative to is not needed
+                    // an offset is held as a pointer; the area is used by LOCNEWSPACE and LOCNEWVALUE
                     a.isPtr = true;
-                    if (at("(")) skipBalanced();
+                    a.isOffset = true;
+                    if (accept("(")) {
+                        if (!at(")")) a.offsetArea = parseExpr();
+                        expect(")");
+                    }
+                    break;
+                case "LOCATES": {
+                    expect("(");
+                    Attrs in = new Attrs();
+                    in.line = a.line;
+                    parseAttrs(in, true);
+                    expect(")");
+                    a.locates = in;
+                    break;
+                }
+                case "DIMACROSS":
+                    a.dimacross = true;
+                    if (at("(")) a.dimacrossBounds = parseBounds();
+                    break;
+                case "LIST":
+                    a.list = true;
                     break;
                 case "AREA":
                     a.isArea = true;
@@ -2000,17 +2054,28 @@ final class Parser {
             value = b;
         }
         boolean byName = false;
+        Expr byDimacross = null;
         if (accept(",")) {
             if (!atKw("BY")) throw err("unexpected ','");
             next();
-            if (!atKw("NAME")) throw err("expected BY NAME");
-            next();
-            if (!op.text.equals("=")) throw err("BY NAME needs a plain '=' assignment");
-            byName = true;
+            if (atKw("DIMACROSS")) {
+                next();
+                if (!op.text.equals("=")) throw err("BY DIMACROSS needs a plain '=' assignment");
+                if (targets.size() != 1) throw err("BY DIMACROSS is not allowed in a multiple assignment");
+                expect("(");
+                byDimacross = parseExpr();
+                expect(")");
+            } else {
+                if (!atKw("NAME")) throw err("expected BY NAME or BY DIMACROSS");
+                next();
+                if (!op.text.equals("=")) throw err("BY NAME needs a plain '=' assignment");
+                byName = true;
+            }
         }
         expect(";");
         AssignStmt a = new AssignStmt(targets, value);
         a.byName = byName;
+        a.byDimacross = byDimacross;
         a.line = line;
         return a;
     }

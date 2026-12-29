@@ -349,7 +349,13 @@ final class CodeGen {
                 code.place(bodyL);
             }
             preinit();
+            if (!p.params.isEmpty() && p.params.get(p.params.size() - 1).list) {
+                varglistSlot = code.allocLocal(1);
+                bx("takeVargs", "()" + OBJ);
+                code.astore(varglistSlot);
+            }
             initBlock(p.block, true);
+            unitsEnter(!p.isMain);
             Label tryStart = code.label(), tryEnd = code.label();
             code.place(tryStart);
             if (p.entries != null) {
@@ -366,6 +372,7 @@ final class CodeGen {
             genStmts(p.node.body);
             code.line(p.node.endLine);
             if (p.ret.kind == Kind.VOID) {
+                unitsLeave();
                 code.op(RETURN, 0);
             } else {
                 code.invokestatic(RT, "errNoReturn", "()" + RTEX);
@@ -373,6 +380,7 @@ final class CodeGen {
             }
             code.place(tryEnd);
             genGotoHandler(tryStart, tryEnd);
+            unitsHandler(tryStart);
             if (init) {
                 code.place(initL);
                 code.initLocals();
@@ -442,12 +450,15 @@ final class CodeGen {
                 code.place(bodyL);
             }
             preinit();
+            unitsEnter(true);
             Label tryStart = code.label(), tryEnd = code.label();
             code.place(tryStart);
             genStmt(u.node.body);
+            unitsLeave();
             code.op(RETURN, 0);
             code.place(tryEnd);
             genGotoHandler(tryStart, tryEnd);
+            unitsHandler(tryStart);
             if (init) {
                 code.place(initL);
                 code.initLocals();
@@ -481,6 +492,35 @@ final class CodeGen {
                     code.astore(sl);
                 }
             }
+        }
+
+        /** the local holding the caller's ON-units (see RT.unitsEnter); -1: this block sets none */
+        int unitsSlot = -1;
+        /** a procedure whose last parameter is LIST: the local holding VARGLIST() */
+        int varglistSlot = -1;
+
+        void unitsEnter(boolean allowed) {
+            if (!ctx.setsUnits || !allowed) return;
+            unitsSlot = code.allocLocal(1);
+            bi("unitsEnter", "()" + OBJ);
+            code.astore(unitsSlot);
+        }
+
+        void unitsLeave() {
+            if (unitsSlot < 0) return;
+            code.aload(unitsSlot);
+            bi("unitsLeave", "(" + OBJ + ")V");
+        }
+
+        /** leaving by an exception (a condition, STOP, a GO TO out): the caller's ON-units again */
+        void unitsHandler(Label start) {
+            if (unitsSlot < 0) return;
+            Label end = code.label(), h = code.label();
+            code.place(end);
+            code.placeHandler(h);
+            unitsLeave();
+            code.op(ATHROW, -1);
+            code.addHandler(start, end, h, "java/lang/Throwable");
         }
 
         void genGotoHandler(Label start, Label end) {
@@ -1832,6 +1872,31 @@ final class CodeGen {
             return Type.jobj(c.getName()); // any other object, as it is
         }
 
+        /** the arguments after a LIST parameter: their values, as storage the callee's VARGLIST points to */
+        void genVargs(Ref r) {
+            if (r.vargs == null) return;
+            StringBuilder lay = new StringBuilder();
+            code.iconst(r.vargs.size());
+            code.anewarray("java/lang/Object");
+            for (int i = 0; i < r.vargs.size(); i++) {
+                Expr x = r.vargs.get(i);
+                Type t = x.type.kind == Kind.BOOL ? Type.bit(1) : x.type;
+                if (t.pic != null) t = t.numericPic() ? t.unpictured() : Type.chr(t.len, false);
+                if (t.kind == Kind.CHAR && !t.varying && x instanceof Ref == false && t.len < 0) t = Type.CHARVAR;
+                String item = itemOf(t);
+                if (item == null) throw new CompileError(r.line, "argument " + (r.args.size() + i + 1) + " cannot be passed after a LIST parameter");
+                code.op(DUP, 1);
+                code.iconst(i);
+                genAs(x, t);
+                makeCell(t);
+                code.op(AASTORE, -3);
+                if (lay.length() > 0) lay.append(',');
+                lay.append(item);
+            }
+            code.sconst(lay.toString());
+            bx("setVargs", "([" + OBJ + S + ")V");
+        }
+
         void genCall(Ref r) {
             Proc p = r.proc;
             if (p.javaClass != null) {
@@ -1864,6 +1929,7 @@ final class CodeGen {
                     code.op(AASTORE, -3);
                 }
                 code.sconst(r.var != null ? r.var.qual : p.name);
+                genVargs(r);
                 bi("callEntry", "(" + OBJ + "[" + OBJ + S + ")" + OBJ);
                 genArrPosts(r);
                 switch (p.ret.kind) {
@@ -1885,6 +1951,7 @@ final class CodeGen {
             }
             for (int i = 0; i < ps.size(); i++) pushArg(r, ps, i, writeBacks);
             for (Var c : p.captured) pushCaptured(c, r.line);
+            genVargs(r);
             code.invokestatic(p.external ? p.extClass : cls, p.method, p.descriptor(ps));
             track(trackedLine); // the callee recorded its own lines
             for (Runnable w : writeBacks) w.run();
@@ -2669,6 +2736,47 @@ final class CodeGen {
                 case "NULLENTRY":
                     code.aconstNull();
                     return;
+                case "VARGLIST":
+                    code.aload(varglistSlot);
+                    return;
+                case "VARGSIZE":
+                    genAs(a.get(0), Type.bin(63));
+                    bx("vargSize", "(J)J");
+                    return;
+                case "THREADID":
+                    genExpr(a.get(0));
+                    bx("threadId", "(" + OBJ + ")" + OBJ);
+                    return;
+                case "FOLDEDFULLMATCH": case "FOLDEDSIMPLEMATCH":
+                    for (int i = 0; i < 2; i++) {
+                        boolean w = a.get(i).type.wide();
+                        genAs(a.get(i), w ? Builtins.WCHARVAR : Type.CHARVAR);
+                        code.iconst(w ? 1 : 0);
+                    }
+                    code.iconst(n.equals("FOLDEDFULLMATCH") ? 1 : 0);
+                    bx("foldedMatch", "(" + S + "Z" + S + "ZZ)J");
+                    return;
+                case "REGEX": {
+                    // the match: index * 2**32 + length, or -1 (none); i and j are set from it, and the result is 0 or 1
+                    genAs(a.get(2), Type.CHARVAR);
+                    genAs(a.get(3), Type.CHARVAR);
+                    if (a.size() > 4) genAs(a.get(4), Type.bin(63));
+                    else code.lconst(1);
+                    bx("regex", "(" + S + S + "J)J");
+                    int m = code.allocLocal(2);
+                    code.lstore(m);
+                    genStore((Ref) a.get(0), () -> {
+                        code.lload(m);
+                        bx("regexIndex", "(J)J");
+                    }, Type.bin(63));
+                    genStore((Ref) a.get(1), () -> {
+                        code.lload(m);
+                        bx("regexLength", "(J)J");
+                    }, Type.bin(63));
+                    code.lload(m);
+                    bx("regexResult", "(J)J");
+                    return;
+                }
                 case "QUICKSORTX": case "BINSEARCHX": {
                     // ADDR(x), STORAGE(x), f [, the key's address [, n [, m]]]
                     genExpr(a.get(0));
@@ -3086,6 +3194,13 @@ final class CodeGen {
                         return;
                     }
                     String item = itemOf(v.type);
+                    if (item == null && x.kind == RefKind.SCALAR && v.type.kind == Kind.CHAR && !v.type.wide() && v.type.len < 0) {
+                        // CHAR(*): the byte layout is that of the string's length now
+                        storage(x);
+                        code.sconst((v.type.flags & Type.VARZ) != 0 ? "Z" : v.type.varying ? "V" : "C");
+                        bp("addrStar", "(" + OBJ + S + ")" + OBJ);
+                        return;
+                    }
                     switch (x.kind) {
                         case SCALAR:
                         case ARRAY:
@@ -3268,7 +3383,7 @@ final class CodeGen {
                 case "BYTE":
                 case "WCHARVAL":
                     genAs(a.get(0), Type.BIN31);
-                    bx("byteOf", "(J)" + S);
+                    bx(n.equals("BYTE") ? "byteOf" : "wcharVal", "(J)" + S);
                     return;
                 case "WIDECHAR":
                 case "GRAPHIC":
@@ -3679,6 +3794,8 @@ final class CodeGen {
                 BeginStmt b = (BeginStmt) s;
                 initBlock(b.block, false);
                 genStmts(b.body);
+            } else if (s instanceof CallStmt && ((CallStmt) s).replacement != null) {
+                genStmts(((CallStmt) s).replacement);
             } else if (s instanceof CallStmt && ((CallStmt) s).task) {
                 genTaskCall((CallStmt) s);
             } else if (s instanceof CallStmt && ((CallStmt) s).target.kind == RefKind.BUILTIN) {
@@ -4258,12 +4375,14 @@ final class CodeGen {
 
         void genReturn(ReturnStmt r) {
             if (ctx instanceof OnUnit || r.value == null) {
+                unitsLeave();
                 code.op(RETURN, 0);
                 return;
             }
             Type rt = ((Proc) ctx).ret;
             genExpr(r.value);
             convertStore(r.value.type, rt);
+            unitsLeave();
             switch (rt.kind) {
                 case BIN: code.op(LRETURN, -2); break;
                 case FLT: code.op(DRETURN, -2); break;

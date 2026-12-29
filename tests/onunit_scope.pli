@@ -1,0 +1,78 @@
+ onunit_scope: proc options(main);
+   /* An ON-unit lasts until its block ends (or a REVERT): a caller's units come back */
+   dcl n fixed bin(31), z fixed bin(31) init(0), resume label;
+   on zerodivide begin; put skip list('main unit'); goto resume; end;
+   call setsown;
+   resume = next1; n = 1 / z;
+ next1:
+   n = f(5);
+   put skip list('f returned', n);
+   resume = next2; n = 1 / z;
+ next2:
+   call reverts;
+   resume = next3; n = 1 / z;
+ next3:
+   call recur(3);
+   resume = next4;
+   call nested;
+ next4:
+   call jumper;
+ back:
+   put skip list('back from jumper');
+   call alt;
+   call alt2;
+   put skip list('done');
+
+ setsown: proc;
+   on zerodivide begin; put skip list('setsown unit'); goto out; end;
+   n = 1 / z;
+ out:
+ end;
+
+ f: proc(k) returns(fixed bin(31));
+   dcl k fixed bin(31);
+   on zerodivide put skip list('f unit: never used');
+   return(k * 2);
+ end;
+
+ reverts: proc;
+   revert zerodivide;      /* the caller's unit is not this block's: it stays */
+   on zerodivide begin; put skip list('reverts unit'); goto out; end;
+   n = 1 / z;
+ out:
+ end;
+
+ recur: proc(d) recursive;
+   dcl d fixed bin(31);
+   dcl c1 condition;
+   on condition(c1) put skip list('recur unit');
+   if d > 1 then call recur(d - 1);
+   signal condition(c1);
+ end;
+
+ nested: proc;
+   on error begin;
+     on zerodivide begin; put skip list('unit set in an ON-unit'); goto e1; end;
+     n = 1 / z;
+   e1:
+     put skip list('the ERROR unit ends');
+     goto out;
+   end;
+   signal error;
+ out:
+   n = 1 / z;  /* the unit set inside the ERROR unit is gone: main's runs */
+ end;
+
+ jumper: proc;
+   on zerodivide put skip list('jumper unit: never used');
+   goto back;  /* out of the procedure: its unit ends too */
+ end;
+
+ alt: proc;
+   dcl c1 condition;
+   on condition(c1) put skip list('alt unit');
+   signal condition(c1);
+ alt2: entry;
+   put skip list('alt or alt2 ends');
+ end;
+ end;

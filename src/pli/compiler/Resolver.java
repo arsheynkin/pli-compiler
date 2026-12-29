@@ -904,6 +904,16 @@ final class Resolver {
         v.xmlName = it.attrs.xmlName;
         v.optional = it.attrs.optional;
         v.valueList = it.attrs.valueList;
+        v.dimacross = it.attrs.dimacross;
+        v.list = it.attrs.list;
+        v.locatesName = it.attrs.locatesName;
+        v.offsetArea = it.attrs.offsetArea;
+        if (v.dimacross && it.members.isEmpty() && it.attrs.like == null)
+            throw new CompileError(it.line, "DIMACROSS is for a structure, and " + it.name + " is not one");
+        if (v.dimacross && it.dims == null)
+            throw new CompileError(it.line, it.name + " is DIMACROSS but has no dimension: give " + it.name + "(n) DIMACROSS or DIMACROSS(n)");
+        if (v.locatesName != null && !it.attrs.isOffset)
+            throw new CompileError(it.line, "LOCATES is for an OFFSET, and " + it.name + " is not one");
         v.rangeLo = it.attrs.rangeLo;
         v.rangeHi = it.attrs.rangeHi;
         if (v.jsonOmit && !it.members.isEmpty())
@@ -1454,6 +1464,7 @@ final class Resolver {
                 if (!da.isFile && !da.fileAttrs.isEmpty()) da.isFile = true;
                 pv.type = typeOf(da, null, d.line);
                 pv.optional = da.optional;
+                pv.list = da.list;
                 if (da.entry) pv.sig = entrySig(da, name + " parameter " + i, d.line);
                 pv.dims = d.dims;
                 if (d.dims != null) for (Bound bd : d.dims) if (!bd.star)
@@ -1768,7 +1779,9 @@ final class Resolver {
         if (s instanceof ProcStmt || s instanceof DeclStmt || s instanceof NullStmt || s instanceof StopStmt) {
             // declarations are resolved per block (resolveVarDecl); procedures separately
         } else if (s instanceof AssignStmt) {
-            resolveAssign((AssignStmt) s, b, ctx);
+            AssignStmt as = (AssignStmt) s;
+            if (as.byDimacross != null) byDimacross(as, b);
+            resolveAssign(as, b, ctx);
         } else if (s instanceof IfStmt) {
             IfStmt i = (IfStmt) s;
             resolveCond(i.cond, b, ctx);
@@ -1787,6 +1800,11 @@ final class Resolver {
         } else if (s instanceof CallStmt) {
             CallStmt c = (CallStmt) s;
             Ref t = c.target;
+            if (t.names.size() == 1 && t.qualifier == null && (t.names.get(0).equals("LOCNEWSPACE") || t.names.get(0).equals("LOCNEWVALUE"))
+                    && lookup(t, b) == null) {
+                locNew(c, b, ctx);
+                return;
+            }
             if (t.names.size() == 1 && t.qualifier == null && lookup(t, b) == null && !Builtins.isBuiltin(t.names.get(0))
                     && !isGeneric(t.names.get(0), b)) {
                 // CALL of an undeclared name: contextually declared ENTRY EXTERNAL
@@ -1827,6 +1845,7 @@ final class Resolver {
         } else if (s instanceof OnStmt) {
             // body resolved separately in its own context
             OnStmt o = (OnStmt) s;
+            ctx.setsUnits = true;
             if (o.file != null) resolveFile(o.file, b, ctx, "ON " + o.condition);
         } else if (s instanceof OpenStmt) {
             for (OpenItem it : ((OpenStmt) s).items) {
@@ -1962,7 +1981,7 @@ final class Resolver {
      * (for an element of an array of structures), then extra (for the leaf's own dimensions),
      * and the same locating pointer.
      */
-    private Ref leafRef(Ref sr, Var leaf, List<Expr> extra, int line) {
+    Ref leafRef(Ref sr, Var leaf, List<Expr> extra, int line) {
         List<Expr> args = new ArrayList<>();
         if (sr.args != null) for (Expr x : sr.args) args.add(copyExpr(x));
         for (Expr x : extra) args.add(copyExpr(x));
@@ -2258,7 +2277,7 @@ final class Resolver {
     /** built-in functions that take a whole array (they are not applied element by element) */
     private static final Set<String> ARRAY_BUILTINS = new HashSet<>(List.of("SUM", "PROD", "ALL", "ANY", "POLY", "LBOUND",
             "HBOUND", "DIM", "DIMENSION", "STRING", "INARRAY", "BINSEARCH", "QUICKSORT", "BINSEARCHX", "QUICKSORTX",
-            "ENTRYADDR", "VALIDVALUE", "AVAILABLEAREA", "ALLOCNEXT", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
+            "ENTRYADDR", "VALIDVALUE", "AVAILABLEAREA", "ALLOCNEXT", "LOCSTG", "INDICATORS", "HBOUNDACROSS", "LBOUNDACROSS", "ADDR", "STORAGE", "STG", "SIZE", "CURRENTSTORAGE", "CSTG", "CURRENTSIZE", "ALLOCATION",
             "ALLOCATED", "ALLOC", "ALLOCN", "UNSPEC", "NULL", "EMPTY", "SYSNULL", "HANDLE", "TYPE", "NEW", "BIND", "PLIRETV",
             "ONCODE", "ONCHAR", "ONSOURCE", "ONLOC", "ONKEY", "ONFILE", "DATAFIELD", "COMPLETION", "STATUS", "PRIORITY",
             "LOCATION", "LOC", "BITLOCATION", "BITLOC", "MAXLENGTH", "ONCOUNT", "ONSUBCODE", "ONWCHAR", "ONWSOURCE",
@@ -3538,7 +3557,7 @@ final class Resolver {
             case BIN: return t.decimalBase ? "P" + t.prec + ".0" : ((t.flags & Type.UNSIGNED) != 0 ? "W" : "B") + t.bytes();
             case DEC: return "P" + t.prec + "." + t.scale;
             case FLT: return "E" + (MAP_IBM.get() && (t.flags & Type.SHORT) != 0 ? 4 : t.bytes());
-            case CHAR: return (t.varying ? "V" : "C") + t.len;
+            case CHAR: return ((t.flags & Type.VARZ) != 0 ? "Z" : t.varying ? "V" : "C") + t.len;
             case BIT: return "T" + t.len;
             default:
                 throw new CompileError(line, name + " is " + Type.an(t) + ", which cannot be transmitted by record I/O");
@@ -3811,6 +3830,85 @@ final class Resolver {
     private Ctx curCtx;
 
     /** the variable a reference names, before any rewriting (null if it names none) */
+    /** A = XA, BY DIMACROSS(J): the DIMACROSS structures among the operands are subscripted with (J) */
+    private void byDimacross(AssignStmt as, Block b) {
+        int n = 0;
+        List<Expr> ops = new ArrayList<>(as.targets);
+        ops.add(as.value);
+        for (Expr e : ops) {
+            if (!(e instanceof Ref)) continue;
+            Ref r = (Ref) e;
+            Var v = lookupVar(r, b);
+            if (v == null || !(v.dimacross || v.root != null && v.root.dimacross)) continue;
+            if (r.args != null) throw new CompileError(as.line, "with BY DIMACROSS, " + r.fullName() + " takes no subscripts: the DIMACROSS index is its subscript");
+            r.args = new ArrayList<>(List.of(copyExpr(as.byDimacross)));
+            n++;
+        }
+        if (n == 0) throw new CompileError(as.line, "BY DIMACROSS: neither side is a DIMACROSS structure");
+    }
+
+    /** a reference to an OFFSET declared with LOCATES: resolved; the hidden variable of its LOCATES */
+    private Var locatesOf(Expr x, Block b, Ctx ctx, String fn, int line) {
+        if (!(x instanceof Ref)) throw new CompileError(line, fn + " needs an OFFSET declared with LOCATES");
+        Ref probe = (Ref) copyExpr(x);
+        resolveExpr(probe, b, ctx, false);
+        Var v = probe.var;
+        if (v == null || v.locatesName == null || probe.kind == RefKind.ARRAY)
+            throw new CompileError(line, fn + " needs one OFFSET declared with LOCATES (not " + ((Ref) x).fullName() + ")");
+        return v;
+    }
+
+    /** LOCVAL(x [, a]): x -> the hidden BASED variable of x's LOCATES attributes */
+    private void locval(Ref r, Block b, Ctx ctx) {
+        if (r.args == null || r.args.isEmpty() || r.args.size() > 2) throw new CompileError(r.line, "LOCVAL takes an OFFSET and an optional AREA");
+        Expr x = r.args.get(0);
+        Var v = locatesOf(x, b, ctx, "LOCVAL", r.line);
+        if (r.args.size() > 1) {
+            Type at = resolveExpr(r.args.get(1), b, ctx, false);
+            if (at.kind != Kind.AREA) throw new CompileError(r.line, "the second argument of LOCVAL must be an AREA");
+        }
+        r.names.clear();
+        r.names.add(v.locatesName);
+        r.args = null;
+        r.qualifier = x;
+        r.defaultQual = false;
+    }
+
+    /** CALL LOCNEWSPACE(x [, a]): ALLOCATE hidden IN(a) SET(x); CALL LOCNEWVALUE(v, x [, a]): that, then LOCVAL(x) = v */
+    private void locNew(CallStmt c, Block b, Ctx ctx) {
+        Ref t = c.target;
+        String fn = t.names.get(0);
+        boolean value = fn.equals("LOCNEWVALUE");
+        List<Expr> a = t.args == null ? List.of() : t.args;
+        int first = value ? 1 : 0;
+        if (a.size() < first + 1 || a.size() > first + 2)
+            throw new CompileError(c.line, fn + (value ? " takes a value, an OFFSET and an optional AREA" : " takes an OFFSET and an optional AREA"));
+        Expr x = a.get(first);
+        Var v = locatesOf(x, b, ctx, fn, c.line);
+        Expr area = a.size() > first + 1 ? a.get(first + 1) : v.offsetArea != null ? copyExpr(v.offsetArea) : null;
+        if (area == null)
+            throw new CompileError(c.line, fn + ": give the AREA, since " + v.qual + " is declared OFFSET without one");
+        AllocateStmt al = new AllocateStmt();
+        al.line = c.line;
+        AllocItem it = new AllocItem();
+        it.line = c.line;
+        it.target = new Ref(new ArrayList<>(List.of(v.locatesName)), null);
+        it.target.line = c.line;
+        it.in = area;
+        if (!(x instanceof Ref)) throw new CompileError(c.line, fn + " needs an OFFSET variable");
+        it.set = (Ref) copyExpr(x);
+        al.items.add(it);
+        c.replacement = new ArrayList<>(List.of(al));
+        if (value) {
+            Ref lv = new Ref(new ArrayList<>(List.of("LOCVAL")), new ArrayList<>(List.of(copyExpr(x))));
+            lv.line = c.line;
+            AssignStmt as = new AssignStmt(new ArrayList<>(List.of(lv)), a.get(0));
+            as.line = c.line;
+            c.replacement.add(as);
+        }
+        resolveStmts(c.replacement, b, ctx);
+    }
+
     Var lookupVar(Ref r, Block b) {
         Object o = lookup(r, b);
         return o instanceof Var ? (Var) o : null;
@@ -4013,6 +4111,23 @@ final class Resolver {
             throw new CompileError(r.line, r.fullName() + (s == null ? " is not declared" : " is not a BASED variable")
                     + ", so it cannot be located with a pointer (->)");
         if (s == BUILTIN || (s == null && r.names.size() == 1 && Builtins.isBuiltin(name))) {
+            if (name.equals("LOCVAL")) {
+                locval(r, b, ctx);
+                resolveRef(r, b, ctx, allowArray, allowVoid, allowStruct);
+                return;
+            }
+            if (name.equals("HBOUNDACROSS") || name.equals("LBOUNDACROSS")) {
+                // the bounds of a DIMACROSS structure: those of its dimension, which its members have
+                if (r.args == null || r.args.size() != 1 || !(r.args.get(0) instanceof Ref) || ((Ref) r.args.get(0)).args != null)
+                    throw new CompileError(r.line, name + " takes one DIMACROSS structure (without subscripts)");
+                Var dv = lookupVar((Ref) r.args.get(0), b);
+                if (dv == null || !dv.dimacross) throw new CompileError(r.line, name + " needs a DIMACROSS structure, not " + ((Ref) r.args.get(0)).fullName());
+                name = name.equals("HBOUNDACROSS") ? "HBOUND" : "LBOUND";
+                r.names.set(0, name);
+                NumLit one = new NumLit("1");
+                one.line = r.line;
+                r.args.add(one);
+            }
             if (r.args != null && !r.args.isEmpty() && (name.equals("HBOUND") || name.equals("LBOUND") || name.equals("DIM") || name.equals("DIMENSION"))
                     && r.args.get(0) instanceof Ref && ((Ref) r.args.get(0)).args == null) {
                 // HBOUND(S) of an array of structures: the bounds of its first elementary member, which has them
@@ -4567,6 +4682,19 @@ final class Resolver {
                 r.argParams.add(pv);
             }
         } else {
+            if (!p.params.isEmpty() && p.params.get(p.params.size() - 1).list) {
+                // LIST: the arguments after the parameters are passed by value, as storage VARGLIST points to
+                r.vargs = new ArrayList<>();
+                while (args.size() > p.params.size()) r.vargs.add(args.remove(p.params.size()));
+                for (Expr va : r.vargs) {
+                    if (va instanceof Star) throw new CompileError(r.line, "an argument after the LIST parameter of " + pname + " cannot be omitted");
+                    Type vt = resolveExpr(va, b, ctx, false);
+                    if (!vt.isData() || vt.kind == Kind.CPLX || vt.wide() || vt.len < 0 && (vt.kind == Kind.CHAR || vt.kind == Kind.BIT)
+                            || va instanceof Ref && (((Ref) va).kind == RefKind.ARRAY || ((Ref) va).kind == RefKind.STRUCT))
+                        throw new CompileError(r.line, "the arguments after the LIST parameter of " + pname
+                                + " must be REAL arithmetic, CHARACTER or BIT scalars (not " + vt + ")");
+                }
+            }
             int need = p.params.size();
             while (need > 0 && p.params.get(need - 1).optional) need--;
             if (args.size() > p.params.size() || args.size() < need)

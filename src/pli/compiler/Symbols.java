@@ -48,6 +48,8 @@ final class Symbols {
         Ctx lexParent;
         String method;
         boolean needsGotoHandler;
+        /** it has ON or REVERT statements: the ON-units it establishes end when it does */
+        boolean setsUnits;
 
         abstract Proc proc(); // the procedure whose variables this context sees as its own
     }
@@ -75,6 +77,10 @@ final class Symbols {
         boolean jsonOmit;
         /** OPTIONAL parameter: its argument may be omitted, and then its storage is null */
         boolean optional;
+        /** DIMACROSS (a structure); LIST (the last parameter); OFFSET LOCATES: the hidden BASED variable, the area */
+        boolean dimacross, list;
+        String locatesName;
+        Ast.Expr offsetArea;
         /** VALUELIST and VALUERANGE (for VALIDVALUE) */
         List<Ast.Expr> valueList;
         Ast.Expr rangeLo, rangeHi;
@@ -175,6 +181,8 @@ final class Symbols {
         Proc parentProc;
         Block block;
         List<Var> params = new ArrayList<>();
+        /** its last parameter is LIST and it uses VARGLIST: the arguments after it are kept */
+        boolean usesVarglist;
         Type ret = Type.VOID;
         boolean isMain;
         /** FETCHed: loaded at run time, called through RT */

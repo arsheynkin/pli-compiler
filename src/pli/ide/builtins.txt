@@ -168,6 +168,9 @@ WCHARVAL|WCHARVAL(n)|the WIDECHAR character with code n
 ASCII|ASCII(n)|the character with code n (as BYTE)
 UUID|UUID()|a version 5 universally unique identifier, CHAR(36)|UUID() looks like 'c9a1e7d4-...-5...' (36 characters)
 UUID4|UUID4()|a random (version 4) universally unique identifier, CHAR(36)
+REGEX|REGEX(i, j, pattern, s [, n [, codepage]])|0 if the POSIX extended regular expression matches s (from position n), setting i to where and j to how long; 1 if not|REGEX(I, J, 'All(a|e)n', '12Allan3Allen') = 0, with I set to 3 and J to 5
+FOLDEDFULLMATCH|FOLDEDFULLMATCH(x, y)|0 if x and y are the same with Unicode full case folding (Straße matches STRASSE), else 1|FOLDEDFULLMATCH('Haus', 'HAUS') = 0
+FOLDEDSIMPLEMATCH|FOLDEDSIMPLEMATCH(x, y)|0 if x and y are the same with simple case folding (one character for one), else 1|FOLDEDSIMPLEMATCH('Haus', 'Maus') = 1
 
 ## Tests
 BETWEEN|BETWEEN(x, a, b)|'1'B if a <= x <= b|BETWEEN(5, 1, 10) = '1'B
@@ -194,6 +197,8 @@ BINSEARCH|BINSEARCH(array, x [, n [, m]])|where x is in the sorted array (from e
 QUICKSORT|CALL QUICKSORT(array)|sort a one-dimensional array in place, in ascending order|CALL QUICKSORT(NAMES);
 QUICKSORTX|CALL QUICKSORTX(x, f)|sort the array x in place; f(p, q) compares the elements at the pointers p and q: -1, 0 or 1|CALL QUICKSORTX(NAMES, CMP); with CMP: PROC(P, Q) RETURNS(FIXED BIN(31)) comparing the strings at P and Q
 BINSEARCHX|BINSEARCHX(x, p, f [, n [, m]])|where the key at p is in the sorted x (searching m elements from x(n)), with f(ADDR(x(i)), p); 0 if not found
+HBOUNDACROSS|HBOUNDACROSS(x)|the upper bound of the DIMACROSS structure x|HBOUNDACROSS(XA) = 100, with DCL 1 XA(100) LIKE A DIMACROSS
+LBOUNDACROSS|LBOUNDACROSS(x)|the lower bound of the DIMACROSS structure x
 
 ## Unicode
 UTF8|UTF8(s [, codepage])|s encoded in UTF-8, one character for each byte|UTF8('ä') = 'C3A4'X
@@ -273,6 +278,14 @@ ALLOCATE|ALLOCATE(n [, a])|n bytes of storage (in the AREA a), for a BASED varia
 ALLOCSIZE|ALLOCSIZE(p)|the bytes allocated at p by ALLOCATE (0 if p is not the start of an allocation)
 ALLOCNEXT|ALLOCNEXT(n, a)|n bytes (rounded up to 8) in the AREA a, or SYSNULL if there is no room (no condition is raised)|P = ALLOCNEXT(10, A); takes 16 bytes of the AREA A
 AVAILABLEAREA|AVAILABLEAREA(a)|the bytes left in the AREA a|AVAILABLEAREA(A) = 1000, for an empty A AREA(1000)
+ALLOC31|ALLOC31(n)|n bytes of storage (as ALLOCATE(n))
+CHECKSTG|CHECKSTG([p])|'1'B: storage cannot be corrupted here
+CS|CS(p, q, x)|compare and swap: if the FIXED BIN(31) at q equals the one at p, x replaces it (0); otherwise it is copied to p (1)|CS(ADDR(OLD), ADDR(CUR), NEW) = 0, with CUR equal to OLD (CUR becomes NEW)
+CDS|CDS(p, q, x)|CS for FIXED BIN(63) values
+LOCNEWSPACE|CALL LOCNEWSPACE(x [, a])|room in the AREA a for a value of the LOCATES type of the OFFSET x, which then locates it
+LOCNEWVALUE|CALL LOCNEWVALUE(v, x [, a])|LOCNEWSPACE, then LOCVAL(x) = v
+LOCVAL|LOCVAL(x [, a])|the value the OFFSET x locates, of its LOCATES type (also a pseudovariable)|LOCVAL(NAME(1)) = 'Sherlock Holmes', with NAME OFFSET(POOL) LOCATES(CHAR(30) VARYING)
+LOCSTG|LOCSTG(x)|the bytes the values located by the LOCATES offsets in x take
 
 ## Buffers
 HEXIMAGE|HEXIMAGE(p, n [, separator])|the n bytes at p in hexadecimal|HEXIMAGE(ADDR(I), 4) = '00000005' for I FIXED BIN(31) holding 5
@@ -339,6 +352,7 @@ COMPLETION|COMPLETION(event)|whether an event has completed ('1'B) or not
 CPLN|CPLN(event)|whether an event has completed (COMPLETION)
 STATUS|STATUS(event)|the status of an event
 PRIORITY|PRIORITY([task])|the priority of a task
+THREADID|THREADID(t)|the address of the thread identifier, a FIXED BIN(63), of the task t (from ATTACH ... THREAD(t))
 
 ## Program
 PROCEDURENAME|PROCEDURENAME()|the name of the procedure it is in|PUT LIST(PROCEDURENAME()); (the procedure it is in)
@@ -356,6 +370,9 @@ PUTENV|PUTENV('NAME=value')|set an environment variable for this program; '1'B i
 ENTRYADDR|ENTRYADDR(e)|the address of the entry e, as a POINTER (also a pseudovariable: ENTRYADDR(v) = p)|ENTRYADDR(E) = SYSNULL(), with E = NULLENTRY()
 NULLENTRY|NULLENTRY()|an entry value that is no entry
 SYSTEM|SYSTEM(command)|run the command in the shell (sh -c; cmd /c on Windows); its exit code, or -1 if it cannot be run|SYSTEM('exit 3') = 3
+VARGLIST|VARGLIST()|in a procedure whose last parameter is LIST: the address of the arguments after it (passed BYVALUE)
+VARGSIZE|VARGSIZE(x)|the bytes x takes in a VARGLIST argument list: STORAGE(x) rounded up to a multiple of 4|VARGSIZE(D) = 8, with D FLOAT BIN(53)
+INDICATORS|INDICATORS(s)|the number of members at the next level of the structure s (a constant)|INDICATORS(S) = 3, with DCL 1 S, 2 A, 2 B, 3 C, 3 D, 2 E
 
 ## JSON
 JSONPUTVALUE|JSONPUTVALUE(p, n, x [, case])|write x as JSON (UTF-8) at p: the bytes written (n = 0: needed)

@@ -54,6 +54,8 @@ final class Ast {
         Expr viewLen;
         boolean parenthesized;    // written (X): passed to a procedure as a dummy argument
         boolean viaHandle;        // H=>X: qualifier is a HANDLE
+        /** a call of a procedure whose last parameter is LIST: the arguments after the parameters */
+        List<Expr> vargs;
         // resolved
         RefKind kind;
         Symbols.Var var;
@@ -153,6 +155,16 @@ final class Ast {
         static final int XML_OMIT = 1, XML_ATTR = 2, XML_CONTENT = 4;
         /** OPTIONAL: a parameter whose argument may be omitted (* or left off the end) */
         boolean optional;
+        /** DIMACROSS [(bounds)]: the structure's dimensions are its members' (dims: given here) */
+        boolean dimacross;
+        List<Bound> dimacrossBounds;
+        /** LIST: the last parameter; more arguments may follow it (VARGLIST) */
+        boolean list;
+        /** OFFSET(area) LOCATES(attributes): the area, the attributes, and the hidden BASED variable of them */
+        Expr offsetArea;
+        boolean isOffset;
+        Attrs locates;
+        String locatesName;
         /** VALUELIST(...) and VALUERANGE(lo, hi): the values VALIDVALUE accepts */
         List<Expr> valueList;
         Expr rangeLo, rangeHi;
@@ -269,6 +281,8 @@ final class Ast {
         List<PutStmt> checks;
         /** , BY NAME */
         boolean byName;
+        /** , BY DIMACROSS(e): the subscript of the DIMACROSS operands */
+        Expr byDimacross;
 
         AssignStmt(List<Expr> targets, Expr value) {
             this.targets = targets;
@@ -323,6 +337,8 @@ final class Ast {
         Ref target;
         boolean task;            // CALL ... TASK / EVENT / PRIORITY, or ATTACH
         Expr taskVar, eventVar, priority;
+        /** resolved: LOCNEWSPACE and LOCNEWVALUE, as the statements they stand for */
+        List<Stmt> replacement;
     }
 
     /** One item of an ALLOCATE statement. */

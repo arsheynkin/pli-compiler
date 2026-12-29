@@ -12,6 +12,14 @@ public final class Ptrs {
     /** ADDR of a scalar or whole array whose byte layout is known */
     public static Object addrL(Object storage, int elemBytes, String layout) { return new Ptr(storage, 0, elemBytes, 0, layout); }
 
+    /** ADDR of a CHAR(*) parameter: its byte layout from the length of its value (kind C, V or Z) */
+    public static Object addrStar(Object cell, String kind) {
+        String s = ((String[]) cell)[0];
+        int n = s == null ? 0 : s.length();
+        String item = kind + n;
+        return new Ptr(cell, 0, PFile.size(item), 0, item);
+    }
+
     /** ADDR of an array element, with the array's byte layout */
     public static Object elemL(Object a, int i, int elemBytes, String layout) { return new Ptr(a, i, elemBytes, 0, layout); }
 

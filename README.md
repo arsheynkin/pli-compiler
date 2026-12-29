@@ -1393,6 +1393,8 @@ precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Compa
 `STRINGRANGE`, `STRINGSIZE`, `CONVERSION`, `SIZE` (for pictures), `ERROR`, `AREA`,
 `CHECK(x)`, the file conditions above, and `CONDITION(name)`.
 * An ON-unit can be a single statement or a `BEGIN` block, and can `GO TO` out.
+* An ON-unit lasts until the procedure (or ON-unit) that established it ends, however
+  it ends: then the caller's ON-units are back.
 * An unhandled condition prints the source line and procedure, and the program exits
   with code 3.
 * In an ON-unit, `ONCODE()` gives the condition's code, and `ONLOC()` the procedure.
@@ -1546,6 +1548,18 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   elements with `f(p, q)`, a function of two pointers that returns -1, 0 or 1. The
   arrays may be arrays of structures.
 * **Shell:** `SYSTEM(command)` runs a command and gives its exit code.
+* **Variable arguments:** a procedure whose last parameter has the `LIST` attribute
+  takes more arguments after it. `VARGLIST()` points to them, passed `BYVALUE`, and
+  `VARGSIZE(x)` steps from one to the next (IBM's printf sample runs as it is).
+* **DIMACROSS:** `DCL 1 XA(100) LIKE A DIMACROSS` (or `DIMACROSS(100)`) makes the
+  members arrays; `A = XA, BY DIMACROSS(J)` copies row `J`, and `HBOUNDACROSS(XA)` and
+  `LBOUNDACROSS(XA)` give the bounds.
+* **LOCATES:** an `OFFSET(area) LOCATES(attributes)` locates a value of those
+  attributes in the area: `CALL LOCNEWSPACE(x [, a])`, `CALL LOCNEWVALUE(v, x [, a])`,
+  `LOCVAL(x)` (also a pseudovariable) and `LOCSTG(x)`.
+* **More:** `REGEX(i, j, pattern, s [, n])` (POSIX extended regular expressions),
+  `FOLDEDFULLMATCH`, `FOLDEDSIMPLEMATCH`, `CS` and `CDS` (compare and swap),
+  `THREADID(t)`, `INDICATORS(s)`, `CHECKSTG`, `ALLOC31`.
 * **Unicode:** UTF-8 in `CHARACTER` and UTF-16 in `WIDECHAR` strings: `ULENGTH`,
   `ULENGTH8`, `ULENGTH16`, `UPOS`, `USUBSTR`, `UVALID`, `UWIDTH`, `USUPPLEMENTARY`,
   `UTF8STG`, `UTF8TOCHAR` and `UTF8TOWCHAR`.

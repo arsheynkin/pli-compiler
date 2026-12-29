@@ -1,0 +1,18 @@
+setsown unit
+main unit
+f returned              10
+main unit
+reverts unit
+main unit
+recur unit
+recur unit
+recur unit
+unit set in an ON-unit
+the ERROR unit ends
+main unit
+back from jumper
+alt unit
+alt or alt2 ends
+alt or alt2 ends
+done
+[exit 0]

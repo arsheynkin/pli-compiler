@@ -1625,6 +1625,16 @@ public final class PFile {
                 o.write(b, 0, b.length);
                 break;
             }
+            case 'Z': {
+                // VARYINGZ: the characters, then a null byte (n + 1 bytes in all)
+                int n = Integer.parseInt(spec);
+                String s = (String) v;
+                if (s.length() > n) s = s.substring(0, n);
+                byte[] b = cm.bytes(s);
+                o.write(b, 0, b.length);
+                for (int i = b.length; i <= n; i++) o.write(0);
+                break;
+            }
             case 'V': {
                 int n = Integer.parseInt(spec);
                 String s = (String) v;
@@ -1661,6 +1671,7 @@ public final class PFile {
             case 'P': return (Integer.parseInt(spec.split("\\.")[0]) + 2) / 2;
             case 'Q': return RT.fmtPic(it).len;
             case 'V': return Integer.parseInt(spec) + 2;
+            case 'Z': return Integer.parseInt(spec) + 1;
             case 'T': return (Integer.parseInt(spec) + 7) / 8;
             case 'U': return (Integer.parseInt(spec) + 7) / 8 + 2;
             case 'K': return Integer.parseInt(spec.split("\\.")[0]);
@@ -1820,6 +1831,14 @@ public final class PFile {
                 String t = RTX.validating() && !pc.valid(chars) && RTX.validNote() ? "0" : pc.deedit(chars);
                 store(p, j, pc.kind == Pic.Kind.FLOAT ? (Object) Double.parseDouble(t) : new BigDecimal(t));
                 pos[0] += pc.len;
+                break;
+            }
+            case 'Z': {
+                int n = Integer.parseInt(spec);
+                int len = 0;
+                while (len < n && at + len < r.length && r[at + len] != 0) len++;
+                store(p, j, cm.chars(r, at, len));
+                pos[0] += n + 1;
                 break;
             }
             case 'V': {

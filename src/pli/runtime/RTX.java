@@ -274,6 +274,12 @@ public final class RTX {
         return String.valueOf(n <= 255 ? CharMap.rep.toChar((int) n) : (char) n);
     }
 
+    /** WCHARVAL(n): the WIDECHAR (UTF-16) character with code n, whatever the code page of CHARACTER data */
+    public static String wcharVal(long n) {
+        if (n < 0 || n > 65535) throw RT.signal("ERROR", "WCHARVAL(" + n + "): not a UTF-16 code");
+        return String.valueOf((char) n);
+    }
+
     /** BOOL(x, y, z): bit by bit, the bit of z chosen by the bits of x and y (00, 01, 10, 11) */
     public static String bool(String x, String y, String z) {
         if (z.length() != 4) z = RT.fitBit(z, 4);
@@ -1907,4 +1913,175 @@ public final class RTX {
         }
         return 0;
     }
+
+    // ============================================================ IBM built-ins, batch 4
+
+    // ----------------------------------------------- LIST parameters: VARGLIST
+
+    private static final ThreadLocal<Rec> VARGS = new ThreadLocal<>();
+
+    /** a call of a procedure with a LIST parameter: the arguments after it, each padded to a multiple of 4 bytes */
+    public static void setVargs(Object[] cells, String layout) {
+        String[] items = layout.isEmpty() ? new String[0] : layout.split(",");
+        java.util.List<Object> parts = new java.util.ArrayList<>();
+        StringBuilder lay = new StringBuilder();
+        long bytes = 0;
+        for (int i = 0; i < items.length; i++) {
+            int n = PFile.size(items[i]);
+            parts.add(cells[i]);
+            if (lay.length() > 0) lay.append(',');
+            lay.append(items[i]);
+            int pad = (4 - n % 4) % 4;
+            if (pad > 0) {
+                parts.add(new String[] {" ".repeat(pad)});
+                lay.append(",C").append(pad);
+            }
+            bytes += n + pad;
+        }
+        Rec r = new Rec(parts.size(), "VARGLIST");
+        for (int i = 0; i < parts.size(); i++) r.m[i] = parts.get(i);
+        r.layout = lay.toString();
+        r.bytes = bytes;
+        VARGS.set(r);
+    }
+
+    /** on entry to a procedure with a LIST parameter: what the call passed after it (VARGLIST points to it) */
+    public static Object takeVargs() {
+        Rec r = VARGS.get();
+        VARGS.remove();
+        if (r != null) return r;
+        Rec e = new Rec(0, "VARGLIST");
+        e.layout = "";
+        return e;
+    }
+
+    /** VARGSIZE: STORAGE(x) rounded up to a multiple of 4 */
+    public static long vargSize(long n) { return (n + 3) / 4 * 4; }
+
+    // ----------------------------------------------- CS, CDS, CHECKSTG, THREADID
+
+    private static final Object CS_LOCK = new Object();
+
+    private static int compareSwap(Object p, Object q, long x, int n, String fn) {
+        synchronized (CS_LOCK) {
+            byte[] old = Views.read(p, n, fn), cur = Views.read(q, n, fn);
+            if (java.util.Arrays.equals(old, cur)) {
+                byte[] b = new byte[n];
+                for (int i = 0; i < n; i++) b[i] = (byte) (x >>> (8 * (n - 1 - i)));
+                Views.write(q, b, fn);
+                return 0;
+            }
+            Views.write(p, cur, fn);
+            return 1;
+        }
+    }
+
+    /** CS(p, q, x): if the FIXED BIN(31) at q equals the one at p, x replaces it (0); otherwise it is copied to p (1) */
+    public static long cs(Object p, Object q, long x) { return compareSwap(p, q, x, 4, "CS"); }
+
+    /** CDS: as CS, for FIXED BIN(63) values */
+    public static long cds(Object p, Object q, long x) { return compareSwap(p, q, x, 8, "CDS"); }
+
+    /** CHECKSTG: storage here cannot be overwritten past its end, so it is never corrupted */
+    public static String checkStg() { return "1"; }
+
+    public static String checkStg(Object p) { return "1"; }
+
+    /** THREADID(t): the address of the thread identifier (a FIXED BIN(63)) of the task t */
+    public static Object threadId(Object task) {
+        Task t = (Task) task;
+        Thread th = t == null ? null : t.thread;
+        if (th == null) throw RT.signal("ERROR", "THREADID: the task has not been attached");
+        Rec r = new Rec(1, "THREADID");
+        r.m[0] = new long[] {th.getId()};
+        r.layout = "B8";
+        r.bytes = 8;
+        return r;
+    }
+
+    // ----------------------------------------------- FOLDEDFULLMATCH, FOLDEDSIMPLEMATCH
+
+    /** CHARACTER text as Unicode: UTF-8 if it is valid UTF-8, otherwise its own characters */
+    private static String asUnicode(String s, boolean wide) {
+        if (wide) return s;
+        byte[] b = new byte[s.length()];
+        for (int i = 0; i < b.length; i++) {
+            char c = s.charAt(i);
+            if (c > 0xFF) return s;
+            b[i] = (byte) c;
+        }
+        try {
+            return java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(b)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return s;
+        }
+    }
+
+    /** 0 if x and y are the same when case-folded (full folding: SS matches ß), 1 if not */
+    public static long foldedMatch(String x, boolean xw, String y, boolean yw, boolean full) {
+        String a = asUnicode(x, xw), b = asUnicode(y, yw);
+        if (full) {
+            java.util.Locale r = java.util.Locale.ROOT;
+            return a.toUpperCase(r).toLowerCase(r).equals(b.toUpperCase(r).toLowerCase(r)) ? 0 : 1;
+        }
+        int[] p = a.codePoints().toArray(), q = b.codePoints().toArray();
+        if (p.length != q.length) return 1;
+        for (int i = 0; i < p.length; i++)
+            if (Character.toLowerCase(Character.toUpperCase(p[i])) != Character.toLowerCase(Character.toUpperCase(q[i]))) return 1;
+        return 0;
+    }
+
+    // ----------------------------------------------- REGEX
+
+    private static final java.util.Map<String, java.util.regex.Pattern> PATTERNS =
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, java.util.regex.Pattern> e) { return size() > 64; }
+            });
+
+    /** a POSIX extended regular expression as a Java one: [:alpha:] and the other classes inside brackets */
+    static java.util.regex.Pattern ere(String p) {
+        java.util.regex.Pattern c = PATTERNS.get(p);
+        if (c != null) return c;
+        String j = p;
+        String[][] classes = {{"alpha", "Alpha"}, {"digit", "Digit"}, {"alnum", "Alnum"}, {"upper", "Upper"}, {"lower", "Lower"},
+            {"space", "Space"}, {"blank", "Blank"}, {"punct", "Punct"}, {"print", "Print"}, {"graph", "Graph"},
+            {"cntrl", "Cntrl"}, {"xdigit", "XDigit"}};
+        for (String[] k : classes) j = j.replace("[:" + k[0] + ":]", "\\p{" + k[1] + "}");
+        try {
+            c = java.util.regex.Pattern.compile(j);
+        } catch (java.util.regex.PatternSyntaxException e) {
+            throw RT.signal("ERROR", "REGEX: '" + p + "' is not a valid regular expression (" + e.getDescription() + ")");
+        }
+        PATTERNS.put(p, c);
+        return c;
+    }
+
+    /** REGEX: the first match of p in x from position n, the longest there (as POSIX): index * 2**32 + length; -1 if none */
+    public static long regex(String p, String x, long n) {
+        if (n < 1 || n > x.length() + 1) {
+            if (!Conds.disabled("STRINGRANGE"))
+                throw RT.signal("STRINGRANGE", "REGEX: the start " + n + " is outside the string (length " + x.length() + ")");
+            return -1;
+        }
+        java.util.regex.Matcher m = ere(p).matcher(x);
+        if (!m.find((int) n - 1)) return -1;
+        int s = m.start(), e = m.end();
+        for (int k = x.length(); k > e; k--) {
+            m.region(s, k);
+            if (m.matches()) {
+                e = k;
+                break;
+            }
+        }
+        return ((long) (s + 1) << 32) | (e - s);
+    }
+
+    public static long regexIndex(long m) { return m < 0 ? 0 : m >>> 32; }
+
+    public static long regexLength(long m) { return m < 0 ? 0 : m & 0xFFFFFFFFL; }
+
+    public static long regexResult(long m) { return m < 0 ? 1 : 0; }
 }

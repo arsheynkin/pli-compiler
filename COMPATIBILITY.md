@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 155 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 157 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -187,16 +187,13 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.
 * **Built-in functions missing.** IBM's current Language Reference names about 400
-  built-in functions, subroutines and pseudovariables; about 85 of them are not here yet:
-  * Memory: `MEMCONVERT`, `MEMCU12`–`MEMCU42`, `CS`, `CDS`, `LOCNEWSPACE`,
-    `LOCNEWVALUE`, `LOCSTG`, `LOCVAL`, `CHECKSTG`, `ALLOC31`.
-  * Strings and arrays: `HBOUNDACROSS`, `LBOUNDACROSS`, `REGEX`,
-    `FOLDEDFULLMATCH`, `FOLDEDSIMPLEMATCH`.
+  built-in functions, subroutines and pseudovariables; about 65 of them are not here yet:
+  * Memory: `MEMCONVERT`, `MEMCU12`–`MEMCU42`.
   * Unicode: the `UCHAR` type and its `BYTELENGTH`, `UHIGH` and `ULOW`; `WHIGH`, `WLOW`,
     `WSCOLLAPSE`, `WSREPLACE`, the `...8` and `...16` forms of `BASE64...`, `HEX`,
     `HEXDECODE` and `HEXIMAGE`, and `CHARGRAPHIC`.
-  * Conditions and program information: `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR`,
-    `ONTEXT`, `ONUCHAR`, `ONUSOURCE`, `THREADID`, `VARGLIST`, `VARGSIZE`, `INDICATORS`.
+  * Conditions: `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR` and `ONTEXT` (of the `ASSERT`
+    statement, which is not here either), `ONUCHAR` and `ONUSOURCE`.
     `ONOFFSET` (the machine offset of the failing instruction) has no meaning on the JVM.
   * Workstation files: `FILEOPEN`, `FILEREAD`, `FILEWRITE`, `FILESEEK`, `FILETELL`,
     `FILEID`, `FILENEW`, `FILEDDINT`, `FILEDDTEST`, `FILEDDWORD`.
@@ -208,7 +205,25 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
     byte layout here.
   * Constants: `1011B` is supported for integers only (not `10.1B`). `'FF'XU` can have
     at most 63 bits (`UNSIGNED FIXED BIN(64)` is not supported).
+* **ON-units in BEGIN blocks:** an ON-unit established in a `BEGIN` block lasts until
+  the procedure containing the block ends, not the block itself.
+* **VARYINGZ in storage:** a `VARYINGZ` string's bytes (for `BASED` overlays and record
+  I/O) are its characters and a null byte, as IBM's are. `ADDR` of a `VARYING` string
+  points to its 2-byte length prefix, as on z/OS.
 * **Built-in functions that differ:**
+  * `REGEX` uses Java's regular expressions, with POSIX's leftmost-longest match and
+    its bracket classes (`[:alpha:]` ...); other POSIX details, such as `\` taken as an
+    ordinary character inside brackets, differ. The code page argument is ignored.
+    `STRINGRANGE` is enabled by default here, so a bad start raises it.
+  * The arguments after a `LIST` parameter are always passed `BYVALUE` (each padded to
+    a multiple of 4 bytes, as `VARGSIZE` says), even with `OPTIONS(BYADDR)`: a pointer
+    cannot be stored in bytes here. They must be arithmetic, `CHARACTER` or `BIT`
+    scalars.
+  * `FOLDEDFULLMATCH` and `FOLDEDSIMPLEMATCH` use Java's case mapping, which is close to
+    Unicode's case folding but not the same for a few characters. `CHARACTER` text is
+    taken as UTF-8 when it is valid UTF-8.
+  * `CHECKSTG` is always `'1'B` (storage cannot be overwritten here), and `ALLOC31` is
+    `ALLOCATE(n)`. `CS` and `CDS` are atomic only among themselves.
   * `ONSUBCODE2` is always 0 (there are no VSAM codes), and `ONPACKAGE` is always `''`
     (there is no `ASSERT` statement, so `ASSERTION` is never raised).
   * `EDIT` raises `SIZE` when the value does not fit the picture, as plic's assignment

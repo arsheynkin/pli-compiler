@@ -218,6 +218,17 @@ final class Builtins {
         def(0, 0, "NULLENTRY");
         def(3, 5, "BINSEARCHX");
         def(0, 0, "ONPROC");
+        // batch 4
+        simple("CS", "cs", 3, "PPJ", 'J');
+        simple("CDS", "cds", 3, "PPJ", 'J');
+        simple("CHECKSTG", "checkStg", 0, "P", 'B');
+        simple("ALLOC31", "allocate", 1, "J", 'P');
+        def(0, 0, "VARGLIST");
+        def(1, 1, "VARGSIZE", "THREADID", "INDICATORS", "LOCSTG", "HBOUNDACROSS", "LBOUNDACROSS");
+        def(1, 2, "LOCVAL", "LOCNEWSPACE");
+        def(2, 3, "LOCNEWVALUE");
+        def(2, 2, "FOLDEDFULLMATCH", "FOLDEDSIMPLEMATCH");
+        def(4, 6, "REGEX");
         def(2, 2, "OFFSETADD", "OFFSETSUBTRACT", "OFFSETDIFF");
         def(1, 1, "OFFSETVALUE");
     }
@@ -416,6 +427,44 @@ final class Builtins {
                 }
                 break;
             }
+            case "INDICATORS": {
+                // the members of the structure at its next level: a constant
+                Expr x0 = a.get(0);
+                Symbols.Var v = x0 instanceof Ref ? res.lookupVar((Ref) x0, b) : null;
+                if (v == null || !v.structure || v.decl == null)
+                    throw new CompileError(line, "INDICATORS needs a structure");
+                e = num(String.valueOf(v.decl.members.size()), line);
+                target = Type.BIN31;
+                break;
+            }
+            case "LOCSTG": {
+                // the storage of the values the LOCATES offsets of x locate: each hidden variable's, times the offsets
+                Expr x0 = a.get(0);
+                if (!(x0 instanceof Ref) || ((Ref) x0).args != null)
+                    throw new CompileError(line, "LOCSTG needs a variable (without subscripts) that is or holds OFFSETs declared with LOCATES");
+                Ref xr = (Ref) x0;
+                Symbols.Var v = res.lookupVar(xr, b);
+                if (v == null) throw new CompileError(line, "LOCSTG: " + xr.fullName() + " is not a variable");
+                e = null;
+                for (Symbols.Var l : v.root.leaves) {
+                    if (l.locatesName == null || l != v && !l.qual.startsWith(v.qual + ".")) continue;
+                    Ref stg = new Ref(new ArrayList<>(List.of("STORAGE")),
+                            new ArrayList<>(List.of(new Ref(new ArrayList<>(List.of(l.locatesName)), null))));
+                    stg.line = stg.args.get(0).line = line;
+                    Expr term = stg;
+                    int nd = l.dims == null ? 0 : l.dims.size();
+                    for (int k = 1; k <= nd; k++) {
+                        Ref dim = new Ref(new ArrayList<>(List.of("DIM")),
+                                new ArrayList<>(List.of(res.leafRef(xr, l, List.of(), line), num(String.valueOf(k), line))));
+                        dim.line = line;
+                        term = bin("*", term, dim, line);
+                    }
+                    e = e == null ? term : bin("+", e, term, line);
+                }
+                if (e == null) throw new CompileError(line, "LOCSTG: " + xr.fullName() + " holds no OFFSET declared with LOCATES");
+                target = Type.bin(63);
+                break;
+            }
             case "PACKAGENAME": {
                 String name = res.packageName;
                 if (name == null) {
@@ -507,6 +556,22 @@ final class Builtins {
                 return Type.PTR;
             case "NULLENTRY":
                 return Type.ENTRY;
+            case "VARGLIST": {
+                Symbols.Proc p = ctx instanceof Symbols.Proc ? (Symbols.Proc) ctx : null;
+                if (p == null || p.params.isEmpty() || !p.params.get(p.params.size() - 1).list)
+                    throw new CompileError(line, "VARGLIST can be used only in a procedure whose last parameter has the LIST attribute"
+                            + " (not in an ON-unit, nor in a procedure inside it)");
+                p.usesVarglist = true;
+                return Type.PTR;
+            }
+            case "VARGSIZE": {
+                // STORAGE(x), rounded up to a multiple of 4
+                Ref stg = new Ref(new ArrayList<>(List.of("STORAGE")), new ArrayList<>(List.of(a.get(0))));
+                stg.line = line;
+                res.resolveExpr(stg, b, ctx, false);
+                r.args = new ArrayList<>(List.of(stg));
+                return Type.BIN31;
+            }
             case "QUICKSORTX": case "BINSEARCHX": {
                 boolean sort = n.equals("QUICKSORTX");
                 Expr x = a.get(0);
@@ -717,6 +782,7 @@ final class Builtins {
             if (ti.kind == Kind.VOID) throw new CompileError(r.line, "argument " + (i + 1) + " of " + raw + " has no value");
             Simple si = SIMPLE.get(n);
             boolean ptrArg = si != null && i < si.args.length() && ("PQ".indexOf(si.args.charAt(i)) >= 0 && ti.kind == Kind.PTR || si.args.charAt(i) == 'A' && ti.kind == Kind.AREA);
+            if (n.equals("THREADID") && ti.kind == Kind.TASK) ptrArg = true;
             if (!ti.isData() && i != arrayAt && !ptrArg)
                 throw new CompileError(r.line, "argument " + (i + 1) + " of " + raw + " cannot be a " + ti);
             t.add(ti);
@@ -761,6 +827,28 @@ final class Builtins {
             }
         }
         switch (n) {
+            case "FOLDEDFULLMATCH": case "FOLDEDSIMPLEMATCH":
+                for (int i = 0; i < 2; i++)
+                    if (!t.get(i).isData() || t.get(i).kind == Kind.CPLX)
+                        throw new CompileError(line, raw + " needs computational values (strings to compare)");
+                return Type.BIN31;
+            case "THREADID":
+                if (t.get(0).kind != Kind.TASK) throw new CompileError(line, "THREADID needs a TASK (set by ATTACH ... THREAD(t))");
+                return Type.PTR;
+            case "REGEX": {
+                for (int i = 0; i < 2; i++) {
+                    Expr x = a.get(i);
+                    if (!(x instanceof Ref) || (((Ref) x).kind != RefKind.SCALAR && ((Ref) x).kind != RefKind.ELEMENT)
+                            || t.get(i).kind != Kind.BIN || t.get(i).binScale() != null)
+                        throw new CompileError(line, "argument " + (i + 1) + " of REGEX must be a FIXED BINARY variable (it is set to the "
+                                + (i == 0 ? "index" : "length") + " of the match)");
+                }
+                for (int i = 2; i < 4; i++)
+                    if (!t.get(i).isString() || t.get(i).wide() || t.get(i).kind == Kind.BIT)
+                        throw new CompileError(line, "argument " + (i + 1) + " of REGEX must be a CHARACTER string");
+                for (int i = 4; i < a.size(); i++) TypeRules.arithOperand(t.get(i), line);
+                return Type.BIN31;
+            }
             case "SCALE": {
                 Type x = TypeRules.arithOperand(t.get(0), line);
                 if (x.kind != Kind.FLT) throw new CompileError(line, "SCALE needs a REAL FLOAT value");
