@@ -1,0 +1,79 @@
+ builtins_batch5: proc options(main);
+   /* IBM built-ins, batch 5: the workstation file functions, on a TYPE(U) file */
+   dcl out file record output env(type(u)), inp file record input env(type(u)), upd file record update env(type(u));
+   dcl buf char(64), n fixed bin(63), rc fixed bin(31);
+   dcl 1 hdr based(addr(buf)), 2 magic char(4), 2 count fixed bin(31), 2 tag char(8);
+   put skip list(fileopen(out));
+   open file(out) title('batch5_bytes.tmp');
+   put skip list(fileopen(out), filetell(out), fileddword(out, 'ACTION'), fileddword(out, 'TYPEF'));
+   magic = 'PLI1'; count = 258; tag = 'abcdefgh';
+   n = filewrite(out, addr(buf), 16);
+   buf = 'second part';
+   n = n + filewrite(out, addr(buf), 11);
+   put skip list(n, filetell(out), fileddint(out, 'FILESIZE'));
+   close file(out);
+   put skip list(fileopen(out));
+
+   open file(inp) title('batch5_bytes.tmp');
+   buf = '';
+   n = fileread(inp, addr(buf), 16);
+   put skip list(n, magic, count, tag, heximage(addr(buf), 8));
+   rc = fileseek(inp, -5, 1);
+   n = fileread(inp, addr(buf), 64);
+   put skip list(rc, n, substr(buf, 1, n), filetell(inp));
+   n = fileread(inp, addr(buf), 10);
+   put skip list('at the end', n);
+   rc = fileseek(inp, 4, -1);
+   n = fileread(inp, addr(buf), 4);
+   put skip list(rc, n, heximage(addr(buf), 4), fileseek(inp, -1, -1), fileseek(inp, 0, 7));
+   put skip list(fileddword(inp, 'ORGANIZATION'), fileddword(inp, 'TYPE'), fileddword(inp, 'ACCESS'), fileddint(inp, 'FILESIZE'));
+   put skip list(index(fileddword(inp, 'FILENAME'), 'batch5_bytes.tmp') > 0, fileddtest(inp, 'APPEND'), fileid(inp) > 0);
+   close file(inp);
+
+   /* UPDATE: patch bytes in place */
+   open file(upd) title('batch5_bytes.tmp');
+   rc = fileseek(upd, 8, -1);
+   buf = 'XYZ';
+   n = filewrite(upd, addr(buf), 3);
+   rc = fileseek(upd, 0, -1);
+   n = fileread(upd, addr(buf), 27);
+   put skip list(n, substr(buf, 9, 8), substr(buf, 17));
+   close file(upd);
+
+   /* FILENEW */
+   dcl fv file variable, fv2 file variable;
+   fv = filenew(inp);
+   open file(fv) title('batch5_bytes.tmp');
+   n = fileread(fv, addr(buf), 4);
+   put skip list(fileopen(fv), fileopen(inp), substr(buf, 1, 4), fileddword(fv, 'ACTION'));
+   close file(fv);
+   fv2 = filenew();
+   open file(fv2) stream output title('batch5_new.tmp');
+   put file(fv2) list('written through FILENEW');
+   close file(fv2);
+   dcl txt file stream input;
+   dcl line char(80) varying;
+   open file(txt) title('batch5_new.tmp');
+   get file(txt) edit(line)(l);
+   put skip list(line, fileddword(txt, 'TYPE'), fileddint(txt, 'RECSIZE'), fileddtest(txt, 'PRINT'));
+   close file(txt);
+   put skip list(fileddtest(sysprint, 'PRINT'), fileddword(sysprint, 'ACTION'));
+
+   /* errors */
+   on error begin; put skip list('ERROR', oncode()); goto e1; end;
+   n = fileread(inp, addr(buf), 4);
+ e1:
+   on error begin; put skip list('ERROR', oncode()); goto e2; end;
+   open file(txt) title('batch5_new.tmp');
+   n = fileread(txt, addr(buf), 4);
+ e2:
+   on error begin; put skip list('ERROR', oncode()); goto e3; end;
+   put skip list(fileddint(txt, 'NOSUCH'));
+ e3:
+   on error begin; put skip list('ERROR', oncode()); goto e4; end;
+   dcl r char(10);
+   open file(inp) title('batch5_bytes.tmp');
+   read file(inp) into(r);
+ e4:
+   put skip list('done');
+ end;

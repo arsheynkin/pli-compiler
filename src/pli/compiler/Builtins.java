@@ -229,6 +229,11 @@ final class Builtins {
         def(2, 3, "LOCNEWVALUE");
         def(2, 2, "FOLDEDFULLMATCH", "FOLDEDSIMPLEMATCH");
         def(4, 6, "REGEX");
+        // batch 5: workstation files
+        def(1, 1, "FILEOPEN", "FILETELL", "FILEID");
+        def(0, 1, "FILENEW");
+        def(3, 3, "FILEREAD", "FILEWRITE", "FILESEEK");
+        def(2, 2, "FILEDDINT", "FILEDDTEST", "FILEDDWORD");
         def(2, 2, "OFFSETADD", "OFFSETSUBTRACT", "OFFSETDIFF");
         def(1, 1, "OFFSETVALUE");
     }
@@ -1226,6 +1231,33 @@ final class Builtins {
             case "SAMEKEY":
                 res.resolveFile(a.get(0), b, ctx, raw);
                 return Type.bit(1);
+            case "FILEOPEN":
+                res.resolveFile(a.get(0), b, ctx, raw);
+                return Type.bit(1);
+            case "FILETELL": case "FILEID":
+                res.resolveFile(a.get(0), b, ctx, raw);
+                return Type.bin(63);
+            case "FILENEW":
+                if (!a.isEmpty()) res.resolveFile(a.get(0), b, ctx, raw);
+                return Type.FILE;
+            case "FILEREAD": case "FILEWRITE": {
+                res.resolveFile(a.get(0), b, ctx, raw);
+                Type p = res.resolveExpr(a.get(1), b, ctx, false);
+                if (p.kind != Kind.PTR) throw new CompileError(r.line, raw + ": argument 2 must be a POINTER (or OFFSET)");
+                TypeRules.arithOperand(res.resolveExpr(a.get(2), b, ctx, false), r.line);
+                return Type.bin(63);
+            }
+            case "FILESEEK":
+                res.resolveFile(a.get(0), b, ctx, raw);
+                TypeRules.arithOperand(res.resolveExpr(a.get(1), b, ctx, false), r.line);
+                TypeRules.arithOperand(res.resolveExpr(a.get(2), b, ctx, false), r.line);
+                return Type.BIN31;
+            case "FILEDDINT": case "FILEDDTEST": case "FILEDDWORD": {
+                res.resolveFile(a.get(0), b, ctx, raw);
+                Type c = res.resolveExpr(a.get(1), b, ctx, false);
+                if (!c.isString() || c.kind == Kind.BIT) throw new CompileError(r.line, raw + ": argument 2 must be the name of an attribute (a CHARACTER string)");
+                return n.equals("FILEDDWORD") ? Type.CHARVAR : n.equals("FILEDDINT") ? Type.bin(63) : Type.BIN31;
+            }
             case "UNALLOCATED":
                 needPtr(res, a.get(0), raw, 1, b, ctx);
                 return Type.bit(1);

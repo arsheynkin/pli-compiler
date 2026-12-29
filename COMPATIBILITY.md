@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 157 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 158 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -187,7 +187,7 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.
 * **Built-in functions missing.** IBM's current Language Reference names about 400
-  built-in functions, subroutines and pseudovariables; about 65 of them are not here yet:
+  built-in functions, subroutines and pseudovariables; about 55 of them are not here yet:
   * Memory: `MEMCONVERT`, `MEMCU12`–`MEMCU42`.
   * Unicode: the `UCHAR` type and its `BYTELENGTH`, `UHIGH` and `ULOW`; `WHIGH`, `WLOW`,
     `WSCOLLAPSE`, `WSREPLACE`, the `...8` and `...16` forms of `BASE64...`, `HEX`,
@@ -195,8 +195,6 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   * Conditions: `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR` and `ONTEXT` (of the `ASSERT`
     statement, which is not here either), `ONUCHAR` and `ONUSOURCE`.
     `ONOFFSET` (the machine offset of the failing instruction) has no meaning on the JVM.
-  * Workstation files: `FILEOPEN`, `FILEREAD`, `FILEWRITE`, `FILESEEK`, `FILETELL`,
-    `FILEID`, `FILENEW`, `FILEDDINT`, `FILEDDTEST`, `FILEDDWORD`.
   * z/OS only, with nothing to stand for here: `STACKADDR`, `REG12`, `GETJCLSYMBOL`,
     `ISJCLSYMBOL`, `GETSYSINT`, `GETSYSWORD`, `PLISTCK...` (store clock),
     `STCKETODATE`, `PLICKPT`, `PLIREST`, `PLICANC`, `PLIATTN`, `PLIDELETE`,
@@ -211,6 +209,12 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   I/O) are its characters and a null byte, as IBM's are. `ADDR` of a `VARYING` string
   points to its 2-byte length prefix, as on z/OS.
 * **Built-in functions that differ:**
+  * `FILEREAD`, `FILEWRITE`, `FILESEEK` and `FILETELL` need a `RECORD` file with
+    `ENVIRONMENT(TYPE(U))`, as on z/OS (zFS files); such a file is its bytes, with no
+    records, so `READ` and `WRITE` cannot be used on it. `FILEID` is a number for the
+    file, not the address of a DCB. Of `FILEDDINT`, `BLKSIZE`, `BUFSIZE`, `DELAY`,
+    `RETRY`, `KEYLEN` and `KEYLOC` are 0; `FILEDDWORD(f, 'DSORG')` is `zFS`, `SHARE` is
+    `NONE`, and `AMTHD` is `FILESYS` (`ISAM` for `INDEXED` files).
   * `REGEX` uses Java's regular expressions, with POSIX's leftmost-longest match and
     its bracket classes (`[:alpha:]` ...); other POSIX details, such as `\` taken as an
     ordinary character inside brackets, differ. The code page argument is ignored.

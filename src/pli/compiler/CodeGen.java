@@ -3156,6 +3156,40 @@ final class CodeGen {
                 case "ONFILE": bi("onfile", "()" + S); return;
                 case "ONKEY": bi("onkey", "()" + S); return;
                 case "DATAFIELD": bi("datafield", "()" + S); return;
+                case "FILEOPEN":
+                    genExpr(a.get(0));
+                    bx("fileOpen", "(" + OBJ + ")" + S);
+                    return;
+                case "FILETELL": case "FILEID":
+                    genExpr(a.get(0));
+                    bx(n.equals("FILETELL") ? "fileTell" : "fileId", "(" + OBJ + ")J");
+                    return;
+                case "FILENEW":
+                    if (a.isEmpty()) {
+                        bx("fileNew", "()" + OBJ);
+                    } else {
+                        genExpr(a.get(0));
+                        bx("fileNew", "(" + OBJ + ")" + OBJ);
+                    }
+                    return;
+                case "FILEREAD": case "FILEWRITE":
+                    genExpr(a.get(0));
+                    genExpr(a.get(1));
+                    genAs(a.get(2), Type.bin(63));
+                    bx(n.equals("FILEREAD") ? "fileRead" : "fileWrite", "(" + OBJ + OBJ + "J)J");
+                    return;
+                case "FILESEEK":
+                    genExpr(a.get(0));
+                    genAs(a.get(1), Type.bin(63));
+                    genAs(a.get(2), Type.bin(63));
+                    bx("fileSeek", "(" + OBJ + "JJ)J");
+                    return;
+                case "FILEDDINT": case "FILEDDTEST": case "FILEDDWORD":
+                    genExpr(a.get(0));
+                    genAs(a.get(1), Type.CHARVAR);
+                    bx(n.equals("FILEDDINT") ? "fileDdInt" : n.equals("FILEDDTEST") ? "fileDdTest" : "fileDdWord",
+                            "(" + OBJ + S + ")" + (n.equals("FILEDDWORD") ? S : "J"));
+                    return;
                 case "LINENO":
                 case "PAGENO":
                 case "COUNT":

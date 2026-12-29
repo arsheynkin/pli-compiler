@@ -116,6 +116,8 @@ public final class PFile {
     static volatile boolean hexadec;
     /** the end of the file gives null from READ, without ENDFILE (the sort's SORTIN) */
     boolean quietEnd;
+    /** a RECORD file with ENVIRONMENT(TYPE(U)): bytes, read and written by FILEREAD and FILEWRITE (in raf) */
+    boolean typeU;
 
     PFile(String name, boolean console) {
         this.name = name;
@@ -332,6 +334,7 @@ public final class PFile {
         fixed = false;
         recsize = -1;
         prefix = 0;
+        typeU = false;
         charset = null;
         String e = ((env == null ? "" : env) + " " + titleEnv).toUpperCase(Locale.ROOT);
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("([A-Z0-9]+)\\s*(\\(([^)]*)\\))?").matcher(e);
@@ -342,6 +345,7 @@ public final class PFile {
                 case "V": case "VB": case "VS": case "VBS": case "U": fixed = false; break;
                 case "TYPE":
                     fixed = v.equals("FIXED");
+                    typeU = v.equals("U");
                     switch (v) {
                         case "LLZZ": prefix = LLZZ; break;
                         case "VARMS": prefix = VARMS; break;
@@ -390,6 +394,15 @@ public final class PFile {
         boolean exists = Files.exists(path);
         if ((is(INPUT) || is(UPDATE)) && !exists && !(is(UPDATE) && org != CONSECUTIVE))
             throw new FileNotFoundException("file not found: " + path);
+        if (typeU && org == CONSECUTIVE) {
+            // TYPE(U): the file's bytes, at a position FILESEEK moves and FILETELL gives
+            raf = new RandomAccessFile(path.toFile(), is(INPUT) ? "r" : "rw");
+            if (is(OUTPUT)) {
+                if (append) raf.seek(raf.length());
+                else raf.setLength(0);
+            }
+            return;
+        }
         switch (org) {
             case CONSECUTIVE:
                 if (is(INPUT)) rin = new BufferedInputStream(Files.newInputStream(path));
@@ -1168,7 +1181,73 @@ public final class PFile {
      * READ: the next record, or the one with the given key. Returns the record (null after
      * ENDFILE or KEY when the ON-unit returns); keyOut[0] receives the record's key.
      */
+    private void notTypeU(String stmt) {
+        if (typeU && org == CONSECUTIVE)
+            throw RT.signal("ERROR", stmt + " cannot be used on file " + name + ", which is TYPE(U): use FILEREAD and FILEWRITE");
+    }
+
+    // ------------------------------------------------- FILEREAD, FILEWRITE, FILESEEK, FILETELL (TYPE(U))
+
+    private RandomAccessFile bytesFile(String fn) {
+        if (!open) throw RT.signal("ERROR", fn + ": file " + name + " is not open");
+        if (!typeU || raf == null)
+            throw RT.signal("ERROR", fn + " needs a RECORD file opened with ENVIRONMENT(TYPE(U)), and " + name + " is not one");
+        return raf;
+    }
+
+    synchronized byte[] fileRead(long n) {
+        RandomAccessFile f = bytesFile("FILEREAD");
+        if (!is(INPUT) && !is(UPDATE)) throw RT.signal("ERROR", "FILEREAD: file " + name + " is open for OUTPUT");
+        try {
+            byte[] b = new byte[(int) Math.max(0, Math.min(n, Integer.MAX_VALUE - 8))];
+            int got = 0;
+            while (got < b.length) {
+                int k = f.read(b, got, b.length - got);
+                if (k < 0) break;
+                got += k;
+            }
+            return got == b.length ? b : java.util.Arrays.copyOf(b, got);
+        } catch (IOException e) {
+            transmit(e);
+            return new byte[0];
+        }
+    }
+
+    synchronized long fileWrite(byte[] b) {
+        RandomAccessFile f = bytesFile("FILEWRITE");
+        if (!is(OUTPUT) && !is(UPDATE)) throw RT.signal("ERROR", "FILEWRITE: file " + name + " is open for INPUT");
+        try {
+            f.write(b);
+            return b.length;
+        } catch (IOException e) {
+            transmit(e);
+            return 0;
+        }
+    }
+
+    /** FILESEEK: from the start (-1), the position (0) or the end (1); 0 if done */
+    synchronized long fileSeek(long n, long origin) {
+        RandomAccessFile f = bytesFile("FILESEEK");
+        try {
+            long base = origin < 0 ? 0 : origin == 0 ? f.getFilePointer() : f.length();
+            if (origin < -1 || origin > 1 || base + n < 0) return 1;
+            f.seek(base + n);
+            return 0;
+        } catch (IOException e) {
+            return 1;
+        }
+    }
+
+    synchronized long fileTell() {
+        try {
+            return bytesFile("FILETELL").getFilePointer();
+        } catch (IOException e) {
+            return -1;
+        }
+    }
+
     synchronized byte[] read(String key, String[] keyOut) {
+        notTypeU("READ");
         if (!is(INPUT) && !is(UPDATE))
             throw RT.signal("ERROR", "READ is not allowed on file " + name + ", which is open as " + attrText(attrs));
         if (key != null) needOrg("READ ... KEY", true);
@@ -1295,6 +1374,7 @@ public final class PFile {
     }
 
     synchronized void write(byte[] b, String key) {
+        notTypeU("WRITE");
         flushLocate();
         boolean keyedOrg = org != CONSECUTIVE;
         if (!is(OUTPUT) && !(is(UPDATE) && keyedOrg))
@@ -1362,6 +1442,7 @@ public final class PFile {
     }
 
     synchronized void rewrite(byte[] b, String key) {
+        notTypeU("REWRITE");
         if (!is(UPDATE))
             throw RT.signal("ERROR", "REWRITE needs file " + name + " to be open for UPDATE (it is " + attrText(attrs) + ")");
         if (key != null) needOrg("REWRITE ... KEY", true);

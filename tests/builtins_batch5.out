@@ -1,0 +1,21 @@
+'0'B
+'1'B                    0                       OUTPUT                  U
+27                      27                      27
+'0'B
+16                      PLI1                    258                     abcdefgh                504C493100000102
+0                       5                        part                   27
+at the end              0
+0                       4                       00000102                1                       1
+CONSECUTIVE             RECORD                  SEQUENTIAL              27
+'1'B                    0                       '1'B
+27                      XYZdefgh                second part                                     
+'1'B                    '0'B                    PLI1                    INPUT
+'written through FILENEW'                       STREAM                  120                     0
+1                       OUTPUT
+ERROR                   1010
+ERROR                   1000
+
+ERROR                   1010
+ERROR                   1000
+done
+[exit 0]

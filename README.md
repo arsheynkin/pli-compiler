@@ -1557,6 +1557,11 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
 * **LOCATES:** an `OFFSET(area) LOCATES(attributes)` locates a value of those
   attributes in the area: `CALL LOCNEWSPACE(x [, a])`, `CALL LOCNEWVALUE(v, x [, a])`,
   `LOCVAL(x)` (also a pseudovariable) and `LOCSTG(x)`.
+* **Byte files:** a `RECORD` file with `ENVIRONMENT(TYPE(U))` holds bytes, not records:
+  `FILEREAD(f, p, n)` and `FILEWRITE(f, p, n)` move bytes between it and storage,
+  `FILESEEK(f, n, origin)` and `FILETELL(f)` set and give the position. `FILEOPEN(f)`,
+  `FILEID(f)`, `FILENEW([f])`, and `FILEDDINT`, `FILEDDTEST` and `FILEDDWORD` (such as
+  `FILEDDWORD(f, 'FILENAME')`) tell about any file.
 * **More:** `REGEX(i, j, pattern, s [, n])` (POSIX extended regular expressions),
   `FOLDEDFULLMATCH`, `FOLDEDSIMPLEMATCH`, `CS` and `CDS` (compare and swap),
   `THREADID(t)`, `INDICATORS(s)`, `CHECKSTG`, `ALLOC31`.

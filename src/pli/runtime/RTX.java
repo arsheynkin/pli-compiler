@@ -2084,4 +2084,104 @@ public final class RTX {
     public static long regexLength(long m) { return m < 0 ? 0 : m & 0xFFFFFFFFL; }
 
     public static long regexResult(long m) { return m < 0 ? 1 : 0; }
+
+    // ============================================================ IBM built-ins, batch 5: workstation files
+
+    private static PFile openFile(Object f, String fn) {
+        PFile p = RT.file(f);
+        if (!p.open) {
+            RT.pendingInfo.set(new RT.CondInfo("ERROR", 1010));
+            throw RT.signal("ERROR", fn + ": file " + p.name + " is not open");
+        }
+        return p;
+    }
+
+    private static RuntimeException badAttr(PFile p, String fn, String c) {
+        RT.pendingInfo.set(new RT.CondInfo("ERROR", 1010));
+        return RT.signal("ERROR", fn + ": '" + c + "' is not an attribute that can be asked of file " + p.name);
+    }
+
+    /** FILEOPEN(f): '1'B if the file is open */
+    public static String fileOpen(Object f) { return RT.file(f).open ? "1" : "0"; }
+
+    /** FILEREAD(f, p, n): up to n bytes from the TYPE(U) file to p; the bytes read */
+    public static long fileRead(Object f, Object p, long n) {
+        byte[] b = openFile(f, "FILEREAD").fileRead(n);
+        if (b.length > 0) Views.write(p, b, "FILEREAD");
+        return b.length;
+    }
+
+    /** FILEWRITE(f, p, n): the n bytes at p to the TYPE(U) file; the bytes written */
+    public static long fileWrite(Object f, Object p, long n) {
+        PFile x = openFile(f, "FILEWRITE");
+        return x.fileWrite(n <= 0 ? new byte[0] : Views.read(p, n, "FILEWRITE"));
+    }
+
+    public static long fileSeek(Object f, long n, long origin) { return openFile(f, "FILESEEK").fileSeek(n, origin); }
+
+    public static long fileTell(Object f) { return openFile(f, "FILETELL").fileTell(); }
+
+    /** FILEID(f): a number for the open file (its PL/I file's number here: there is no DCB) */
+    public static long fileId(Object f) { return openFile(f, "FILEID").id; }
+
+    /** FILENEW([f]): a new file, with the attributes and ENVIRONMENT of f (if given) */
+    public static Object fileNew() { return RT.newFile(null); }
+
+    public static Object fileNew(Object f) { return RT.newFile(RT.file(f)); }
+
+    /** FILEDDINT(f, c): BLKSIZE, BUFSIZE, DELAY, FILESIZE, KEYLEN, KEYLOC, RECSIZE, RETRY */
+    public static long fileDdInt(Object f, String c) {
+        PFile p = openFile(f, "FILEDDINT");
+        switch (c.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "BLKSIZE": case "BUFSIZE": case "DELAY": case "RETRY": case "KEYLOC": return 0;
+            case "KEYLEN": return 0;
+            case "RECSIZE": return p.is(PFile.STREAM) ? p.linesize : Math.max(p.recsize, 0);
+            case "FILESIZE":
+                try {
+                    if (p.raf != null) return p.raf.length();
+                    return p.path != null && java.nio.file.Files.exists(p.path) ? java.nio.file.Files.size(p.path) : 0;
+                } catch (java.io.IOException e) {
+                    return 0;
+                }
+            default: throw badAttr(p, "FILEDDINT", c);
+        }
+    }
+
+    /** FILEDDTEST(f, c): 1 if the attribute applies to the file */
+    public static long fileDdTest(Object f, String c) {
+        PFile p = openFile(f, "FILEDDTEST");
+        String env = (p.env + " " + p.titleEnv).toUpperCase(java.util.Locale.ROOT);
+        switch (c.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "APPEND": return p.append ? 1 : 0;
+            case "PRINT": return p.is(PFile.PRINT) ? 1 : 0;
+            case "CTLASA": return env.contains("CTLASA") ? 1 : 0;
+            case "GRAPHIC": return env.contains("GRAPHIC") ? 1 : 0;
+            case "BKWD": case "DELIMIT": case "DESCENDKEY": case "GENKEY": case "LRMSKIP": case "PROMPT":
+            case "SCALARVARYING": case "SKIP0":
+                return env.contains(c.trim().toUpperCase(java.util.Locale.ROOT)) ? 1 : 0;
+            default: throw badAttr(p, "FILEDDTEST", c);
+        }
+    }
+
+    /** FILEDDWORD(f, c): ACCESS, ACTION, AMTHD, CHARSET, DSORG, FILENAME, ORGANIZATION, PUTPAGE, RECFM, SHARE, TYPE, TYPEF */
+    public static String fileDdWord(Object f, String c) {
+        PFile p = openFile(f, "FILEDDWORD");
+        switch (c.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "ACCESS": return p.is(PFile.DIRECT) ? "DIRECT" : "SEQUENTIAL";
+            case "ACTION": return p.is(PFile.UPDATE) ? "UPDATE" : p.is(PFile.OUTPUT) ? "OUTPUT" : "INPUT";
+            case "AMTHD": return p.org == PFile.INDEXED ? "ISAM" : "FILESYS";
+            case "CHARSET": return "EBCDIC".equals(p.charset) || p.charset == null && !CharMap.rep.ascii() ? "EBCDIC" : "ASCII";
+            case "DSORG": return p.term ? "" : "zFS";
+            case "FILENAME":
+                return p.term ? "" : p.path != null ? p.path.toAbsolutePath().toString() : p.title != null ? p.title : "";
+            case "ORGANIZATION":
+                return p.org == PFile.INDEXED ? "INDEXED" : p.org == PFile.REGIONAL ? "REGIONAL(1)" : "CONSECUTIVE";
+            case "PUTPAGE": return p.is(PFile.PRINT) ? "YES" : "NO";
+            case "RECFM": return p.typeU ? "U" : p.fixed ? "F" : "V";
+            case "SHARE": return "NONE";
+            case "TYPE": return p.is(PFile.RECORD) ? "RECORD" : "STREAM";
+            case "TYPEF": return p.typeU ? "U" : p.prefix != 0 ? "VARIABLE" : p.fixed ? "FIXED" : "TEXT";
+            default: throw badAttr(p, "FILEDDWORD", c);
+        }
+    }
 }

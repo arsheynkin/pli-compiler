@@ -925,6 +925,17 @@ public final class RT {
         return f;
     }
 
+    /** FILENEW: a new file constant, with the declared attributes and ENVIRONMENT of like (if not null) */
+    static synchronized Object newFile(PFile like) {
+        PFile f = new PFile(like != null ? like.name : "FILENEW", false);
+        filesById.put(f.id, f);
+        if (like != null) {
+            f.declared = like.declared;
+            f.env = like.env;
+        }
+        return f;
+    }
+
     public static Object sysprint() { return SYSPRINT; }
 
     public static Object sysin() { return SYSIN; }

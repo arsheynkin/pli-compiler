@@ -346,6 +346,16 @@ LINENO|LINENO(file)|the current line of a PRINT file
 PAGENO|PAGENO(file)|the current page of a PRINT file
 COUNT|COUNT(file)|the number of items the last GET or PUT transmitted
 SAMEKEY|SAMEKEY(file)|'1'B if the next record of a keyed file has the same key (always '0'B here)
+FILEOPEN|FILEOPEN(f)|'1'B if the file f is open
+FILEREAD|FILEREAD(f, p, n)|read up to n bytes of the TYPE(U) file f to the pointer p; the bytes read (0 at the end)|N = FILEREAD(F, ADDR(BUF), 512); with F FILE RECORD INPUT ENV(TYPE(U))
+FILEWRITE|FILEWRITE(f, p, n)|write the n bytes at the pointer p to the TYPE(U) file f; the bytes written
+FILESEEK|FILESEEK(f, n, origin)|move the position of the TYPE(U) file f n bytes from its start (-1), the position (0) or its end (1); 0 if done|FILESEEK(F, -4, 1) = 0, with F at 4 bytes before its end after it
+FILETELL|FILETELL(f)|the position of the TYPE(U) file f, in bytes from its start
+FILEID|FILEID(f)|a number that identifies the open file f
+FILENEW|FILENEW([f])|a new file, with the attributes and ENVIRONMENT of f, for a FILE VARIABLE
+FILEDDINT|FILEDDINT(f, attribute)|a number about the open file: 'FILESIZE', 'RECSIZE', 'BLKSIZE' ...
+FILEDDTEST|FILEDDTEST(f, attribute)|1 if the attribute ('APPEND', 'PRINT', 'CTLASA' ...) applies to the open file, else 0
+FILEDDWORD|FILEDDWORD(f, attribute)|a word about the open file: 'ACTION', 'ACCESS', 'FILENAME', 'ORGANIZATION', 'TYPE' ...|FILEDDWORD(F, 'ACTION') = 'INPUT', for a file open for INPUT
 
 ## Tasks and events
 COMPLETION|COMPLETION(event)|whether an event has completed ('1'B) or not
