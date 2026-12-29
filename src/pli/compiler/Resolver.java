@@ -1047,10 +1047,25 @@ final class Resolver {
             int savedAlign = inhAlign;
             inhAlign = a.align != 0 ? a.align : sv.alignInh;
             try {
+                int first = r.leaves.size();
                 for (DeclItem m : it.members) {
                     int before = r.leaves.size();
                     declareItem(m, b, ctx, qual, r, dims);
                     if (!top) sv.leaves.addAll(r.leaves.subList(before, r.leaves.size()));
+                }
+                if (it.dims != null && it.dims.stream().anyMatch(x -> x.refer != null)) {
+                    // an array of structures with (e REFER(n)) bounds: each member's allocation stores them into n
+                    if (top || !root.based)
+                        throw new CompileError(it.line, "REFER can be used only in a member of a BASED structure (" + qual + ")");
+                    int outerDims = dims.size() - it.dims.size();
+                    for (Var l : r.leaves.subList(first, r.leaves.size())) {
+                        if (l.boundRefers == null) l.boundRefers = new ArrayList<>();
+                        while (l.boundRefers.size() < l.dims.size()) l.boundRefers.add(null);
+                        for (int k = 0; k < it.dims.size(); k++) {
+                            Bound bd = it.dims.get(k);
+                            if (bd.refer != null) l.boundRefers.set(outerDims + k, referMember(l, bd.refer, it.line));
+                        }
+                    }
                 }
             } finally {
                 inhAlign = savedAlign;
@@ -4588,10 +4603,12 @@ final class Resolver {
                 usesTasks = true; // a callback may run on another thread: PUT statements are serialised
                 shapes.add(new JavaLink.ArgShape(at, false, cb));
             } else {
-                if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr() && p.name.startsWith("PLISQL$"))
+                boolean sqldaPtr = at.kind == Kind.PTR && at.handleOf() == null
+                        && (p.name.equals("PLISQL$TOVAR") || p.name.equals("PLISQL$FROMVAR")); // SQLDATA and SQLIND
+                if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr() && !sqldaPtr && p.name.startsWith("PLISQL$"))
                     throw new CompileError(r.line, "EXEC SQL: a host variable is " + Type.an(at) + "; host variables are"
                             + " numbers, character strings and BIT(1) values");
-                if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr())
+                if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr() && !sqldaPtr)
                     throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " is " + Type.an(at)
                         + ", which cannot be passed to a Java method");
                 if (param != null) checkAssignable(at, param.type, r.line, true);

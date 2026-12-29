@@ -617,6 +617,161 @@ public final class Sql {
         exec();
     }
 
+    // ------------------------------------------------------------------ the SQLDA
+
+    /** DESCRIBE: what the statement's rows (or parameters) are */
+    private static Bridge.Column[] described;
+
+    /** DESCRIBE [INPUT] name INTO :sqlda (and PREPARE name INTO :sqlda): input 1 for the parameters */
+    public static synchronized void describe(String name, int input) {
+        start("");
+        described = null;
+        String t = prepared.get(name);
+        if (t == null) {
+            error(-518, "07003", "statement " + name + " has not been prepared");
+            return;
+        }
+        if (!session()) return;
+        sql = t;
+        try {
+            described = statement().describe(input != 0);
+        } catch (Exception e) {
+            fail(e);
+        }
+    }
+
+    /** SQLD: the number of columns (or parameters) DESCRIBE found */
+    public static synchronized int dCount() {
+        return described == null ? 0 : described.length;
+    }
+
+    /** whether the SQLDA has room (SQLN) for them: if not, its SQLVARs are not set, and SQLCODE is +236 */
+    public static synchronized boolean dFits(int sqln) {
+        if (described == null || code < 0) return false;
+        if (sqln >= described.length) return true;
+        if (code == 0) {
+            code = 236;
+            state = "01005";
+            msg = "the SQLDA has room for " + sqln + " SQLVAR entries (SQLN), but the statement has " + described.length;
+        }
+        return false;
+    }
+
+    /** SQLTYPE of column k: DB2's code, odd if the column can be NULL */
+    public static synchronized int dType(int k) {
+        return db2Type(described[k - 1])[0];
+    }
+
+    /** SQLLEN of column k: its length in bytes (characters for strings), or for DECIMAL precision * 256 + scale */
+    public static synchronized int dLen(int k) {
+        return db2Type(described[k - 1])[1];
+    }
+
+    /** SQLNAME of column k (at most 30 characters) */
+    public static synchronized String dName(int k) {
+        String n = described[k - 1].name;
+        return n.length() > 30 ? n.substring(0, 30) : n;
+    }
+
+    /** DB2's SQLTYPE and SQLLEN for a column of a JDBC type */
+    static int[] db2Type(Bridge.Column c) {
+        int t, len;
+        int p = c.precision;
+        switch (c.type) {
+            case java.sql.Types.CHAR: case java.sql.Types.NCHAR: t = 452; len = p > 0 && p <= 32767 ? p : 254; break;
+            case java.sql.Types.LONGVARCHAR: case java.sql.Types.LONGNVARCHAR: case java.sql.Types.CLOB: case java.sql.Types.NCLOB:
+                t = 456; len = p > 0 && p <= 32767 ? p : 32767; break;
+            case java.sql.Types.INTEGER: t = 496; len = 4; break;
+            case java.sql.Types.SMALLINT: case java.sql.Types.TINYINT: case java.sql.Types.BOOLEAN: case java.sql.Types.BIT:
+                t = 500; len = 2; break;
+            case java.sql.Types.BIGINT: t = 492; len = 8; break;
+            case java.sql.Types.REAL: t = 480; len = 4; break;
+            case java.sql.Types.FLOAT: case java.sql.Types.DOUBLE: t = 480; len = 8; break;
+            case java.sql.Types.DECIMAL: case java.sql.Types.NUMERIC: {
+                int prec = p > 0 && p <= 31 ? p : 31, sc = Math.max(0, Math.min(c.scale, prec));
+                t = 484; len = prec * 256 + sc; break;
+            }
+            case java.sql.Types.DATE: t = 384; len = 10; break;
+            case java.sql.Types.TIME: case java.sql.Types.TIME_WITH_TIMEZONE: t = 388; len = 8; break;
+            case java.sql.Types.TIMESTAMP: case java.sql.Types.TIMESTAMP_WITH_TIMEZONE: t = 392; len = 26; break;
+            default: t = 448; len = p > 0 && p <= 32767 ? p : 254; break;
+        }
+        return new int[] {t + (c.nullable ? 1 : 0), len};
+    }
+
+    /** the layout item (see pli.runtime.PFile) of the storage SQLDATA points to for SQLTYPE type and SQLLEN len; null if none */
+    static String item(int type, int len) {
+        switch (type & ~1) {
+            case 452: case 384: case 388: case 392: return "C" + len;
+            case 448: case 456: return "V" + len;
+            case 464: return "G" + len;
+            case 468: case 472: return "J" + len;
+            case 496: return "B4";
+            case 500: return "B2";
+            case 492: return "B8";
+            case 480: return len == 4 ? "E4" : "E8";
+            case 484: return "P" + (len >> 8) + "." + (len & 255);
+            default: return null;
+        }
+    }
+
+    private static String itemOrError(int k, int type, int len, Object data) {
+        String it = item(type, len);
+        if (it == null) error(-804, "07002", "SQLVAR " + k + " of the SQLDA has SQLTYPE " + type + ", which is not supported");
+        else if (data == null) error(-804, "07002", "SQLVAR " + k + " of the SQLDA has no SQLDATA (it is NULL)");
+        else if ((type & ~1) == 484 && ((len >> 8) < 1 || (len >> 8) > 31 || (len & 255) > (len >> 8)))
+            error(-804, "07002", "SQLVAR " + k + " of the SQLDA has SQLLEN " + len + ", which is no DECIMAL precision and scale");
+        else return it;
+        return null;
+    }
+
+    /** FETCH ... USING DESCRIPTOR: column k of the row into the storage SQLDATA points to (the indicator SQLIND) */
+    public static synchronized void toVar(int k, int type, int len, Object data, Object ind) {
+        if (row == null || code < 0) return;
+        if (k > row.length) {
+            error(-804, "07002", "the SQLDA describes " + k + " or more columns, but the row has " + row.length);
+            return;
+        }
+        String it = itemOrError(k, type, len, data);
+        if (it == null) return;
+        Object v = row[k - 1];
+        if (v == null) {
+            if ((type & 1) == 0 || ind == null) {
+                error(-305, "22002", "column " + k + " is NULL, and its SQLVAR has no indicator (an even SQLTYPE, or no SQLIND)");
+                return;
+            }
+            pli.runtime.Views.storeAs(ind, "B2", -1L);
+            return;
+        }
+        char c = it.charAt(0);
+        Object x = c == 'C' || c == 'V' || c == 'G' || c == 'J' ? Db.Values.str(v)
+                : v instanceof Boolean ? (Object) ((Boolean) v ? 1L : 0L)
+                : v instanceof BigDecimal || v instanceof Double || v instanceof Long ? v
+                : v instanceof Number ? (Object) ((Number) v).longValue() : Db.Values.str(v);
+        try {
+            pli.runtime.Views.storeAs(data, it, x);
+        } catch (NumberFormatException e) {
+            error(-302, "22003", "column " + k + " (" + Db.Values.str(v) + ") cannot be stored as SQLTYPE " + type);
+            return;
+        }
+        if (ind != null && (type & 1) != 0) pli.runtime.Views.storeAs(ind, "B2", 0L);
+    }
+
+    /** OPEN or EXECUTE ... USING DESCRIPTOR: the value SQLDATA points to, for the next ? (NULL if SQLIND says so) */
+    public static synchronized void fromVar(int type, int len, Object data, Object ind) {
+        if (code < 0) return;
+        int k = params.size() + 1;
+        if ((type & 1) != 0 && ind != null && ((Number) pli.runtime.Views.loadAs(ind, "B2")).longValue() < 0) {
+            params.add(null);
+            return;
+        }
+        String it = itemOrError(k, type, len, data);
+        if (it == null) return;
+        Object v = pli.runtime.Views.loadAs(data, it);
+        if (v instanceof String) in((String) v);
+        else params.add(v);
+    }
+
     // ------------------------------------------------------------------ INTO: the row's values
 
     /**

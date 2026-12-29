@@ -450,6 +450,8 @@ final class JavaLink {
             return c.isAssignableFrom(o) ? 20 - Math.min(10, distance(o, c)) : -1;
         }
         if (!a.array && t.isNullPtr()) return c.isPrimitive() ? -1 : 1;
+        // a POINTER (only SQLDATA and SQLIND, for pli.db.Sql): for a parameter of class Object, as it is
+        if (!a.array && k == Kind.PTR && t.handleOf() == null) return c == Object.class ? 10 : -1;
         boolean picNum = t.numericPic();
         if (a.array) {
             if (c == long[].class) return k == Kind.BIN && t.arrKind() == 0 && !picNum ? 20 : -1;

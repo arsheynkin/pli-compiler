@@ -161,6 +161,25 @@ public final class JdbcBridge implements Bridge {
         }
 
         @Override
+        public Column[] describe(boolean input) throws SQLException {
+            if (input) {
+                java.sql.ParameterMetaData m = ps.getParameterMetaData();
+                Column[] c = new Column[m.getParameterCount()];
+                for (int i = 1; i <= c.length; i++)
+                    c[i - 1] = new Column("", m.getParameterType(i), m.getPrecision(i), m.getScale(i),
+                            m.isNullable(i) != java.sql.ParameterMetaData.parameterNoNulls);
+                return c;
+            }
+            ResultSetMetaData m = ps.getMetaData();
+            if (m == null) return new Column[0];
+            Column[] c = new Column[m.getColumnCount()];
+            for (int i = 1; i <= c.length; i++)
+                c[i - 1] = new Column(m.getColumnLabel(i), m.getColumnType(i), m.getPrecision(i), m.getScale(i),
+                        m.isNullable(i) != ResultSetMetaData.columnNoNulls);
+            return c;
+        }
+
+        @Override
         public long updateCount() throws SQLException {
             try {
                 return ps.getLargeUpdateCount();

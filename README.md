@@ -664,9 +664,23 @@ EXEC SQL COMMIT;
   * `COMMIT` and `ROLLBACK`.
   * Dynamic SQL: `PREPARE s FROM :text`, `EXECUTE s USING ...`, `EXECUTE IMMEDIATE`, and a
     cursor `FOR s` opened `USING ...`.
+  * The SQLDA, for statements whose columns are known only at run time. `INCLUDE SQLDA`
+    declares DB2's `SQLDA BASED(SQLDAPTR)`, with `SQLVAR(SQLSIZE REFER(SQLN))`.
+    * `DESCRIBE s INTO :sqlda` and `PREPARE s INTO :sqlda FROM :text` set `SQLD` and each
+      column's `SQLTYPE`, `SQLLEN` and `SQLNAME`, with DB2's codes (496 `INTEGER`, 449 a
+      `VARCHAR` that can be `NULL`, 484 `DECIMAL` with `SQLLEN` = precision * 256 +
+      scale, ...). If `SQLN` is too small, only `SQLD` is set and SQLCODE is +236.
+    * `DESCRIBE INPUT s INTO :sqlda` describes the `?` parameters.
+    * `FETCH c USING DESCRIPTOR :sqlda` stores each column, in DB2's form for its
+      `SQLTYPE`, where `SQLDATA` points, and its indicator where `SQLIND` points.
+      `OPEN c USING DESCRIPTOR` and `EXECUTE s USING DESCRIPTOR` take the parameters'
+      values from there.
+    * `SQLDATA` can point to a variable of the column's type, or to any storage, such as
+      a `CHAR` buffer, that a `BASED` variable then reads.
   * `SET :x = expression` and `VALUES ... INTO`.
   * `WHENEVER SQLERROR | SQLWARNING | NOT FOUND`, with `CONTINUE` or `GO TO label`.
-  * `INCLUDE SQLCA`, and `INCLUDE member` for host declarations (as `%INCLUDE`).
+  * `INCLUDE SQLCA` and `INCLUDE SQLDA`, and `INCLUDE member` for host declarations (as
+    `%INCLUDE`).
   * `BEGIN/END DECLARE SECTION` and `DECLARE ... TABLE` are accepted.
 * **Host variables:**
   * They are written `:name`, `:a.b`, `:name:ind` or `:name INDICATOR :ind`.
@@ -679,8 +693,9 @@ EXEC SQL COMMIT;
   * SQLCODE is 100 for no row, including an `UPDATE` or `DELETE` that changes none.
   * DB2's own numbers are used for the errors found here: -305, -811 (more than one row),
     -501 and -502 (a cursor that is not open, or already open), -508 and -510 (`WHERE
-    CURRENT OF` a cursor that is not on a row, or not `FOR UPDATE`), and -842, -843 and
-    -900 for connections.
+    CURRENT OF` a cursor that is not on a row, or not `FOR UPDATE`), -518 (a statement
+    that is not prepared), -804 (an SQLDA with no `SQLDATA` or an `SQLTYPE` that is not
+    supported), +236 (an SQLDA too small), and -842, -843 and -900 for connections.
   * Other errors give the database's error code, made negative.
   * SQLSTATE, SQLERRM and SQLERRD(3), the rows changed, are set too.
 * **The connection** is made by `CONNECT TO :url [USER :u USING :p]`. Without one, it is
@@ -694,9 +709,10 @@ EXEC SQL COMMIT;
     one. `DISCONNECT` or `RELEASE` with `name`, `CURRENT` or `ALL` ends one or all.
     `COMMIT` and `ROLLBACK` apply to every connection. A `CONNECT` without `AS`
     replaces the current connection, as before.
-* **Not supported:** the SQLDA, so `DESCRIBE`, `PREPARE ... INTO` and `USING DESCRIPTOR`.
+* **Not supported:** LOB types (`BLOB`, `CLOB`, `DBCLOB`) and `DECFLOAT` in an SQLDA.
 
-`tests/sql_h2.pli`, `tests/sql_more.pli` and `tests/sql_cursors.pli` run against H2, and
+`tests/sql_h2.pli`, `tests/sql_more.pli`, `tests/sql_cursors.pli` and
+`tests/sql_sqlda.pli` run against H2, and
 `tests/sql_derby.pli` against Apache Derby, for stored procedures with `OUT` parameters.
 
 ### HTTP and REST (PLIHTTP)

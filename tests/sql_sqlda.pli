@@ -1,0 +1,86 @@
+/* dynamic SQL with an SQLDA: PREPARE INTO, DESCRIBE [INPUT], FETCH, OPEN and EXECUTE USING DESCRIPTOR */
+sql_sqlda: proc options(main);
+  exec sql include sqlca;
+  exec sql include sqlda;
+  dcl url char(60) var init('jdbc:h2:mem:da');
+  dcl stmt char(200) var;
+  dcl k fixed bin;
+  dcl id fixed bin(31), name char(20) var, price fixed dec(7,2), qty fixed bin(15), qind fixed bin(15), rate float bin(53);
+  dcl buf(5) char(40), bi fixed bin(31) based, bd fixed dec(7,2) based, bv char(20) var based;
+  dcl (p1, p2) ptr, c4 char(4);
+
+  exec sql connect to :url;
+  exec sql create table t (id int not null, name varchar(20), price decimal(7,2), qty smallint, rate double);
+  exec sql insert into t values (1, 'apple', 1.25, 10, 0.5), (2, 'pear', 20.00, null, 1.5);
+
+  stmt = 'SELECT ID, NAME, PRICE, QTY, RATE FROM T ORDER BY ID';
+  sqlsize = 2;
+  allocate sqlda set(sqldaptr);
+  exec sql prepare s1 into :sqlda from :stmt;
+  put skip list('too small:', sqlcode, sqlstate, sqld);
+  free sqlda;
+  sqlsize = 10;
+  allocate sqlda set(sqldaptr);
+  exec sql describe s1 into :sqlda;
+  put skip list('describe:', sqlcode, sqld, sqln, sqldabc, sqldaid);
+  do k = 1 to sqld;
+    put skip edit(sqlname(k), sqltype(k), sqllen(k))(a(8), f(6), f(6));
+  end;
+  sqldata(1) = addr(id); sqldata(2) = addr(name); sqldata(3) = addr(price);
+  sqldata(4) = addr(qty); sqlind(4) = addr(qind); sqldata(5) = addr(rate);
+  exec sql declare c1 cursor for s1;
+  exec sql open c1;
+  do loop;
+    exec sql fetch c1 using descriptor :sqlda;
+    if sqlcode ^= 0 then leave;
+    put skip list(id, name, price, qty, qind, rate);
+  end;
+  put skip list('end:', sqlcode);
+  exec sql close c1;
+
+  /* the data in CHAR buffers, laid over by BASED variables */
+  do k = 1 to 3; sqldata(k) = addr(buf(k)); end;
+  sqld = 3;
+  exec sql open c1;
+  exec sql fetch c1 using descriptor :sqlda;
+  c4 = substr(buf(1), 1, 4);
+  put skip list('buffers:', sqldata(1)->bi, sqldata(3)->bd, sqldata(2)->bv, hex(c4));
+  exec sql close c1;
+
+  /* input: DESCRIBE INPUT, then EXECUTE USING DESCRIPTOR */
+  stmt = 'INSERT INTO T (ID, NAME, PRICE, QTY, RATE) VALUES (?, ?, ?, ?, ?)';
+  exec sql prepare s2 from :stmt;
+  allocate sqlda set(p2);
+  exec sql describe input s2 into :p2->sqlda;
+  put skip list('input:', sqlcode, p2->sqld, p2->sqltype(1), p2->sqltype(3), p2->sqllen(3));
+  id = 3; name = 'plum'; price = 3.5; qty = 0; qind = -1; rate = 2.25;
+  p2->sqldata(1) = addr(id); p2->sqldata(2) = addr(name); p2->sqldata(3) = addr(price);
+  p2->sqldata(4) = addr(qty); p2->sqlind(4) = addr(qind); p2->sqldata(5) = addr(rate);
+  p2->sqlind(1) = null(); p2->sqlind(2) = null(); p2->sqlind(3) = null(); p2->sqlind(5) = null();
+  exec sql execute s2 using descriptor :p2->sqlda;
+  put skip list('execute:', sqlcode, sqlerrd(3));
+  exec sql select name, qty into :name, :qty:qind from t where id = 3;
+  put skip list(name, qind);
+
+  /* errors */
+  sqldata(2) = null();
+  sqld = 2;
+  exec sql open c1;
+  exec sql fetch c1 using descriptor :sqlda;
+  put skip list('no SQLDATA:', sqlcode, sqlstate);
+  exec sql close c1;
+  sqldata(2) = addr(name);
+  sqld = 4;
+  sqlind(4) = null();
+  exec sql open c1;
+  exec sql fetch c1 using descriptor :sqlda;
+  exec sql fetch c1 using descriptor :sqlda;
+  put skip list('NULL without SQLIND:', sqlcode, sqlstate);
+  exec sql close c1;
+  exec sql describe nosuch into :sqlda;
+  put skip list('not prepared:', sqlcode, sqlstate);
+  sqltype(1) = 404;
+  exec sql open c1;
+  exec sql fetch c1 using descriptor :sqlda;
+  put skip list('SQLTYPE 404:', sqlcode, sqlstate);
+end;

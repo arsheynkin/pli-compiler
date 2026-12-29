@@ -1,0 +1,23 @@
+too small:              236                     01005                   5
+describe:               0                       5                       10                      536
+SQLDA   
+ID         496     4
+NAME       449    20
+PRICE      485  1794
+QTY        501     2
+RATE       481     8
+1                       apple                   1.25                    10                      0
+5.000000000000000E-01
+2                       pear                    20.00                   10                      -1
+1.500000000000000E+00
+end:                    100
+buffers:                1                       1.25                    apple                   00000001
+input:                  0                       5                       497                     485
+1794
+execute:                0                       1
+plum                    -1
+no SQLDATA:             -804                    07002
+NULL without SQLIND:    -305                    22002
+not prepared:           -518                    07003
+SQLTYPE 404:            -804                    07002
+[exit 0]

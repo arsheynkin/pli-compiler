@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 168 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 169 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -172,8 +172,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 
 * **The SQL goes to the database as written**, so it must be in that database's
   dialect, not necessarily DB2's.
-* **SQLCODE** has DB2's numbers for 100, -305, -811, -501, -502, -508, -510, -842, -843
-  and -900. For other errors it
+* **SQLCODE** has DB2's numbers for 100, +236, -305, -811, -501, -502, -508, -510, -518,
+  -804, -842, -843 and -900. For other errors it
   is the database's own error code made negative, so it differs from DB2's. Test
   SQLSTATE, or `SQLCODE < 0`.
 * **A `CHAR` host variable loses its trailing blanks** when it is used as a value, so that
@@ -191,6 +191,12 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   see changes made after it was opened.
 * **`CALL` finds the output parameters by asking the database** (JDBC parameter metadata).
   A database that does not say treats them all as inputs.
+* **`DESCRIBE` gives the types the database reports**, in DB2's codes: a type DB2 does
+  not have, such as `BOOLEAN`, is described as the nearest one (`SMALLINT`), and a
+  `VARCHAR` without a length as 254 characters. A database that cannot say whether a
+  parameter can be `NULL` gives an odd `SQLTYPE` for it.
+* **The SQLDA is 16 + 52 bytes per `SQLVAR`**, as `SQLDABC` says, because a pointer is 8
+  bytes here. With `--map=ibm` it is 16 + 44, as on z/OS.
 * **Several connections** follow DB2's type 2 rules, with ANSI's `CONNECT TO ... AS name`
   to name them (a DB2 location name is a URL here). `RELEASE` ends a connection at once,
   after committing it, not at the next `COMMIT`.
@@ -198,7 +204,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 ## Not supported
 
 * **Embedded statements:** `EXEC CICS` and `EXEC DLI`.
-* **In `EXEC SQL`:** the SQLDA (`DESCRIBE`, `PREPARE ... INTO`, `USING DESCRIPTOR`).
+* **In `EXEC SQL`:** LOB types (`BLOB`, `CLOB`, `DBCLOB`) and `DECFLOAT` in an SQLDA, and
+  the extended SQLDA (`SQLVAR2`, a doubled `SQLN`).
 * **IBM services:** `PLITDLI` and `CEETDLI`, and
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.

@@ -155,6 +155,43 @@ public final class Views {
         PFile.decode(image, parts, lay);
     }
 
+    /**
+     * Store v at p as a value of layout item (FETCH USING DESCRIPTOR): the bytes v has as such an item
+     * replace those at p. v is a Long, Double, BigDecimal or String, converted to the item's type.
+     */
+    public static void storeAs(Object p, String item, Object v) {
+        Object cell = cellFor(item);
+        if (cell instanceof long[]) ((long[]) cell)[0] = v instanceof Number ? ((Number) v).longValue() : new BigDecimal(v.toString().trim()).longValue();
+        else if (cell instanceof double[]) ((double[]) cell)[0] = v instanceof Number ? ((Number) v).doubleValue() : Double.parseDouble(v.toString().trim());
+        else if (cell instanceof BigDecimal[]) ((BigDecimal[]) cell)[0] = v instanceof BigDecimal ? (BigDecimal) v
+                : v instanceof Long ? BigDecimal.valueOf((Long) v) : v instanceof Double ? BigDecimal.valueOf((Double) v)
+                : new BigDecimal(v.toString().trim());
+        else ((String[]) cell)[0] = v.toString();
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        PFile.encodeOne(o, item, cell, -1, CharMap.rep);
+        write(p, o.toByteArray(), "the storage SQLDATA or SQLIND points to");
+    }
+
+    /** the value at p, read as a value of layout item: a Long, Double, BigDecimal or String (OPEN, EXECUTE USING DESCRIPTOR) */
+    public static Object loadAs(Object p, String item) {
+        byte[] b = read(p, PFile.size(item), "the storage SQLDATA or SQLIND points to");
+        Object cell = cellFor(item);
+        PFile.decodeOne(b, new int[] {0}, item, cell, -1, CharMap.rep);
+        if (cell instanceof long[]) return ((long[]) cell)[0];
+        if (cell instanceof double[]) return ((double[]) cell)[0];
+        if (cell instanceof BigDecimal[]) return ((BigDecimal[]) cell)[0];
+        return ((String[]) cell)[0];
+    }
+
+    private static Object cellFor(String item) {
+        switch (item.charAt(0)) {
+            case 'B': case 'W': return new long[1];
+            case 'E': return new double[1];
+            case 'P': case 'K': return new BigDecimal[] {BigDecimal.ZERO};
+            default: return new String[] {""};
+        }
+    }
+
     /** the based variable described by d is reached through p by overlaying bytes, not directly */
     static boolean needed(Object p, String d) {
         if (d == null) return false;

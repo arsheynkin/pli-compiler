@@ -303,6 +303,57 @@ final class SqlTranslator {
             + " 2 SQLWARN, 3 (SQLWARN0, SQLWARN1, SQLWARN2, SQLWARN3, SQLWARN4, SQLWARN5, SQLWARN6, SQLWARN7) CHAR(1) INIT(' '),"
             + " 2 SQLEXT, 3 (SQLWARN8, SQLWARN9, SQLWARNA) CHAR(1) INIT(' '), 3 SQLSTATE CHAR(5) INIT('00000');";
 
+    /** EXEC SQL INCLUDE SQLDA: DB2's SQL descriptor area, as its PL/I declaration has it */
+    private static final String SQLDA_DECL = "DCL 1 SQLDA BASED(SQLDAPTR), 2 SQLDAID CHAR(8), 2 SQLDABC FIXED BIN(31),"
+            + " 2 SQLN FIXED BIN(15), 2 SQLD FIXED BIN(15), 2 SQLVAR(SQLSIZE REFER(SQLN)), 3 SQLTYPE FIXED BIN(15),"
+            + " 3 SQLLEN FIXED BIN(15), 3 SQLDATA POINTER, 3 SQLIND POINTER, 3 SQLNAME CHAR(30) VARYING,"
+            + " SQLSIZE FIXED BIN(15), SQLDAPTR POINTER;";
+
+    /** :name of an SQLDA (in s from index from, up to index to): its PL/I reference */
+    private String descriptor(String s, int from, int to, String what, int line) {
+        String t = s.substring(from, to).trim();
+        if (!t.matches(":\\s*[A-Za-z_$#@][A-Za-z0-9_$#@]*(\\s*(\\.|->)\\s*[A-Za-z_$#@][A-Za-z0-9_$#@]*)*"))
+            throw err(line, what + " must be the name of an SQLDA (:name, or :pointer->name)");
+        return t.substring(1).replaceAll("\\s+", "");
+    }
+
+    /** DESCRIBE of prepared statement name into SQLDA d: SQLD, and an SQLVAR for each column (or parameter) */
+    private static void describeInto(StringBuilder o, String name, boolean input, String d) {
+        String v = d + ".SQLVAR(PLISQL$K)";
+        o.append("CALL PLISQL$DESCRIBE(").append(str(name)).append(", ").append(input ? 1 : 0).append("); ");
+        o.append("IF PLISQL$CODE() >= 0 THEN DO; ")
+                .append(d).append(".SQLDAID = 'SQLDA'; ")
+                .append(d).append(".SQLDABC = STORAGE(").append(d).append("); ")
+                .append(d).append(".SQLD = PLISQL$DCOUNT(); ")
+                .append("IF PLISQL$DFITS(").append(d).append(".SQLN) THEN DO PLISQL$K = 1 TO ").append(d).append(".SQLD; ")
+                .append(v).append(".SQLTYPE = PLISQL$DTYPE(PLISQL$K); ")
+                .append(v).append(".SQLLEN = PLISQL$DLEN(PLISQL$K); ")
+                .append(v).append(".SQLNAME = PLISQL$DNAME(PLISQL$K); ")
+                .append("END; END; ");
+    }
+
+    /** USING DESCRIPTOR d on OPEN and EXECUTE: the values its SQLVARs point to, for the statement's ? markers */
+    private static void bindDescriptor(StringBuilder o, String d) {
+        String v = d + ".SQLVAR(PLISQL$K)";
+        o.append("DO PLISQL$K = 1 TO ").append(d).append(".SQLD; CALL PLISQL$FROMVAR(").append(v).append(".SQLTYPE, ")
+                .append(v).append(".SQLLEN, ").append(v).append(".SQLDATA, ").append(v).append(".SQLIND); END; ");
+    }
+
+    /** DESCRIBE [OUTPUT | INPUT] statement-name INTO :sqlda [USING NAMES | LABELS | ANY | BOTH] */
+    private String describe(String s, List<String> w, List<int[]> at, int line) {
+        int k = 1;
+        boolean input = false;
+        if (k < w.size() && (w.get(k).equals("INPUT") || w.get(k).equals("OUTPUT"))) input = w.get(k++).equals("INPUT");
+        if (k + 1 >= w.size() || !w.get(k + 1).equals("INTO"))
+            throw err(line, "expected DESCRIBE [INPUT] statement-name INTO :sqlda");
+        String name = w.get(k);
+        int u = w.indexOf("USING");
+        String d = descriptor(s, at.get(k + 1)[1], u > k ? at.get(u)[0] : s.length(), "the SQLDA of DESCRIBE", line);
+        StringBuilder o = new StringBuilder();
+        describeInto(o, name, input, d);
+        return finish(o);
+    }
+
     /**
      * The PL/I for one EXEC SQL statement (text: what follows EXEC SQL, up to its ';'): one statement, a DO
      * group for an executable one, a DECLARE for INCLUDE SQLCA, or ';' for one that only declares.
@@ -321,8 +372,7 @@ final class SqlTranslator {
                     sqlca = true;
                     return SQLCA_DECL;
                 }
-                if (what.equals("SQLDA"))
-                    throw err(line, "SQLDA (descriptors, for DESCRIBE and USING DESCRIPTOR) is not supported");
+                if (what.equals("SQLDA")) return SQLDA_DECL;
                 throw err(line, "INCLUDE " + what + ": use %INCLUDE " + what + "; for host variable declarations");
             }
             case "BEGIN":
@@ -372,7 +422,7 @@ final class SqlTranslator {
             case "EXECUTE":
                 return execute(s, w, at, line);
             case "DESCRIBE":
-                throw err(line, "DESCRIBE is not supported (it needs an SQLDA)");
+                return describe(s, w, at, line);
             case "SELECT":
                 return selectInto(s, w, at, line);
             case "VALUES": {
@@ -583,7 +633,14 @@ final class SqlTranslator {
             if (!w.get(2).equals("USING") || c.stmt == null)
                 throw err(line, c.stmt == null ? "the cursor's host variables are named in its DECLARE: expected OPEN " + name
                         : "expected OPEN " + name + " [USING :host-variable, ...]");
-            if (w.size() > 3 && w.get(3).equals("DESCRIPTOR")) throw err(line, "USING DESCRIPTOR is not supported (it needs an SQLDA)");
+            if (w.size() > 3 && w.get(3).equals("DESCRIPTOR")) {
+                o.append("CALL PLISQL$STARTPREPARED(").append(str(c.stmt)).append("); ");
+                bindDescriptor(o, descriptor(s, at.get(3)[1], s.length(), "the SQLDA of OPEN ... USING DESCRIPTOR", line));
+                o.append("CALL PLISQL$OPEN(").append(str(name));
+                if (c.flags() != 0) o.append(", ").append(c.flags());
+                o.append("); ");
+                return finish(o);
+            }
             using = hostVars(s.substring(at.get(2)[1]), line).hosts;
         }
         if (c.stmt != null) o.append("CALL PLISQL$STARTPREPARED(").append(str(c.stmt)).append("); ");
@@ -622,13 +679,25 @@ final class SqlTranslator {
             throw err(line, "FETCH " + how + " needs a scrollable cursor: DECLARE " + name + " SCROLL CURSOR FOR ...");
         int i = w.indexOf("INTO");
         boolean noRow = how.equals("BEFORE") || how.equals("AFTER");
+        // USING DESCRIPTOR :sqlda (or INTO DESCRIPTOR :sqlda): the row goes where its SQLVARs point
+        String desc = null;
+        int u = i < 0 ? w.indexOf("USING") : i;
+        if (u == k + 1 && u + 1 < w.size() && w.get(u + 1).equals("DESCRIPTOR")) {
+            if (noRow) throw err(line, "FETCH " + how + " positions the cursor, so it has no USING DESCRIPTOR");
+            desc = descriptor(s, at.get(u + 1)[1], s.length(), "the SQLDA of FETCH ... USING DESCRIPTOR", line);
+            i = -1;
+        }
         if (noRow && i >= 0) throw err(line, "FETCH " + how + " positions the cursor, so it has no INTO");
-        if (!noRow && i != k + 1) throw err(line, "expected FETCH " + name + " INTO :host-variable, ...");
+        if (!noRow && desc == null && i != k + 1) throw err(line, "expected FETCH " + name + " INTO :host-variable, ...");
         if (noRow && k + 1 != w.size()) throw err(line, "expected FETCH " + how + " FROM " + name);
         StringBuilder o = new StringBuilder();
         if (how.equals("NEXT")) o.append("CALL PLISQL$FETCH(").append(str(name)).append("); ");
         else o.append("CALL PLISQL$FETCH(").append(str(name)).append(", ").append(str(how)).append(", BINARY(").append(n).append(", 63)); ");
-        if (!noRow) {
+        if (desc != null) {
+            String v = desc + ".SQLVAR(PLISQL$K)";
+            o.append("DO PLISQL$K = 1 TO ").append(desc).append(".SQLD; CALL PLISQL$TOVAR(PLISQL$K, ").append(v).append(".SQLTYPE, ")
+                    .append(v).append(".SQLLEN, ").append(v).append(".SQLDATA, ").append(v).append(".SQLIND); END; ");
+        } else if (!noRow) {
             Text into = hostVars(s.substring(at.get(i)[1]), line);
             if (into.hosts.isEmpty()) throw err(line, "INTO names no host variables");
             into(o, into.hosts);
@@ -700,10 +769,20 @@ final class SqlTranslator {
     private String prepare(String s, List<String> w, List<int[]> at, int line) {
         int f = w.indexOf("FROM");
         if (w.size() < 3 || f < 0) throw err(line, "expected PREPARE statement-name FROM :host-variable");
-        if (w.get(2).equals("INTO")) throw err(line, "PREPARE ... INTO a descriptor is not supported (it needs an SQLDA)");
+        String d = null;
+        if (w.get(2).equals("INTO")) {
+            // PREPARE s INTO :sqlda [USING NAMES | ...] FROM ...: then DESCRIBE s INTO :sqlda
+            int u = w.indexOf("USING");
+            d = descriptor(s, at.get(2)[1], u > 2 && u < f ? at.get(u)[0] : at.get(f)[0], "the SQLDA of PREPARE ... INTO", line);
+        }
         Host src = operand(s.substring(at.get(f)[1]), "the statement text of PREPARE", line);
         StringBuilder o = new StringBuilder();
         o.append("CALL PLISQL$PREPARE(").append(str(w.get(1))).append(", ").append(src.ref).append("); ");
+        if (d != null) {
+            o.append("IF PLISQL$CODE() >= 0 THEN DO; ");
+            describeInto(o, w.get(1), false, d);
+            o.append("END; ");
+        }
         return finish(o);
     }
 
@@ -718,7 +797,12 @@ final class SqlTranslator {
         List<Host> using = new ArrayList<>();
         if (w.size() > 2) {
             if (!w.get(2).equals("USING")) throw err(line, "expected EXECUTE " + w.get(1) + " [USING :host-variable, ...]");
-            if (w.size() > 3 && w.get(3).equals("DESCRIPTOR")) throw err(line, "USING DESCRIPTOR is not supported (it needs an SQLDA)");
+            if (w.size() > 3 && w.get(3).equals("DESCRIPTOR")) {
+                o.append("CALL PLISQL$STARTPREPARED(").append(str(w.get(1))).append("); ");
+                bindDescriptor(o, descriptor(s, at.get(3)[1], s.length(), "the SQLDA of EXECUTE ... USING DESCRIPTOR", line));
+                o.append("CALL PLISQL$EXEC(); ");
+                return finish(o);
+            }
             using = hostVars(s.substring(at.get(2)[1]), line).hosts;
         }
         o.append("CALL PLISQL$STARTPREPARED(").append(str(w.get(1))).append("); ");

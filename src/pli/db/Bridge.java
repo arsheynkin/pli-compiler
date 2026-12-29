@@ -24,6 +24,21 @@ public interface Bridge {
         public String toString() { return "IN"; }
     };
 
+    /** a column of a statement's rows, or one of its parameters (DESCRIBE): its type is one of java.sql.Types */
+    final class Column {
+        public final String name;
+        public final int type, precision, scale;
+        public final boolean nullable;
+
+        public Column(String name, int type, int precision, int scale, boolean nullable) {
+            this.name = name == null ? "" : name;
+            this.type = type;
+            this.precision = precision;
+            this.scale = scale;
+            this.nullable = nullable;
+        }
+    }
+
     /** whether this bridge serves the URL */
     boolean accepts(String url);
 
@@ -76,6 +91,11 @@ public interface Bridge {
          */
         default Object[] outputs() throws Exception {
             return null;
+        }
+
+        /** DESCRIBE: the columns of the rows the statement gives (none if it gives no rows), or with input its parameters */
+        default Column[] describe(boolean input) throws Exception {
+            throw new UnsupportedOperationException("this database bridge cannot DESCRIBE a statement");
         }
 
         void close() throws Exception;
