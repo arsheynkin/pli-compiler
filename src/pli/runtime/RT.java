@@ -2614,6 +2614,7 @@ public final class RT {
         Rec r = (Rec) p;
         if (r.freed) throw signal("ERROR", "FREE " + var + ": the storage was already freed");
         r.freed = true;
+        Ptrs.forget(r);
         if (r.area != null) {
             synchronized (r.area) {
                 r.area.used -= r.bytes;

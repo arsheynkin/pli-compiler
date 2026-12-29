@@ -235,7 +235,13 @@ public final class RTX {
 
     public static String unspecP(Object p) { return bits(Ptrs.value(p), 64); }
 
+    /** UNSPEC of a pointer of n bits (32 with IBM's mapping) */
+    public static String unspecP(Object p, int n) { return bits(Ptrs.value(p), n); }
+
     public static Object bitsToP(String b) { return Ptrs.pointerValue(longOf(RT.fitBit(b, 64))); }
+
+    /** a pointer of n bits from bits: a number that is no pointer's address gives one that cannot be used */
+    public static Object bitsToP(String b, int n) { return Ptrs.fromBytes(longOf(RT.fitBit(b, n))); }
 
     public static String unspecC(Object z) {
         Cplx c = Cplx.of(z);
@@ -1957,7 +1963,10 @@ public final class RTX {
     private static final ThreadLocal<Rec> VARGS = new ThreadLocal<>();
 
     /** a call of a procedure with a LIST parameter: the arguments after it, each padded to a multiple of 4 bytes */
-    public static void setVargs(Object[] cells, String layout) {
+    public static void setVargs(Object[] cells, String layout) { setVargs(cells, layout, 0); }
+
+    /** byAddr 1: each cell holds a pointer to an argument (BYADDR), which takes the size of a pointer, unpadded */
+    public static void setVargs(Object[] cells, String layout, int byAddr) {
         String[] items = layout.isEmpty() ? new String[0] : layout.split(",");
         java.util.List<Object> parts = new java.util.ArrayList<>();
         StringBuilder lay = new StringBuilder();
@@ -1967,7 +1976,7 @@ public final class RTX {
             parts.add(cells[i]);
             if (lay.length() > 0) lay.append(',');
             lay.append(items[i]);
-            int pad = (4 - n % 4) % 4;
+            int pad = byAddr != 0 ? 0 : (4 - n % 4) % 4;
             if (pad > 0) {
                 parts.add(new String[] {" ".repeat(pad)});
                 lay.append(",C").append(pad);

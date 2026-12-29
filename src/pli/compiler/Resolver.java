@@ -331,6 +331,7 @@ final class Resolver {
         p.lexParent = parentProc;
         if (ps.main && parentProc != null) throw new CompileError(ps.line, "a nested procedure cannot have OPTIONS(MAIN)");
         p.isMain = ps.main;
+        p.byValue = ps.byValue;
         if (p.isMain) mainProc = p;
         Proc prev = parentBlock.procs.get(ps.name);
         if (prev != null && !prev.external) throw new CompileError(ps.line, "procedure " + ps.name + " is defined twice");
@@ -1443,6 +1444,7 @@ final class Resolver {
         e.name = name;
         e.declLine = line;
         e.checked = a.entryParams != null;
+        e.byValue = a.byValueOpt;
         if (a.entryParams != null) {
             int i = 0;
             for (ParamDesc d : a.entryParams) {
@@ -3600,6 +3602,7 @@ final class Resolver {
                 }
                 return ((t.flags & Type.VARZ) != 0 ? "Z" : t.varying ? "V" : "C") + t.len;
             case BIT: return "T" + t.len;
+            case PTR: return "A" + t.bytes(); // POINTER, OFFSET and HANDLE: an address
             default:
                 throw new CompileError(line, name + " is " + Type.an(t) + ", which cannot be transmitted by record I/O");
         }
@@ -4732,8 +4735,19 @@ final class Resolver {
                 // LIST: the arguments after the parameters are passed by value, as storage VARGLIST points to
                 r.vargs = new ArrayList<>();
                 while (args.size() > p.params.size()) r.vargs.add(args.remove(p.params.size()));
-                for (Expr va : r.vargs) {
+                r.vargsByAddr = !p.byValue;
+                for (int vi = 0; vi < r.vargs.size(); vi++) {
+                    Expr va = r.vargs.get(vi);
                     if (va instanceof Star) throw new CompileError(r.line, "an argument after the LIST parameter of " + pname + " cannot be omitted");
+                    if (r.vargsByAddr && va instanceof Ref && !((Ref) va).parenthesized && lookup((Ref) va, b) instanceof Var
+                            && !((Var) lookup((Ref) va, b)).fileConst) {
+                        // BYADDR: the address of the variable itself
+                        Ref ad = new Ref(new ArrayList<>(List.of("ADDR")), new ArrayList<>(List.of(va)));
+                        ad.line = r.line;
+                        resolveExpr(ad, b, ctx, false);
+                        r.vargs.set(vi, ad);
+                        continue;
+                    }
                     Type vt = resolveExpr(va, b, ctx, false);
                     if (!vt.isData() || vt.kind == Kind.CPLX || vt.wide() || vt.len < 0 && (vt.kind == Kind.CHAR || vt.kind == Kind.BIT)
                             || va instanceof Ref && (((Ref) va).kind == RefKind.ARRAY || ((Ref) va).kind == RefKind.STRUCT))

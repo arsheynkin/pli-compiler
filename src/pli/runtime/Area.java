@@ -16,7 +16,10 @@ public final class Area {
     }
 
     synchronized void empty() {
-        for (Rec r : recs) r.freed = true;
+        for (Rec r : recs) {
+            r.freed = true;
+            Ptrs.forget(r);
+        }
         recs.clear();
         used = 0;
     }

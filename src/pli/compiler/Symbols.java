@@ -185,6 +185,8 @@ final class Symbols {
         List<Var> params = new ArrayList<>();
         /** its last parameter is LIST and it uses VARGLIST: the arguments after it are kept */
         boolean usesVarglist;
+        /** OPTIONS(BYVALUE): the arguments after a LIST parameter are passed as values (BYADDR, the default: their addresses) */
+        boolean byValue;
         Type ret = Type.VOID;
         boolean isMain;
         /** FETCHed: loaded at run time, called through RT */

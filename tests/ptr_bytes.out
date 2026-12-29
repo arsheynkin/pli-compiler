@@ -1,0 +1,15 @@
+storage of rec:         16
+back:                   ABCD                    5                       17                      '1'B
+in buffer:              42                      99
+pn = binaryvalue:       '1'B
+pointervalue(n + 8)->x: 40
+after storing n + 4:    30
+plimove:                17
+ERROR:                  1000
+1729 and 1.725000000000000E+01 and 1730
+size of an address:     8
+1730                    2000
+byvalue:                1730                    42
+list in bytes:          11                      22                      33
+heximage of node 3:     000000000000000000000021
+[exit 0]

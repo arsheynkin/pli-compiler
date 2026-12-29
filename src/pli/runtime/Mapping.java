@@ -154,7 +154,7 @@ public final class Mapping {
         char k = item.charAt(0);
         if (!aligned) return k == 'T' ? 1 : 8;
         switch (k) {
-            case 'B': case 'W': case 'K': {
+            case 'B': case 'W': case 'K': case 'A': {
                 int n = PFile.size(item);
                 return n >= 8 ? 64 : n >= 4 ? 32 : n >= 2 ? 16 : 8;
             }

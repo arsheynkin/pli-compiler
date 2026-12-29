@@ -110,40 +110,180 @@ public final class Ptrs {
 
     // ------------------------------------------------------------- pointer values
 
-    private static final java.util.List<Object> BASES = new java.util.ArrayList<>(java.util.List.of(new Object()));
-    private static final java.util.Map<Object, Integer> IDS = new java.util.IdentityHashMap<>();
-    private static final java.util.Map<Integer, Integer> SIZES = new java.util.HashMap<>();
-    private static final java.util.Map<Integer, String> LAYOUTS = new java.util.HashMap<>();
+    /*
+     * A pointer's value as a number (BINARYVALUE, UNSPEC, and a pointer stored in bytes): each storage a
+     * pointer refers to is given a range of addresses of its own, the first time one of its pointers is
+     * turned into a number, so that numbers keep the distances between pointers into the same storage
+     * and POINTERVALUE turns a number back into the pointer. Addresses are below 2**31, so they fit the
+     * 4 bytes of a 31-bit pointer; NULL is 0.
+     */
 
-    /** BINARYVALUE(p) and UNSPEC(p): a number that POINTERVALUE turns back into the pointer; NULL is 0 */
-    public static synchronized long value(Object p) {
-        if (p == null) return 0;
-        Ptr x = asPtr(p, "");
-        Integer id = IDS.get(x.base);
-        if (id == null) {
-            for (java.util.Map.Entry<Object, Integer> e : IDS.entrySet())
-                if (sameBase(e.getKey(), x.base)) id = e.getValue();
+    /**
+     * A range of addresses: a storage's bytes from off on, len of them. Storage from ALLOCATE is held
+     * until it is freed; a variable's storage is held weakly, so that its addresses do not keep it.
+     */
+    private static final class Region {
+        final long start, off, len;
+        final int size, count;
+        final String layout;
+        /** storage from ALLOCATE (not a view); else null */
+        final Rec alloc;
+        /** the storage, or for a view of a structure its first member (see key) */
+        final Key ref;
+        /** a view of a structure: its members (weak references), its name and its layout */
+        final Object[] members;
+        final String name, recLayout;
+
+        Region(long start, Object base, long off, long len, int size, int count, String layout) {
+            this.start = start;
+            this.off = off;
+            this.len = len;
+            this.size = size;
+            this.count = count;
+            this.layout = layout;
+            Rec r = base instanceof Rec ? (Rec) base : null;
+            alloc = r != null && !r.view ? r : null;
+            ref = new Key(key(base), start);
+            if (r != null && r.view) {
+                members = new Object[r.m.length];
+                for (int i = 0; i < r.m.length; i++) members[i] = new java.lang.ref.WeakReference<>(r.m[i]);
+                name = r.name;
+                recLayout = r.layout;
+            } else {
+                members = null;
+                name = recLayout = null;
+            }
         }
-        if (id == null) {
-            id = BASES.size();
-            BASES.add(x.base);
-            IDS.put(x.base, id);
-            SIZES.put(id, x.size);
-            if (x.layout != null) LAYOUTS.put(id, x.layout);
+
+        /** the storage, or null if it is gone */
+        Object base() {
+            if (alloc != null) return alloc;
+            if (members == null) return ref.get();
+            Object[] m = new Object[members.length];
+            for (int i = 0; i < m.length; i++)
+                if ((m[i] = ((java.lang.ref.WeakReference<?>) members[i]).get()) == null) return null;
+            Rec v = view(m, name);
+            v.layout = recLayout;
+            return v;
         }
-        return ((long) id << 32) + x.offset();
     }
 
-    public static synchronized Object pointerValue(long v) {
-        if (v == 0) return null;
-        int id = (int) (v >>> 32);
-        long off = v & 0xFFFFFFFFL;
-        if (id <= 0 || id >= BASES.size()) throw RT.signal("ERROR", "POINTERVALUE(" + v + ") is not the value of a pointer");
-        Object base = BASES.get(id);
-        int size = SIZES.getOrDefault(id, 1);
+    /** a weak reference to a storage, which knows the region it is for */
+    private static final class Key extends java.lang.ref.WeakReference<Object> {
+        final long start;
+
+        Key(Object o, long start) {
+            super(o, QUEUE);
+            this.start = start;
+        }
+    }
+
+    private static final java.lang.ref.ReferenceQueue<Object> QUEUE = new java.lang.ref.ReferenceQueue<>();
+    private static final java.util.TreeMap<Long, Region> BY_ADDR = new java.util.TreeMap<>();
+    /** the regions of each storage, by the object that identifies it (see key); none of those defines equals */
+    private static final java.util.Map<Object, java.util.List<Region>> BY_BASE = new java.util.WeakHashMap<>();
+    /** the first address given; the next free one */
+    private static final long FIRST = 0x10000;
+    private static long next = FIRST;
+    private static final long LIMIT = 0x7FFF0000L;
+
+    /** what identifies the storage of base: a view of a structure is made anew by each ADDR, its first member is not */
+    private static Object key(Object base) {
+        if (base instanceof Rec && ((Rec) base).view && ((Rec) base).m.length > 0) return ((Rec) base).m[0];
+        return base;
+    }
+
+    /** the regions of storage that is gone: their addresses lead nowhere */
+    private static void expunge() {
+        java.lang.ref.Reference<?> r;
+        while ((r = QUEUE.poll()) != null) BY_ADDR.remove(((Key) r).start);
+    }
+
+    /** the bytes the storage x refers to takes, or -1 if that is not known */
+    private static long extent(Ptr x) {
+        Object b = x.base;
+        if (b instanceof Rec) {
+            Rec r = (Rec) b;
+            if (!r.view && r.bytes > 0) return r.bytes;
+            String lay = r.layout != null ? r.layout : x.layout;
+            long n = lay == null ? -1 : PFile.layoutBytes(r.m, lay);
+            if (n >= 0) return n;
+            return r.view || x.count > 0 ? -1 : r.bytes;
+        }
+        if (x.count > 0) return (long) x.size * x.count;
+        if (b instanceof PArr) return (long) x.size * ((PArr) b).size;
+        if (x.layout != null) {
+            long n = PFile.layoutBytes(new Object[] {b}, x.layout);
+            if (n >= 0) return n;
+        }
+        return x.size;
+    }
+
+    /** BINARYVALUE(p), UNSPEC(p) and p stored in bytes: its address; NULL is 0 */
+    public static synchronized long value(Object p) {
+        if (p == null) return 0;
+        Ptr x = p instanceof Ptr ? (Ptr) p : new Ptr(p, 0, 1, 0);
+        if (x.base == Ptr.WILD) return x.offset();
+        long off = x.offset();
+        Object k = key(x.base);
+        java.util.List<Region> rs = BY_BASE.get(k);
+        expunge();
+        if (rs != null) {
+            for (Region r : rs)
+                if (sameBase(r.base(), x.base) && off >= r.off && off <= r.off + r.len) return r.start + off - r.off;
+        }
+        // a new range: all of the storage, or (if the pointer is past the range it has) from where the pointer is
+        long len = extent(x);
+        long from = 0;
+        if (rs != null) for (Region r : rs) if (sameBase(r.base(), x.base)) from = off;
+        if (len < 0 || from > 0) len = Math.max(len - from, 4096);
+        len = Math.max(len, 1);
+        long start = next;
+        if (start + len >= LIMIT) throw RT.signal("STORAGE", "no more addresses for pointers stored as numbers");
+        next = (start + len + 16 + 15) & ~15L; // room for the pointer just past the end, then on a 16-byte boundary
+        Region r = new Region(start, x.base, from, len, x.size, x.count, x.layout);
+        BY_ADDR.put(start, r);
+        BY_BASE.computeIfAbsent(k, z -> new java.util.ArrayList<>()).add(r);
+        return start + off - from;
+    }
+
+    /** the pointer whose address is v, or null if v is no pointer's (0 is NULL) */
+    static synchronized Object find(long v) {
+        java.util.Map.Entry<Long, Region> e = BY_ADDR.floorEntry(v);
+        if (e == null) return null;
+        Region r = e.getValue();
+        long off = r.off + v - r.start;
+        if (v - r.start > r.len) return null;
+        Object base = r.base();
+        if (base == null) return null;
         if (off == 0 && base instanceof Rec && !((Rec) base).view) return base;
-        if (off % size != 0) return new Ptr(base, off, 1, 0, LAYOUTS.get(id));
-        return new Ptr(base, off / size, size, 0, LAYOUTS.get(id));
+        if (off % r.size != 0) return new Ptr(base, off, 1, 0, r.layout);
+        return new Ptr(base, off / r.size, r.size, r.count, r.layout);
+    }
+
+    public static Object pointerValue(long v) {
+        if (v == 0) return null;
+        Object p = find(v);
+        if (p == null) throw RT.signal("ERROR", "POINTERVALUE(" + v + ") is not the value of a pointer");
+        return p;
+    }
+
+    /** a pointer read from bytes: the pointer with that address, or one that holds the address but cannot be used */
+    static Object fromBytes(long v) {
+        if (v == 0) return null;
+        Object p = find(v);
+        return p != null ? p : new Ptr(Ptr.WILD, v, 1, 0);
+    }
+
+    /** FREE: the storage's addresses are not used again, but no longer lead to it */
+    static synchronized void forget(Rec r) {
+        java.util.List<Region> rs = BY_BASE.remove(key(r));
+        if (rs != null) for (Region x : rs) BY_ADDR.remove(x.start);
+    }
+
+    static RuntimeException wild(Ptr x, String var) {
+        return RT.signal("ERROR", "pointer used for " + var + " holds the address " + x.offset() + ", read from bytes, which is"
+                + " not the address of storage of this program");
     }
 
     // ------------------------------------------------------------- dereference
@@ -165,6 +305,7 @@ public final class Ptrs {
         if (!(p instanceof Ptr)) return RT.member(p, idx, c, var);
         Ptr x = (Ptr) p;
         Object b = x.base;
+        if (b == Ptr.WILD) throw wild(x, var);
         Object o;
         if (b instanceof Rec) {
             if (x.count > 0) {
@@ -219,6 +360,7 @@ public final class Ptrs {
     /** the storage (cell or PArr) a based variable's member refers to, for uses other than a scalar's value */
     static Object deref(Ptr x, int idx, Class<?> c, String var) {
         Object b = x.base;
+        if (b == Ptr.WILD) throw wild(x, var);
         if (x.index == 0 && x.count == 0) return RT.member(b, idx, c, var);
         if (c == PArr.class && b instanceof Rec && x.count > 0) {
             PArr m = (PArr) RT.member(b, idx, PArr.class, var);

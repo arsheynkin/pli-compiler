@@ -1440,7 +1440,7 @@ final class Builtins {
             }
             case BIT: return t.len;
             case BOOL: return 1;
-            case PTR: return 64;
+            case PTR: return 8 * t.bytes();
             default: return -1;
         }
     }

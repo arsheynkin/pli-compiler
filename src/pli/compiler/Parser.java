@@ -423,6 +423,7 @@ final class Parser {
                     if (t.is("(")) depth++;
                     else if (t.is(")")) depth--;
                     else if (t.is("MAIN")) ps.main = true;
+                    else if (t.is("BYVALUE") && depth == 1) ps.byValue = true;
                 }
             } else if (atKw("RECURSIVE")) {
                 next();
@@ -597,6 +598,7 @@ final class Parser {
             into.extNameRaw = from.extNameRaw;
         }
         into.javaOpt |= from.javaOpt;
+        into.byValueOpt |= from.byValueOpt;
         if (into.defined == null) into.defined = from.defined;
         if (into.pic == null) into.pic = from.pic;
         if (into.like == null) into.like = from.like;
@@ -855,7 +857,10 @@ final class Parser {
                     if (at("(")) {
                         int from = p;
                         skipBalanced();
-                        for (int k = from; k < p; k++) if (toks.get(k).type == T.IDENT && toks.get(k).text.equals("JAVA")) a.javaOpt = true;
+                        for (int k = from; k < p; k++) {
+                            if (toks.get(k).type == T.IDENT && toks.get(k).text.equals("JAVA")) a.javaOpt = true;
+                            if (toks.get(k).type == T.IDENT && toks.get(k).text.equals("BYVALUE")) a.byValueOpt = true;
+                        }
                     }
                     break;
                 case "ENTRY":

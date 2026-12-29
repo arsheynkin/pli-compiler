@@ -268,7 +268,7 @@ final class Type {
             }
             case BIT: return (Math.max(len, 0) + 7) / 8 + (varying ? 2 : 0);
             case BOOL: return 1;
-            case PTR: return 8;
+            case PTR: return Resolver.MAP_IBM.get() ? 4 : 8; // with IBM's mapping, a 31-bit pointer, as on z/OS
             case AREA: return Math.max(len, 0) + 16;
             default: return 16;
         }

@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 166 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 168 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -135,7 +135,10 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 * **Binary data is big-endian**, as on z/OS (IBM PL/I on Windows is little-endian).
   `FIXED DEC` is packed decimal, as on IBM.
 * **Storage is kept per item**, not as raw bytes. A `BASED` variable can overlay other
-  storage, but pointers cannot leave the variable they came from. A `DEFINED` item
+  storage, but pointers cannot leave the variable they came from.
+  * A pointer stored in bytes holds an address that `plic` gives each storage: it is not
+    a machine address, but distances between pointers into the same storage are kept.
+    A pointer is 8 bytes, or 4 with `--map=ibm`. `NULL` and `SYSNULL` are both 0. A `DEFINED` item
   must have the attributes of its base, except for `CHARACTER` and `BIT` strings, so
   `N FIXED BIN(31) DEFINED C` on a `CHAR(4)` is rejected; a `BASED` variable can do
   that overlay instead.
@@ -236,10 +239,10 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
     its bracket classes (`[:alpha:]` ...); other POSIX details, such as `\` taken as an
     ordinary character inside brackets, differ. The code page argument is ignored.
     `STRINGRANGE` is enabled by default here, so a bad start raises it.
-  * The arguments after a `LIST` parameter are always passed `BYVALUE` (each padded to
-    a multiple of 4 bytes, as `VARGSIZE` says), even with `OPTIONS(BYADDR)`: a pointer
-    cannot be stored in bytes here. They must be arithmetic, `CHARACTER` or `BIT`
-    scalars.
+  * The arguments after a `LIST` parameter are passed `BYADDR` unless the procedure (or
+    its `ENTRY` declaration) has `OPTIONS(BYVALUE)`. `BYVALUE` arguments are each padded
+    to a multiple of 4 bytes, as `VARGSIZE` says, and must be arithmetic, `CHARACTER`
+    or `BIT` scalars.
   * `FOLDEDFULLMATCH` and `FOLDEDSIMPLEMATCH` use Java's case mapping, which is close to
     Unicode's case folding but not the same for a few characters. `CHARACTER` text is
     taken as UTF-8 when it is valid UTF-8.

@@ -7,6 +7,9 @@ package pli.runtime;
  */
 public final class Ptr {
     final Object base;
+
+    /** the base of a pointer read from bytes that holds no address of this program's storage: it cannot be used */
+    static final Object WILD = new Object();
     final long index;
     /** bytes in one element: what POINTERADD moves by */
     final int size;

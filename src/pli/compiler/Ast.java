@@ -58,6 +58,8 @@ final class Ast {
         boolean viaHandle;        // H=>X: qualifier is a HANDLE
         /** a call of a procedure whose last parameter is LIST: the arguments after the parameters */
         List<Expr> vargs;
+        /** the arguments after a LIST parameter are passed by address (VARGLIST points to their addresses) */
+        boolean vargsByAddr;
         // resolved
         RefKind kind;
         Symbols.Var var;
@@ -182,6 +184,8 @@ final class Ast {
         String extNameRaw;  // the same, as written (case kept): a Java name for OPTIONS(JAVA)
         /** OPTIONS(JAVA): the ENTRY is a public static method of a Java class */
         boolean javaOpt;
+        /** OPTIONS(BYVALUE) of an ENTRY */
+        boolean byValueOpt;
         String pic;         // PICTURE 'spec' (normalized)
         Ref like;           // LIKE structure
         String typeName;    // TYPE t: a DEFINE STRUCTURE, ALIAS or ORDINAL
@@ -266,6 +270,8 @@ final class Ast {
         String name;
         List<String> params = new ArrayList<>();
         boolean main, recursive;
+        /** OPTIONS(BYVALUE): the arguments after a LIST parameter are passed as values, not addresses */
+        boolean byValue;
         Attrs returns;
         List<Stmt> body = new ArrayList<>();
         Symbols.Proc sym; // resolved

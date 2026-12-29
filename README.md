@@ -1479,8 +1479,16 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   `HEXIMAGE(p, n [, sep])`, `COMPARE(p, q, n)`, and the subroutines
   `CALL PLIMOVE(to, from, n)` (also `PLIOVER`) and `CALL PLIFILL(to, c, n)`.
   `UNALLOCATED(p)` is `'1'B` unless `p` is storage from `ALLOCATE` or `NEW` that has
-  not been freed. Storage holding pointers, or strings whose length is not fixed,
-  has no byte layout, so these raise `ERROR` for it.
+  not been freed. Storage holding strings whose length is not fixed, `UCHAR`, or
+  items such as files and entries has no byte layout, so these raise `ERROR` for it.
+* **Pointers in bytes:** a `POINTER`, `OFFSET` or `HANDLE` is stored as an address of
+  8 bytes, or 4 with `--map=ibm`, as on 31-bit z/OS (`STORAGE(P)` says which).
+  * So structures with pointers can be written and read as records, laid over other
+    storage and copied with `PLIMOVE`. `UNSPEC(P)` and `BINARYVALUE(P)` give the address,
+    and `POINTERVALUE(n)` turns it back into the pointer.
+  * The addresses are numbers that `plic` gives the storage, not machine addresses.
+    They are valid only while the program runs. As on IBM, a pointer in a record from
+    another run cannot be used, and `ERROR` is raised if it is.
 * **Strings:** `STRING`, `SEARCH`, `SEARCHR`, `TALLY`, `HIGH`, `LOW`, `COLLATE`,
   `RANK`, `BYTE` (also `CHARVAL`), `BOOL`, `WIDECHAR`, `GRAPHIC`, `SCRUBOUT(s, chars
   [, n])` (removes `chars` from position `n` on), `REPLACEBY2(s, pairs, chars)`,
@@ -1581,8 +1589,13 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   arrays may be arrays of structures.
 * **Shell:** `SYSTEM(command)` runs a command and gives its exit code.
 * **Variable arguments:** a procedure whose last parameter has the `LIST` attribute
-  takes more arguments after it. `VARGLIST()` points to them, passed `BYVALUE`, and
-  `VARGSIZE(x)` steps from one to the next (IBM's printf sample runs as it is).
+  takes more arguments after it, and `VARGLIST()` points to them. IBM's two printf
+  samples run as they are:
+  * By default (`BYADDR`), `VARGLIST()` points to the arguments' addresses:
+    `P->P2->I` is the first, and `P += SIZE(P)` steps to the next. An argument that is
+    a variable is passed by reference, so the procedure can change it.
+  * With `OPTIONS(BYVALUE)`, it points to the values, and `VARGSIZE(x)` steps from
+    one to the next.
 * **DIMACROSS:** `DCL 1 XA(100) LIKE A DIMACROSS` (or `DIMACROSS(100)`) makes the
   members arrays; `A = XA, BY DIMACROSS(J)` copies row `J`, and `HBOUNDACROSS(XA)` and
   `LBOUNDACROSS(XA)` give the bounds.

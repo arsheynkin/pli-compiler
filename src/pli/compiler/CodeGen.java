@@ -2057,14 +2057,34 @@ final class CodeGen {
                 if (item == null) throw new CompileError(r.line, "argument " + (r.args.size() + i + 1) + " cannot be passed after a LIST parameter");
                 code.op(DUP, 1);
                 code.iconst(i);
-                genAs(x, t);
-                makeCell(t);
+                if (r.vargsByAddr) {
+                    // BYADDR: a pointer to the argument (the variable, or a temporary holding the value)
+                    code.iconst(1);
+                    code.anewarray("java/lang/Object");
+                    code.op(DUP, 1);
+                    code.iconst(0);
+                    if (t.kind == Kind.PTR && x instanceof Ref && "ADDR".equals(((Ref) x).builtin)) {
+                        genExpr(x);
+                    } else {
+                        genAs(x, t);
+                        makeCell(t);
+                        code.iconst(t.bytes());
+                        code.sconst(item);
+                        bp("addrL", "(" + OBJ + "I" + S + ")" + OBJ);
+                    }
+                    code.op(AASTORE, -3);
+                    item = "A" + Type.PTR.bytes();
+                } else {
+                    genAs(x, t);
+                    makeCell(t);
+                }
                 code.op(AASTORE, -3);
                 if (lay.length() > 0) lay.append(',');
                 lay.append(item);
             }
             code.sconst(lay.toString());
-            bx("setVargs", "([" + OBJ + S + ")V");
+            code.iconst(r.vargsByAddr ? 1 : 0);
+            bx("setVargs", "([" + OBJ + S + "I)V");
         }
 
         void genCall(Ref r) {
@@ -2365,7 +2385,7 @@ final class CodeGen {
                     return;
                 case BIT: return;
                 case BOOL: bi("boolToBit", "(I)" + S); return;
-                case PTR: bx("unspecP", "(" + OBJ + ")" + S); return;
+                case PTR: code.iconst(t.bytes() * 8); bx("unspecP", "(" + OBJ + "I)" + S); return;
                 default: throw err(line, "UNSPEC of a " + t + " is not supported");
             }
         }
@@ -2420,7 +2440,7 @@ final class CodeGen {
                         bi("fitBit", "(" + S + "I)" + S);
                     }
                     return;
-                case PTR: bx("bitsToP", "(" + S + ")" + OBJ); return;
+                case PTR: code.iconst(t.bytes() * 8); bx("bitsToP", "(" + S + "I)" + OBJ); return;
                 default: throw err(line, "UNSPEC of a " + t + " is not supported");
             }
         }

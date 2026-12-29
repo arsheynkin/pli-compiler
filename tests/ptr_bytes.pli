@@ -1,0 +1,107 @@
+/* pointers stored in bytes: records, overlays, numbers, LIST BYADDR */
+ptr_bytes: proc options(main);
+  dcl (a, b) fixed bin(31) init(0);
+  dcl q ptr, n fixed bin(63);
+  dcl 1 rec, 2 key char(4), 2 link ptr, 2 val fixed bin(31);
+  dcl 1 back like rec;
+  dcl f file record sequential;
+  dcl (x based, y based) fixed bin(31);
+  dcl arr(5) fixed bin(31) init(10, 20, 30, 40, 50);
+  dcl buf char(32);
+  dcl 1 node based, 2 next ptr, 2 v fixed bin(31);
+  dcl pp ptr based, pc char(8) based, pn fixed bin(63) based;
+  dcl s fixed bin(31), d1 float bin(53) init(17.25);
+
+  a = 17;
+  rec.key = 'ABCD'; rec.link = addr(a); rec.val = 5;
+  put skip list('storage of rec:', storage(rec));
+  open file(f) title('ptr_bytes.tmp') output; write file(f) from(rec); close file(f);
+  open file(f) title('ptr_bytes.tmp') input; read file(f) into(back); close file(f);
+  put skip list('back:', back.key, back.val, back.link->x, back.link = addr(a));
+
+  /* a structure with a pointer laid over a CHAR buffer */
+  q = addr(buf);
+  q->next = addr(b);
+  q->v = 99;
+  b = 42;
+  put skip list('in buffer:', q->next->y, q->v);
+
+  /* a pointer seen as a number and as bytes */
+  q = addr(arr(2));
+  n = addr(q)->pn;
+  put skip list('pn = binaryvalue:', n = binaryvalue(q));
+  put skip list('pointervalue(n + 8)->x:', pointervalue(n + 8)->x);
+  addr(q)->pn = n + 4;
+  put skip list('after storing n + 4:', q->x);
+
+  /* PLIMOVE copies a pointer as bytes */
+  call plimove(addr(back), addr(rec), storage(rec));
+  put skip list('plimove:', back.link->x);
+
+  /* a number that is no pointer's: ERROR when used */
+  on error begin; put skip list('ERROR:', oncode()); goto done; end;
+  addr(q)->pn = 12345;
+  s = q->x;
+  put skip list('not reached');
+done:
+  revert error;
+
+  /* the arguments after a LIST parameter: their addresses (BYADDR), or their values */
+  a = 1729;
+  call show('%i and %d and %i', a, d1, a + 1);
+  call bump('x', a, arr(2));
+  put skip list(a, arr(2));
+  call showv('%i and %i', a, b);
+
+  /* a linked list whose links are in a CHAR buffer */
+  begin;
+    dcl space char(48), (h, t) ptr, k fixed bin;
+    h = addr(space);
+    do k = 1 to 3;
+      t = h + 12 * (k - 1);
+      t->v = k * 11;
+      if k < 3 then t->next = t + 12; else t->next = null();
+    end;
+    put skip list('list in bytes:');
+    do t = h repeat t->next while(t ^= null());
+      put list(t->v);
+    end;
+    put skip list('heximage of node 3:', heximage(h + 24, 12));
+  end;
+
+show: proc(text) options(nodescriptor byaddr);
+  dcl text list byaddr nonasgn varz char(*);
+  dcl (k, n) fixed bin, p pointer;
+  dcl p2 pointer based, i fixed bin(31) based, d float bin(53) based;
+  p = varglist();
+  put skip;
+  n = 1;
+  do k = 1 to length(text);
+    if substr(text, k, 1) ^= '%' then iterate;
+    if k > n then put edit(substr(text, n, k - n))(a);
+    if substr(text, k + 1, 1) = 'i' then put edit(trim(p->p2->i))(a);
+    else put edit(trim(p->p2->d))(a);
+    p += size(p);
+    n = k + 2;
+  end;
+end;
+
+bump: proc(t) options(nodescriptor);
+  dcl t list char(*) varz nonasgn;
+  dcl (p, q) pointer, p2 pointer based, i fixed bin(31) based;
+  p = varglist();
+  p->p2->i += 1;
+  q = p + size(p);
+  q->p2->i = q->p2->i * 100;
+  put skip list('size of an address:', size(p));
+end;
+
+showv: proc(text) options(nodescriptor byvalue);
+  dcl text list byaddr nonasgn varz char(*);
+  dcl p pointer, i fixed bin(31) based;
+  p = varglist();
+  put skip list('byvalue:', p->i);
+  p += vargsize(p->i);
+  put list(p->i);
+end;
+end;

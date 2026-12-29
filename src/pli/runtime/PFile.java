@@ -1583,6 +1583,22 @@ public final class PFile {
         return encode(parts, layout, CharMap.rep);
     }
 
+    /** the bytes storage parts takes in layout, without encoding it; -1 if that depends on the values */
+    static long layoutBytes(Object[] parts, String layout) {
+        if (Mapping.is(layout)) return Mapping.size(parts, layout);
+        String body = layout.startsWith("S") ? layout.substring(layout.indexOf('|') + 1) : layout;
+        if (body.isEmpty()) return 0;
+        String[] items = body.split(",");
+        if (items.length != parts.length) return -1;
+        long n = 0;
+        for (int i = 0; i < items.length; i++) {
+            int k = size(items[i]);
+            if (k < 0) return -1;
+            n += (long) k * (parts[i] instanceof PArr ? ((PArr) parts[i]).size : 1);
+        }
+        return n;
+    }
+
     /** cm: how characters are held as bytes (the storage's representation, or a file's CHARSET) */
     static byte[] encode(Object[] parts, String layout, CharMap cm) {
         if (Mapping.is(layout)) return Mapping.encode(parts, layout, cm);
@@ -1622,12 +1638,14 @@ public final class PFile {
             if (p instanceof long[]) return ((long[]) p)[0];
             if (p instanceof double[]) return ((double[]) p)[0];
             if (p instanceof BigDecimal[]) return ((BigDecimal[]) p)[0];
+            if (p instanceof Object[] && !(p instanceof String[])) return ((Object[]) p)[0];
             return ((String[]) p)[0];
         }
         PArr a = (PArr) p;
         if (a.l != null) return a.l[j];
         if (a.d != null) return a.d[j];
         if (a.b != null) return a.b[j];
+        if (a.o != null) return a.o[j];
         return a.s[j];
     }
 
@@ -1640,6 +1658,13 @@ public final class PFile {
             case 'W': {
                 int n = Integer.parseInt(spec);
                 long x = (Long) v;
+                for (int i = n - 1; i >= 0; i--) o.write((int) (x >>> (8 * i)));
+                break;
+            }
+            case 'A': {
+                // POINTER, OFFSET or HANDLE: its address (see Ptrs.value), in n bytes
+                int n = Integer.parseInt(spec);
+                long x = Ptrs.value(v);
                 for (int i = n - 1; i >= 0; i--) o.write((int) (x >>> (8 * i)));
                 break;
             }
@@ -1833,13 +1858,15 @@ public final class PFile {
             if (p instanceof long[]) ((long[]) p)[0] = v instanceof BigDecimal ? ((BigDecimal) v).longValue() : (Long) v;
             else if (p instanceof double[]) ((double[]) p)[0] = (Double) v;
             else if (p instanceof BigDecimal[]) ((BigDecimal[]) p)[0] = v instanceof Long ? BigDecimal.valueOf((Long) v) : (BigDecimal) v;
-            else ((String[]) p)[0] = (String) v;
+            else if (p instanceof String[]) ((String[]) p)[0] = (String) v;
+            else ((Object[]) p)[0] = v;
             return;
         }
         PArr a = (PArr) p;
         if (a.l != null) a.l[j] = v instanceof BigDecimal ? ((BigDecimal) v).longValue() : (Long) v;
         else if (a.d != null) a.d[j] = (Double) v;
         else if (a.b != null) a.b[j] = v instanceof Long ? BigDecimal.valueOf((Long) v) : (BigDecimal) v;
+        else if (a.o != null) a.o[j] = v;
         else a.s[j] = (String) v;
     }
 
@@ -1863,6 +1890,14 @@ public final class PFile {
                 long x = 0;
                 for (int i = 0; i < n; i++) x = (x << 8) | byteAt(r, at + i);
                 store(p, j, x);
+                pos[0] += n;
+                break;
+            }
+            case 'A': {
+                int n = Integer.parseInt(spec);
+                long x = 0;
+                for (int i = 0; i < n; i++) x = (x << 8) | byteAt(r, at + i);
+                store(p, j, Ptrs.fromBytes(x));
                 pos[0] += n;
                 break;
             }

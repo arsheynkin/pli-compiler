@@ -1,0 +1,42 @@
+/* pointers in bytes with IBM's mapping (--map=ibm): 4 bytes, on a fullword */
+ptr_bytes_ibm: proc options(main);
+  dcl 1 s, 2 c char(1), 2 p ptr, 2 h fixed bin(15), 2 o offset, 2 d ptr;
+  dcl a fixed bin(31) init(7), x fixed bin(31) based, pn fixed bin(31) based;
+  dcl q ptr, u bit(32);
+  dcl 1 r, 2 n fixed bin(31), 2 link ptr;
+  dcl f file record sequential;
+
+  s.c = 'A'; s.p = addr(a); s.h = 3; s.o = null(); s.d = sysnull();
+  put skip list(storage(q), storage(s), location(s.p), location(s.h), location(s.o));
+  u = unspec(s.p);
+  put skip list(length(unspec(q)), s.p->x, length(unspec(s)));
+  q = null();
+  unspec(q) = u;
+  put skip list(q->x, hex(s.o), hex(s.d));
+
+  /* a record with a pointer: 8 bytes */
+  r.n = 5; r.link = addr(a);
+  open file(f) title('ptr_bytes_ibm.tmp') output; write file(f) from(r); close file(f);
+  r.link = null();
+  open file(f) title('ptr_bytes_ibm.tmp') input; read file(f) into(r); close file(f);
+  put skip list(storage(r), r.n, r.link->x);
+
+  /* BYADDR: the list holds 4-byte addresses */
+  call bump('x', a, r.n);
+  put skip list(a, r.n);
+
+  on error begin; put skip list('ERROR:', oncode()); goto done; end;
+  addr(q)->pn = 77;
+  a = q->x;
+done: put skip list('end');
+
+bump: proc(t) options(nodescriptor);
+  dcl t list char(*) varz nonasgn;
+  dcl p pointer, p2 pointer based, i fixed bin(31) based;
+  p = varglist();
+  p->p2->i += 1;
+  p += size(p);
+  p->p2->i += 10;
+  put skip list('size of an address:', size(p));
+end;
+end;
