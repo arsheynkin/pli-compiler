@@ -1706,6 +1706,23 @@ public final class PFile {
                 o.write(b, 0, b.length);
                 break;
             }
+            case 'G': case 'J': {
+                // WIDECHAR(n): UTF-16, big-endian, 2 bytes a character; J: VARYING, after a 2-byte count
+                int n = Integer.parseInt(spec);
+                String s = (String) v;
+                if (n < 0) n = s.length();
+                if (s.length() > n) s = s.substring(0, n);
+                if (k == 'J') {
+                    o.write(s.length() >> 8);
+                    o.write(s.length());
+                }
+                s = RT.fitChar(s, n);
+                for (int i = 0; i < n; i++) {
+                    o.write(s.charAt(i) >> 8);
+                    o.write(s.charAt(i));
+                }
+                break;
+            }
             case 'Z': {
                 // VARYINGZ: the characters, then a null byte (n + 1 bytes in all)
                 int n = Integer.parseInt(spec);
@@ -1753,6 +1770,8 @@ public final class PFile {
             case 'Q': return RT.fmtPic(it).len;
             case 'V': return Integer.parseInt(spec) + 2;
             case 'Z': return Integer.parseInt(spec) + 1;
+            case 'G': return 2 * Integer.parseInt(spec);
+            case 'J': return 2 * Integer.parseInt(spec) + 2;
             case 'T': return (Integer.parseInt(spec) + 7) / 8;
             case 'U': return (Integer.parseInt(spec) + 7) / 8 + 2;
             case 'K': return Integer.parseInt(spec.split("\\.")[0]);
@@ -1912,6 +1931,19 @@ public final class PFile {
                 String t = RTX.validating() && !pc.valid(chars) && RTX.validNote() ? "0" : pc.deedit(chars);
                 store(p, j, pc.kind == Pic.Kind.FLOAT ? (Object) Double.parseDouble(t) : new BigDecimal(t));
                 pos[0] += pc.len;
+                break;
+            }
+            case 'G': case 'J': {
+                int n = Integer.parseInt(spec), from = at, len = n;
+                if (n < 0) n = len = ((String) elemOf(p, j)).length();
+                if (k == 'J') {
+                    len = at + 1 >= r.length ? 0 : Math.min(byteAt(r, at) << 8 | byteAt(r, at + 1), n);
+                    from += 2;
+                }
+                StringBuilder sb = new StringBuilder(len);
+                for (int i = 0; i < len; i++) sb.append((char) (byteAt(r, from + 2 * i) << 8 | byteAt(r, from + 2 * i + 1)));
+                store(p, j, sb.toString());
+                pos[0] += 2 * n + (k == 'J' ? 2 : 0);
                 break;
             }
             case 'Z': {

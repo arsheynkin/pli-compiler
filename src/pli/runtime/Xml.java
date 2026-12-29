@@ -120,7 +120,7 @@ public final class Xml {
         return out(p, m, CharMap.rep.bytes(sb.toString()), "XMLSCRUB");
     }
 
-    private static void scrubChar(StringBuilder sb, char c) {
+    static void scrubChar(StringBuilder sb, char c) {
         switch (c) {
             case '"': sb.append("&quot;"); break;
             case '\'': sb.append("&apos;"); break;

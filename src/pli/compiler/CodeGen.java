@@ -186,7 +186,7 @@ final class CodeGen {
 
     /** how pli.runtime.Dbg.set converts a value to type t (null: the debugger cannot set it) */
     static String debugSetType(Type t) {
-        if (t.pic != null || t.kind == Kind.CHAR && t.wide()) return null;
+        if (t.pic != null || t.kind == Kind.CHAR && (t.wide() || t.uchar())) return null;
         switch (t.kind) {
             case BIN: return "L" + t.prec;
             case DEC: return "B" + t.prec + "," + Math.max(t.scale, 0);
@@ -854,7 +854,7 @@ final class CodeGen {
         /** the record layout item of a value of type t, or null if it has none (it cannot be overlaid) */
         String itemOf(Type t) {
             if ((t.kind == Kind.CHAR || t.kind == Kind.BIT) && t.len < 0) return null;
-            if (t.kind == Kind.CHAR && t.wide()) return null;
+            if (t.kind == Kind.CHAR && (t.uchar() || t.wide() && (t.flags & Type.VARZ) != 0)) return null;
             try {
                 return Resolver.layoutItem(t, "", 0);
             } catch (CompileError e) {
@@ -1269,6 +1269,12 @@ final class CodeGen {
                 case CHAR:
                     if (to.len < 0) return;
                     code.iconst(to.len);
+                    if (to.uchar()) {
+                        // UCHAR: the length counts code points
+                        code.iconst(to.varying ? 1 : 0);
+                        bx("fitU", "(" + S + "IZ)" + S);
+                        return;
+                    }
                     code.invokestatic(RT, (to.varying ? "fitVar" : "fitChar") + (enabled(pli.runtime.Conds.STRINGSIZE) ? "Z" : ""),
                             "(" + S + "I)" + S);
                     if (to.pic != null) {
@@ -2182,6 +2188,12 @@ final class CodeGen {
                     return;
                 case CPLX: bx("unspecC", "(" + OBJ + ")" + S); return;
                 case CHAR:
+                    if (t.uchar()) {
+                        // UCHAR: its UTF-8 bytes (after a 2-byte count of characters, if VARYING)
+                        code.iconst((t.flags & Type.VARZ) != 0 ? 2 : t.varying ? 1 : 0);
+                        bx("unspecU", "(" + S + "I)" + S);
+                        return;
+                    }
                     code.iconst(t.wide() ? 1 : 0);
                     code.iconst(t.varying ? 1 : 0);
                     code.iconst((t.flags & Type.VARZ) != 0 ? 1 : 0);
@@ -2196,6 +2208,7 @@ final class CodeGen {
 
         /** the bit string on the stack: the value of type t it represents */
         void fromBits(Type t, int line) {
+            if (t.uchar()) throw err(line, "UNSPEC cannot be assigned to a UCHAR value");
             if (t.numericPic()) {
                 int n = pli.runtime.Pic.of(t.pic).len;
                 code.iconst(0);
@@ -2438,7 +2451,7 @@ final class CodeGen {
                         default: genAs(a.get(i), Type.bin(63)); d.append('J');
                     }
                 }
-                d.append(')').append("SBWUG".indexOf(sm.ret) >= 0 ? S : sm.ret == 'P' ? OBJ : sm.ret == 'D' ? "D" : sm.ret == 'V' ? "V" : "J");
+                d.append(')').append("SBWUGY".indexOf(sm.ret) >= 0 ? S : sm.ret == 'P' ? OBJ : sm.ret == 'D' ? "D" : sm.ret == 'V' ? "V" : "J");
                 bx(method, d.toString());
                 return;
             }
@@ -2631,11 +2644,20 @@ final class CodeGen {
                     bx("unallocated", "(" + OBJ + ")" + S);
                     return;
                 case "HEXIMAGE":
+                case "HEXIMAGE8":
                     genExpr(a.get(0));
                     genAs(a.get(1), Type.BIN31);
                     if (a.size() > 2) genAs(a.get(2), Type.CHARVAR);
                     else code.op(ACONST_NULL, 1);
                     bx("heximage", "(" + OBJ + "J" + S + ")" + S);
+                    if (n.equals("HEXIMAGE8")) bx("utf8Text", "(" + S + ")" + S);
+                    return;
+                case "CHARGRAPHIC":
+                    genAs(a.get(0), Builtins.WCHARVAR);
+                    if (a.size() > 1) {
+                        genAs(a.get(1), Type.BIN31);
+                        bx("chargraphic", "(" + S + "J)" + S);
+                    }
                     return;
                 case "COMPARE":
                 case "PLIMOVE":
@@ -2922,6 +2944,10 @@ final class CodeGen {
                 case "LENGTH":
                     genExpr(a.get(0));
                     if (a.get(0).type.kind == Kind.BOOL) convert(Type.BOOL, Type.bit(1));
+                    if (a.get(0).type.uchar()) {
+                        bx("ulengthW", "(" + S + ")J"); // code points
+                        return;
+                    }
                     code.invokevirtual("java/lang/String", "length", "()I");
                     code.op(I2L, 1);
                     return;
@@ -2930,6 +2956,13 @@ final class CodeGen {
                     Type st = a.get(0).type.isBitLike() && a.get(1).type.isBitLike() ? Type.bit(-1) : Type.CHARVAR;
                     genAs(a.get(0), st);
                     genAs(a.get(1), st);
+                    if (a.get(0).type.uchar()) {
+                        // UCHAR: positions count code points
+                        if (a.size() == 3) genAs(a.get(2), Type.BIN31);
+                        else code.lconst(1);
+                        bx(n.toLowerCase() + "U", "(" + S + S + "J)J");
+                        return;
+                    }
                     if (a.size() == 3) {
                         // INDEX(s, find, start) / VERIFY(s, chars, start)
                         genAs(a.get(2), Type.BIN31);
@@ -2940,6 +2973,15 @@ final class CodeGen {
                     return;
                 }
                 case "SUBSTR": {
+                    if (rt.uchar()) {
+                        // UCHAR: positions count code points
+                        genAs(a.get(0), rt);
+                        genAs(a.get(1), Type.BIN31);
+                        if (a.size() == 3) genAs(a.get(2), Type.BIN31);
+                        else code.lconst(Long.MIN_VALUE);
+                        bx("substrU", "(" + S + "JJ)" + S);
+                        return;
+                    }
                     genAs(a.get(0), rt);
                     genAs(a.get(1), Type.BIN31);
                     if (a.size() == 3) {
@@ -3356,6 +3398,7 @@ final class CodeGen {
                     return;
                 case "COLLATE": bx("collate", "()" + S); return;
                 case "UNSPEC":
+                case "HEX8":
                 case "HEX": {
                     Expr x = a.get(0);
                     if (x instanceof Ref && ((Ref) x).kind == RefKind.STRUCT) unspecStruct((Ref) x);
@@ -3363,13 +3406,14 @@ final class CodeGen {
                         genExpr(x);
                         unspecOf(x.type, r.line);
                     }
-                    if (n.equals("HEX")) {
+                    if (!n.equals("UNSPEC")) {
                         if (a.size() > 1) {
                             genAs(a.get(1), Type.CHARVAR);
                             bx("hexSep", "(" + S + S + ")" + S);
                         } else {
                             bx("hex", "(" + S + ")" + S);
                         }
+                        if (n.equals("HEX8")) bx("utf8Text", "(" + S + ")" + S);
                     }
                     return;
                 }
@@ -3639,10 +3683,11 @@ final class CodeGen {
                     return;
                 }
                 case BUILTIN:
-                    if (t.builtin.equals("ONSOURCE") || t.builtin.equals("ONCHAR") || t.builtin.equals("ONGSOURCE")) {
+                    if (t.builtin.equals("ONSOURCE") || t.builtin.equals("ONCHAR") || t.builtin.equals("ONGSOURCE")
+                            || t.builtin.equals("ONUSOURCE") || t.builtin.equals("ONUCHAR")) {
                         vg.gen();
                         convert(vt, Type.CHARVAR);
-                        bx(t.builtin.equals("ONCHAR") ? "setOnchar" : "setOnsource", "(" + S + ")V");
+                        bx(t.builtin.endsWith("CHAR") ? "setOnchar" : "setOnsource", "(" + S + ")V");
                         return;
                     }
                     if (t.builtin.equals("ENTRYADDR")) {

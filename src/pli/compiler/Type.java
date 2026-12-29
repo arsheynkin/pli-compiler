@@ -31,8 +31,10 @@ final class Type {
     final boolean decimalBase;
     /** PICTURE (normalized), or null */
     final String pic;
-    /** CHAR: WIDE (WIDECHAR), GRAPHIC or VARZ (VARYINGZ) */
+    /** CHAR: WIDE (WIDECHAR), GRAPHIC, UCHAR or VARZ (VARYINGZ) */
     final int flags;
+    /** UCHAR: UTF-8 text, 4 bytes of storage a character (held here as a Java string; lengths count code points) */
+    static final int UCHAR = 32;
     static final int WIDE = 1, GRAPHIC = 2, VARZ = 4;
     /** UNSIGNED FIXED BINARY: stored in fewer bytes (BIN(8) in one), and read back without a sign */
     static final int UNSIGNED = 8;
@@ -128,6 +130,8 @@ final class Type {
     Type withLen(int n) { return new Type(kind, prec, scale, n, varying, decimalBase, null, flags, null); }
 
     boolean wide() { return (flags & (WIDE | GRAPHIC)) != 0; }
+
+    boolean uchar() { return kind == Kind.CHAR && (flags & UCHAR) != 0; }
 
     /** an ORDINAL type */
     static Type ordinal(Ordinal o) {
@@ -255,7 +259,7 @@ final class Type {
                 return (prec + 2) / 2;
             case FLT: return prec <= 6 ? 4 : prec <= 16 ? 8 : 16;
             case CPLX: return 16;
-            case CHAR: return Math.max(len, 0) * (wide() ? 2 : 1) + ((flags & VARZ) != 0 ? 1 : varying ? 2 : 0);
+            case CHAR: return Math.max(len, 0) * (wide() ? 2 : uchar() ? 4 : 1) + ((flags & VARZ) != 0 ? 1 : varying ? 2 : 0);
             case BIT: return (Math.max(len, 0) + 7) / 8 + (varying ? 2 : 0);
             case BOOL: return 1;
             case PTR: return 8;
@@ -326,7 +330,7 @@ final class Type {
             case FLT: return "F";
             case CPLX: return "X";
             case DEC: return binScale() != null ? "S" + binScale().p + "," + binScale().q : "D" + scale;
-            case CHAR: return (wide() ? "W" : "C") + (len < 0 ? "*" : String.valueOf(len)) + ((flags & VARZ) != 0 ? "Z" : varying ? "V" : "");
+            case CHAR: return (wide() ? "W" : uchar() ? "U" : "C") + (len < 0 ? "*" : String.valueOf(len)) + ((flags & VARZ) != 0 ? "Z" : varying ? "V" : "");
             case BIT: return "T" + (len < 0 ? "*" : String.valueOf(len)) + (varying ? "V" : "");
             case BOOL: return "T1";
             case PTR: return "P";
@@ -348,7 +352,7 @@ final class Type {
         if (handleOf() != null) return "HANDLE " + handleOf();
         if (binScale() != null) return "FIXED BIN(" + binScale().p + "," + binScale().q + ")";
         if (kind == Kind.CHAR && flags != 0)
-            return ((flags & GRAPHIC) != 0 ? "GRAPHIC" : (flags & WIDE) != 0 ? "WIDECHAR" : "CHAR") + "(" + (len < 0 ? "*" : String.valueOf(len)) + ")"
+            return ((flags & GRAPHIC) != 0 ? "GRAPHIC" : (flags & WIDE) != 0 ? "WIDECHAR" : (flags & UCHAR) != 0 ? "UCHAR" : "CHAR") + "(" + (len < 0 ? "*" : String.valueOf(len)) + ")"
                     + ((flags & VARZ) != 0 ? " VARYINGZ" : varying ? " VARYING" : "");
         switch (kind) {
             case BIN: return decimalBase ? "FIXED DEC(" + prec + ")" : "FIXED BIN(" + prec + ")";

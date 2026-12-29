@@ -28,6 +28,8 @@ final class Ast {
         final boolean bit;
         /** 'text'W or 'text'G: a WIDECHAR (GRAPHIC) constant */
         boolean wide;
+        /** 'text'U or 'C384'UX: UCHAR */
+        boolean uchar;
 
         StrLit(String value, boolean bit) {
             this.value = value;

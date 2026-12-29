@@ -137,6 +137,29 @@ final class Builtins {
         simple("BASE64ENCODE", "base64Encode", 4, "PJPJ", 'L');
         simple("BASE64DECODE", "base64Decode", 4, "PJPJ", 'L');
         simple("HEXDECODE", "hexDecode", 4, "PJPJ", 'L');
+        // batch 6: UTF-8 and UTF-16 buffers, UCHAR
+        simple("HEXDECODE8", "hexDecode8", 4, "PJPJ", 'L');
+        simple("BASE64ENCODE8", "base64Encode8", 4, "PJPJ", 'L');
+        simple("BASE64DECODE8", "base64Decode8", 4, "PJPJ", 'L');
+        simple("BASE64ENCODE16", "base64Encode16", 4, "PJPJ", 'L');
+        simple("BASE64DECODE16", "base64Decode16", 4, "PJPJ", 'L');
+        simple("WSCOLLAPSE", "wsCollapse", 4, "PJPJ", 'L');
+        simple("WSCOLLAPSE16", "wsCollapse16", 4, "PJPJ", 'L');
+        simple("WSREPLACE", "wsReplace", 4, "PJPJ", 'L');
+        simple("WSREPLACE16", "wsReplace16", 4, "PJPJ", 'L');
+        simple("XMLSCRUB16", "xmlScrub16", 4, "PJPJ", 'L');
+        def(4, 4, "WHITESPACECOLLAPSE", "WHITESPACEREPLACE", "XMLCLEAN");
+        for (String k : new String[] {"12", "14", "21", "24", "41", "42"}) simple("MEMCU" + k, "memcu" + k, 4, "PJPJ", 'L');
+        simple("MEMCONVERT", "memconvert", 6, "PJJPJJS", 'L');
+        simple("BYTELENGTH", "bytelength", 1, "S", 'J');
+        simple("UHIGH", "uhigh", 1, "J", 'Y');
+        simple("ULOW", "ulow", 1, "J", 'Y');
+        simple("WHIGH", "whigh", 1, "J", 'W');
+        simple("WLOW", "wlow", 1, "J", 'W');
+        simple("ONUCHAR", "onwchar", 0, "", 'Y');
+        simple("ONUSOURCE", "onwsource", 0, "", 'Y');
+        def(1, 2, "CHARGRAPHIC", "CHARG", "HEX8");
+        def(2, 3, "HEXIMAGE8");
         simple("PLIASCII", "pliAscii", 3, "PPJ", 'V');
         simple("PLIEBCDIC", "pliEbcdic", 3, "PPJ", 'V');
         // floating point
@@ -309,6 +332,10 @@ final class Builtins {
             case "PTRSUBTRACT": return "POINTERSUBTRACT";
             case "PTRDIFF": return "POINTERDIFF";
             case "WCHAR": return "WIDECHAR";
+            case "CHARG": return "CHARGRAPHIC";
+            case "WHITESPACECOLLAPSE": return "WSCOLLAPSE16";
+            case "WHITESPACEREPLACE": return "WSREPLACE16";
+            case "XMLCLEAN": return "XMLSCRUB16";
             case "DIMENSION": return "DIM";
             case "ROUNDAWAYFROMZERO": return "ROUND";
             default: return n;
@@ -542,6 +569,7 @@ final class Builtins {
     }
 
     static final Type WCHARVAR = Type.chr(32767, true, Type.WIDE);
+    static final Type UCHARVAR = Type.chr(32767, true, Type.UCHAR);
 
     /**
      * QUICKSORTX(x, f), BINSEARCHX(x, p, f [, n [, m]]) and ENTRYADDR(e): built-ins with an ENTRY argument,
@@ -821,6 +849,7 @@ final class Builtins {
             switch (sm.ret) {
                 case 'S': return sm.len > 0 ? Type.chr(sm.len, false) : Type.CHARVAR;
                 case 'W': return WCHARVAR;
+                case 'Y': return UCHARVAR;
                 case 'P': return Type.PTR;
                 case 'G': return Type.chr(32767, true, Type.GRAPHIC);
                 case 'U': return t.get(0).wide() ? WCHARVAR : Type.CHARVAR;
@@ -1115,7 +1144,15 @@ final class Builtins {
             }
             case "SUBSTR":
                 for (int i = 1; i < t.size(); i++) TypeRules.arithOperand(t.get(i), line);
-                return t.get(0).isBitLike() ? Type.bit(-1) : Type.CHARVAR;
+                return t.get(0).isBitLike() ? Type.bit(-1) : t.get(0).uchar() ? UCHARVAR : Type.CHARVAR;
+            case "CHARGRAPHIC": {
+                if (t.get(0).kind != Kind.CHAR || !t.get(0).wide())
+                    throw new CompileError(line, "CHARGRAPHIC needs a GRAPHIC string");
+                if (t.size() == 1) return Type.CHARVAR;
+                TypeRules.arithOperand(t.get(1), line);
+                Integer k = constInt(a.get(1));
+                return k != null && k >= 0 ? Type.chr(k, false) : Type.CHARVAR;
+            }
             case "TRIM": case "LTRIM": case "RTRIM": case "UPPERCASE": case "LOWERCASE": case "REVERSE":
             case "TRANSLATE": case "CENTER": case "CENTERRIGHT":
                 return Type.CHARVAR;
@@ -1261,7 +1298,7 @@ final class Builtins {
             case "UNALLOCATED":
                 needPtr(res, a.get(0), raw, 1, b, ctx);
                 return Type.bit(1);
-            case "HEXIMAGE":
+            case "HEXIMAGE": case "HEXIMAGE8":
                 needPtr(res, a.get(0), raw, 1, b, ctx);
                 TypeRules.arithOperand(res.resolveExpr(a.get(1), b, ctx, false), line);
                 if (a.size() > 2 && !res.resolveExpr(a.get(2), b, ctx, false).isString())
@@ -1393,7 +1430,7 @@ final class Builtins {
             case FLT: return t.prec <= 6 ? 32 : 64;
             case CPLX: return 128;
             case CHAR: {
-                if (t.len < 0) return -1;
+                if (t.len < 0 || t.uchar()) return -1; // UCHAR: as many bytes as its UTF-8 takes
                 int w = t.wide() ? 16 : 8;
                 return t.len * w + ((t.flags & Type.VARZ) != 0 ? w : t.varying ? 16 : 0);
             }
@@ -1638,7 +1675,7 @@ final class Builtins {
                 if (t.kind != Kind.PTR) throw new CompileError(line, "PLIFREE needs a HANDLE or POINTER");
                 return Type.VOID;
             }
-            case "UNSPEC": case "HEX": {
+            case "UNSPEC": case "HEX": case "HEX8": {
                 Ref x = a.get(0) instanceof Ref ? (Ref) a.get(0) : null;
                 Type t;
                 if (x != null) {
@@ -1659,13 +1696,13 @@ final class Builtins {
                         total = leaf.type.varying || total < 0 ? -1 : total + k;
                     }
                     x.extra = res.structLeafRefs(x, b, ctx, false);
-                    if (n.equals("HEX")) return hexArgs(res, r, b, ctx);
+                    if (!n.equals("UNSPEC")) return hexArgs(res, r, b, ctx);
                     return Type.bit(total);
                 }
-                if (unspecBits(t) < 0 && !(t.kind == Kind.CHAR && t.len < 0))
+                if (unspecBits(t) < 0 && !(t.kind == Kind.CHAR && (t.len < 0 || t.uchar())))
                     throw new CompileError(line, raw + " of a " + t + " is not supported");
-                if (n.equals("HEX")) return hexArgs(res, r, b, ctx);
-                return Type.bit(t.varying || t.len < 0 && t.kind == Kind.CHAR ? -1 : unspecBits(t));
+                if (!n.equals("UNSPEC")) return hexArgs(res, r, b, ctx);
+                return Type.bit(t.varying || t.kind == Kind.CHAR && (t.len < 0 || t.uchar()) ? -1 : unspecBits(t));
             }
             case "STRING": {
                 Ref x = a.get(0) instanceof Ref ? (Ref) a.get(0) : null;

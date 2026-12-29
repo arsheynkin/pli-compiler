@@ -93,8 +93,11 @@ CHARACTER|CHARACTER(x [, length])|x converted to a character string|CHARACTER(42
 BIT|BIT(x [, length])|x converted to a bit string|BIT(5, 4) = '0101'B
 WIDECHAR|WIDECHAR(x [, length])|x converted to a WIDECHAR (UTF-16) string
 GRAPHIC|GRAPHIC(x [, length])|x converted to a GRAPHIC string
+CHARGRAPHIC|CHARGRAPHIC(g [, n])|the GRAPHIC string g as CHARACTER, n long|CHARGRAPHIC('AB'G, 3) = 'AB '
+CHARG|CHARG(g [, n])|CHARGRAPHIC
 UNSPEC|UNSPEC(x)|the bits that represent x|UNSPEC(I) is '00000000000000000000000000000101'B for I FIXED BIN(31) holding 5
 HEX|HEX(x [, separator])|the hexadecimal representation of x|HEX('AB') = '4142'
+HEX8|HEX8(x [, sep])|HEX, with the digits as UTF-8 whatever the code page|HEX8('PLI') = '504C49'
 UNHEX|UNHEX(hex [, separator])|the characters whose bytes the hexadecimal digits give (the reverse of HEX)|UNHEX('4142') = 'AB'
 BINARYVALUE|BINARYVALUE(p)|a pointer or ordinal as an integer
 BINVALUE|BINVALUE(p)|a pointer or ordinal as an integer (BINARYVALUE)
@@ -213,6 +216,18 @@ USUPPLEMENTARY|USUPPLEMENTARY(s)|where the first character outside the Basic Mul
 UTF8STG|UTF8STG(c)|the bytes of a UTF-8 character that starts with the byte c (0: none does)|UTF8STG('C3'X) = 2
 UTF8TOCHAR|UTF8TOCHAR(s [, codepage])|UTF-8 text as CHARACTER text
 UTF8TOWCHAR|UTF8TOWCHAR(s)|UTF-8 text as WIDECHAR (UTF-16)
+BYTELENGTH|BYTELENGTH(u)|the number of bytes the UCHAR string u takes as UTF-8|BYTELENGTH('Ä€x'U) = 6
+UHIGH|UHIGH(n)|a UCHAR string of n of the highest character ('F48FBFBF'UX)|BYTELENGTH(UHIGH(2)) = 8
+ULOW|ULOW(n)|a UCHAR string of n of the lowest character ('00'UX)
+WHIGH|WHIGH(n)|a WIDECHAR string of n of the highest character ('FFFF'WX)
+WLOW|WLOW(n)|a WIDECHAR string of n of the lowest character ('0000'WX)|LENGTH(WLOW(3)) = 3
+MEMCU12|MEMCU12(p, m, q, n)|the n bytes of UTF-8 at q as UTF-16 in the m bytes at p; the bytes written, -1 if bad or too long|MEMCU12(ADDR(W), 160, ADDRDATA(S), LENGTH(S)) = 4, with S holding 'C384E282AC'X and W WIDECHAR(80)
+MEMCU14|MEMCU14(p, m, q, n)|UTF-8 to UTF-32, as MEMCU12
+MEMCU21|MEMCU21(p, m, q, n)|UTF-16 to UTF-8, as MEMCU12
+MEMCU24|MEMCU24(p, m, q, n)|UTF-16 to UTF-32, as MEMCU12
+MEMCU41|MEMCU41(p, m, q, n)|UTF-32 to UTF-8, as MEMCU12
+MEMCU42|MEMCU42(p, m, q, n)|UTF-32 to UTF-16, as MEMCU12
+MEMCONVERT|MEMCONVERT(p, m, cp, q, n, cq [, t])|the n bytes at q in code page cq, converted to code page cp in the m bytes at p; the bytes written, -1 if they do not fit|MEMCONVERT(ADDR(E), 3, 1047, ADDR(A), 3, 819) = 3, with A = 'PLI' and E then 'D7D3C9'X
 
 ## Dates and times
 DATE|DATE()|today: YYMMDD|DATE() is today as YYMMDD
@@ -305,6 +320,16 @@ CHECKSUM|CHECKSUM(q, n)|the 32-bit checksum of the n bytes at q (as the z/Archit
 BASE64ENCODE|BASE64ENCODE(p, m, q, n)|the n bytes at q as base 64 text at p (m bytes); returns the bytes written, or -1|N = BASE64ENCODE(ADDR(OUT), STG(OUT), ADDR(IN), STG(IN));
 BASE64DECODE|BASE64DECODE(p, m, q, n)|the base 64 text at q decoded into p (m bytes); returns the bytes written, or -1
 HEXDECODE|HEXDECODE(p, m, q, n)|the hexadecimal digits at q decoded into p (m bytes); returns the bytes written, or -1
+HEXIMAGE8|HEXIMAGE8(p, n [, sep])|HEXIMAGE, with the digits as UTF-8 whatever the code page
+BASE64ENCODE8|BASE64ENCODE8(p, m, q, n)|the n bytes at q in base 64, as UTF-8, written to the m bytes at p; the bytes written
+BASE64DECODE8|BASE64DECODE8(p, m, q, n)|the n bytes of UTF-8 base 64 at q, decoded into the m bytes at p; the bytes written
+BASE64ENCODE16|BASE64ENCODE16(p, m, q, n)|the n bytes at q in base 64, as UTF-16, written to the m bytes at p; the bytes written
+BASE64DECODE16|BASE64DECODE16(p, m, q, n)|the n bytes of UTF-16 base 64 at q, decoded into the m bytes at p; the bytes written
+HEXDECODE8|HEXDECODE8(p, m, q, n)|HEXDECODE of UTF-8 hexadecimal digits; the bytes written
+WSCOLLAPSE|WSCOLLAPSE(p, m, q, n)|the n bytes of text at q, with tabs, line ends and runs of blanks made one blank and the ends trimmed; the bytes written to p|WSCOLLAPSE(P, 80, ADDRDATA(S), LENGTH(S)) = 5, with S = '  a  b c ', writing 'a b c'
+WSREPLACE|WSREPLACE(p, m, q, n)|the n bytes of text at q, with each tab, form feed, vertical tab and new line made a blank; the bytes written to p
+WSCOLLAPSE16|WSCOLLAPSE16(p, m, q, n)|WSCOLLAPSE for UTF-16 text (also WHITESPACECOLLAPSE)
+WSREPLACE16|WSREPLACE16(p, m, q, n)|WSREPLACE for UTF-16 text (also WHITESPACEREPLACE)
 PLIASCII|CALL PLIASCII(x, y, n)|the n bytes of EBCDIC at y, translated to ASCII at x
 PLIEBCDIC|CALL PLIEBCDIC(x, y, n)|the n bytes of ASCII at y, translated to EBCDIC at x
 
@@ -322,6 +347,8 @@ ONCHAR|ONCHAR()|the character that raised CONVERSION|ON CONVERSION BEGIN; ONCHAR
 ONSOURCE|ONSOURCE()|the string that raised CONVERSION
 ONWCHAR|ONWCHAR()|the WIDECHAR character that raised CONVERSION
 ONWSOURCE|ONWSOURCE()|the WIDECHAR string that raised CONVERSION
+ONUCHAR|ONUCHAR()|in an ON CONVERSION unit, the character that could not be converted, as UCHAR; also a pseudovariable
+ONUSOURCE|ONUSOURCE()|in an ON CONVERSION unit, the text that could not be converted, as UCHAR; also a pseudovariable|ONUSOURCE() = '12x', in ON CONVERSION, for N = '12x'U
 ONLOC|ONLOC()|the procedure where the condition was raised
 ONPROCEDURE|ONPROCEDURE()|in an ON-unit: the name of the procedure that raised the condition (as ONLOC)
 ONPROC|ONPROC()|as ONPROCEDURE
@@ -406,6 +433,7 @@ JSONGETCOMMA|JSONGETCOMMA(p, n)|read , (after blanks): the bytes read, or 0
 ## XML
 XMLCHAR|XMLCHAR(x, p, n)|structure x written as XML to the n bytes at p; returns the bytes written (or needed)
 XMLSCRUB|XMLSCRUB(p, m, q, n)|the n bytes at q, escaped for XML, written to the m bytes at p
+XMLSCRUB16|XMLSCRUB16(p, m, q, n)|XMLSCRUB for UTF-16 text (also XMLCLEAN); bad UTF-16 becomes a blank
 PLISAXA|PLISAXA(e, token, p, n [, codepage])|CALL it to parse the n bytes of XML at p, calling the 24 ENTRY members of structure e
 PLISAXB|PLISAXB(e, token, file [, codepage])|CALL it to parse the XML file named file, calling the 24 ENTRY members of structure e
 

@@ -1121,7 +1121,7 @@ command line (`plic -r m.pli -- a b` gives `'a b'`). Also `RECURSIVE`, `RETURNS(
 passed as a dummy (a copy).
 
 **Data:** `FIXED BINARY(p)`, `FIXED DECIMAL(p,q)` (exact, using BigDecimal), `FLOAT
-DECIMAL/BINARY(p)`, `CHARACTER(n) [VARYING | VARYINGZ]`, `WIDECHAR(n)`, `GRAPHIC(n)`,
+DECIMAL/BINARY(p)`, `CHARACTER(n) [VARYING | VARYINGZ]`, `WIDECHAR(n)`, `UCHAR(n)`, `GRAPHIC(n)`,
 `BIT(n)`, and arrays with any number of
 dimensions and bounds `(lo:hi)`. Bounds can be expressions for automatic arrays.
 Structures can be nested (`DCL 1 A, 2 B, 3 C ...`) and members can be named with full
@@ -1568,6 +1568,19 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
 * **Unicode:** UTF-8 in `CHARACTER` and UTF-16 in `WIDECHAR` strings: `ULENGTH`,
   `ULENGTH8`, `ULENGTH16`, `UPOS`, `USUBSTR`, `UVALID`, `UWIDTH`, `USUPPLEMENTARY`,
   `UTF8STG`, `UTF8TOCHAR` and `UTF8TOWCHAR`.
+* **UCHAR:** `DCL U UCHAR(10)` holds Unicode text, 4 bytes of storage a character;
+  `LENGTH`, `SUBSTR`, `INDEX` and `VERIFY` count its characters. Its constants are
+  `'Ä€'U` and `'C3_84E2_82AC'UX` (UTF-8 in hexadecimal). `BYTELENGTH(u)` is the number of
+  bytes of its UTF-8; `UHIGH(n)`, `ULOW(n)`, `WHIGH(n)` and `WLOW(n)` give the highest or
+  lowest characters; `ONUSOURCE` and `ONUCHAR` (also pseudovariables) are `ONSOURCE` and
+  `ONCHAR` as `UCHAR`.
+* **UTF buffers:** `MEMCU12(p, m, q, n)` converts the `n` bytes at `q` from UTF-8 to UTF-16
+  into the `m` bytes at `p` (and `MEMCU14`, `MEMCU21`, `MEMCU24`, `MEMCU41`, `MEMCU42`:
+  1 is UTF-8, 2 UTF-16, 4 UTF-32), and `MEMCONVERT(p, m, cp, q, n, cq)` between code pages
+  (`819`, `1047`, `1208` ...). `BASE64ENCODE8`, `BASE64DECODE8`, `HEXDECODE8` and their
+  `16` forms work on UTF-8 or UTF-16 text whatever the program's code page, as do
+  `HEX8(x)`, `HEXIMAGE8(p, n)`, `WSCOLLAPSE`, `WSREPLACE`, `WSCOLLAPSE16`, `WSREPLACE16`
+  and `XMLSCRUB16`. `CHARGRAPHIC(g [, n])` makes `GRAPHIC` text `CHARACTER`.
 * Hexadecimal constants may have underscores between the digits: `'C1_C2'X`.
   `'FF'XN` is a signed integer (-1) and `'FF'XU` an unsigned one (255), 4 bits a
   digit, and `1011B` is a `FIXED BINARY` integer (11).
@@ -1580,7 +1593,7 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
 
 `UNSPEC` uses the IBM representation: `FIXED BIN` is two's complement in 8, 16, 32 or
 64 bits, `FIXED DEC` is packed decimal, and `FLOAT` is IEEE (hexadecimal with
-`DEFAULT(HEXADEC)`). `CHAR` is one byte per character (EBCDIC with `DEFAULT(EBCDIC)`) and `WIDECHAR` is UTF-16, with a 2-byte length prefix for `VARYING`.
+`DEFAULT(HEXADEC)`). `CHAR` is one byte per character (EBCDIC with `DEFAULT(EBCDIC)`) and `WIDECHAR` is UTF-16, with a 2-byte length prefix for `VARYING`. `UCHAR` is its UTF-8.
 
 **Structure parameters:** `P: PROC(S); DCL 1 S, 2 X FIXED BIN, 2 Y CHAR(4);` takes a
 structure, an element of an array of structures, or a `BASED` structure. The argument's

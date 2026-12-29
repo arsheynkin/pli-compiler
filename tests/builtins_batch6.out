@@ -1,0 +1,45 @@
+UCHAR
+5                       8                       20                      [Ä€x  ]
+3                       6                       0003C384E282AC7A        0003C384E282AC7A
+€                       €z                      3                       0                       2
+3                       3                       Ä€z                     Ä€z
+2                       8                       0002F48FBFBFF48FBFBF
+3                       3                       00010000                0002FFFFFFFF
+αβγ                     3                       Ωx                      2                       é
+3                       9                       語
+504C49                  00000000                6162
+AB   |                  2
+ONUSOURCE and ONUCHAR
+conversion              12x                     x
+129
+34                      []                      [ ]
+base 64 and hex
+8                       cGxlYXNl
+6                       please
+16                      cGxlYXNl                00630047
+6                       please
+3                       ABC
+whitespace
+5                       [a b c]
+11                      [  a  b  c  ]
+10                      [a b c]
+22                      [  a  b  c  ]
+50                      a&lt;b&amp;&quot;c&quot; 
+UTF conversions
+12                      4                       00C420AC
+14                      8                       000000C4000020AC
+41                      5                       C384E282AC
+12 null                 4
+12 small                -1
+12 bad                  -1
+21                      5                       CEA9E282AC
+21 bad                  -1
+24                      8                       000003A9000020AC
+42                      4                       Ω€
+1047                    3                       D7D3C9
+1208                    3                       PLI
+WIDECHAR records
+Ω€                      03A920AC
+ERROR:                  1000
+done
+[exit 0]

@@ -1,0 +1,135 @@
+ /* IBM built-ins, batch 6: UCHAR, and the UTF-8, UTF-16 and UTF-32 buffer functions */
+b6: proc options(main);
+  dcl u uchar(5) init('Ä€x');
+  dcl v uchar(20) varying;
+  dcl wv wchar(10) varying;
+  dcl cv char(10) varying;
+  dcl n31 fixed bin(31);
+  dcl 1 s, 2 a uchar(3), 2 b fixed bin(31);
+  dcl arr(2) uchar(2) varying init('Ωx'u, 'é'u);
+
+  put skip list('UCHAR');
+  put skip list(length(u), bytelength(u), storage(u), '[' || u || ']');
+  v = 'C3_84E282AC'ux || 'z';
+  put skip list(length(v), bytelength(v), hex(v), hex8(v));
+  put skip list(substr(v, 2, 1), substr(v, 2), index(v, 'z'), index(v, 'z', 4), verify(v, 'Ä'));
+  wv = v; cv = v;
+  put skip list(length(wv), length(cv), wv, cv);
+  v = uhigh(2);
+  put skip list(length(v), bytelength(v), hex(v));
+  put skip list(length(ulow(3)), bytelength(ulow(3)), hex(wlow(1)), hex(whigh(2)));
+  s.a = 'αβγδ'; s.b = 7;
+  put skip list(s.a, length(s.a), arr(1), length(arr(1)), arr(2));
+  call show('日本語');
+  put skip list(hex8('PLI', '-'), heximage8(addr(n31), 4), hex('ab'u));
+  put skip list(charg('AB'g, 5) || '|', length(chargraphic('XY'g)));
+
+  put skip list('ONUSOURCE and ONUCHAR');
+  v = '12x'u;
+  on conversion begin;
+    put skip list('conversion', onusource(), onuchar());
+    onuchar() = '9';
+  end;
+  n31 = v;
+  put skip list(n31);
+  v = 'a7'u;
+  on conversion begin;
+    onusource() = '34';
+  end;
+  n31 = v;
+  put skip list(n31, '[' || onusource() || ']', '[' || onuchar() || ']');
+  revert conversion;
+
+  call buffers;
+  call errors;
+
+show: proc(x);
+  dcl x uchar(*);
+  put skip list(length(x), bytelength(x), substr(x, 3));
+end;
+
+buffers: proc;
+  dcl src char(40) varying, buf char(80), n fixed bin(63);
+  dcl w wchar(40), wbuf wchar(80);
+  dcl 1 r, 2 rw wchar(2);
+  dcl 1 r2, 2 rw2 wchar(2);
+  dcl f file record env(fb recsize(4));
+
+  put skip list('base 64 and hex');
+  src = 'please';
+  n = base64encode8(addr(buf), 80, addrdata(src), length(src));
+  put skip list(n, substr(buf, 1, n));
+  n = base64decode8(addr(buf), 80, addr(buf), n);
+  put skip list(n, substr(buf, 1, n));
+  n = base64encode16(addr(wbuf), 160, addrdata(src), length(src));
+  put skip list(n, substr(wbuf, 1, n/2), heximage(addr(wbuf), 4));
+  n = base64decode16(addr(buf), 80, addr(wbuf), n);
+  put skip list(n, substr(buf, 1, n));
+  src = '414243';
+  n = hexdecode8(addr(buf), 80, addrdata(src), length(src));
+  put skip list(n, substr(buf, 1, n));
+
+  put skip list('whitespace');
+  src = '  a' || '09'x || ' b  c ' || '0A'x;
+  n = wscollapse(addr(buf), 80, addrdata(src), length(src));
+  put skip list(n, '[' || substr(buf, 1, n) || ']');
+  n = wsreplace(addr(buf), 80, addrdata(src), length(src));
+  put skip list(n, '[' || substr(buf, 1, n) || ']');
+  w = src;
+  n = wscollapse16(addr(wbuf), 160, addr(w), 2*length(src));
+  put skip list(n, '[' || substr(wbuf, 1, n/2) || ']');
+  n = whitespacereplace(addr(wbuf), 160, addr(w), 2*length(src));
+  put skip list(n, '[' || substr(wbuf, 1, n/2) || ']');
+  w = 'a<b&"c"' || wcharval(55296);
+  n = xmlscrub16(addr(wbuf), 160, addr(w), 16);
+  put skip list(n, substr(wbuf, 1, n/2));
+
+  put skip list('UTF conversions');
+  src = 'C384E282AC'x;
+  n = memcu12(addr(buf), 80, addrdata(src), 5);
+  put skip list('12', n, heximage(addr(buf), n));
+  n = memcu14(addr(buf), 80, addrdata(src), 5);
+  put skip list('14', n, heximage(addr(buf), n));
+  n = memcu41(addr(wbuf), 160, addr(buf), n);
+  put skip list('41', n, heximage(addr(wbuf), n));
+  n = memcu12(sysnull(), 80, addrdata(src), 5);
+  put skip list('12 null', n);
+  n = memcu12(addr(buf), 1, addrdata(src), 5);
+  put skip list('12 small', n);
+  n = memcu12(addr(buf), 80, addrdata(src), 2 + 1);
+  put skip list('12 bad', n);
+  w = 'Ω€';
+  n = memcu21(addr(buf), 80, addr(w), 4);
+  put skip list('21', n, heximage(addr(buf), n));
+  w = wcharval(56320) || 'a';
+  n = memcu21(addr(buf), 80, addr(w), 4);
+  put skip list('21 bad', n);
+  w = 'Ω€';
+  n = memcu24(addr(buf), 80, addr(w), 4);
+  put skip list('24', n, heximage(addr(buf), n));
+  n = memcu42(addr(wbuf), 160, addr(buf), n);
+  put skip list('42', n, substr(wbuf, 1, n/2));
+  src = 'PLI';
+  n = memconvert(addr(buf), 80, 1047, addrdata(src), 3, 819);
+  put skip list('1047', n, heximage(addr(buf), n));
+  n = memconvert(addr(buf), 80, 1208, addr(buf), 3, 1047, 'X');
+  put skip list('1208', n, substr(buf, 1, n));
+
+  put skip list('WIDECHAR records');
+  rw = 'Ω€';
+  open file(f) output title('batch6.tmp'); write file(f) from(r); close file(f);
+  open file(f) input title('batch6.tmp'); read file(f) into(r2); close file(f);
+  put skip list(rw2, heximage(addr(r2), 4));
+end;
+
+errors: proc;
+  dcl buf char(8), n fixed bin(63);
+  on error begin;
+    put skip list('ERROR:', oncode());
+    goto next;
+  end;
+  n = memconvert(addr(buf), 8, 99999, addr(buf), 8, 819);
+next:
+  put skip list('done');
+end;
+end;

@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 158 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 159 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -45,7 +45,7 @@ The [README](README.md#supported-language) lists everything in detail. In summar
   `OPTIONAL` parameters with `OMITTED` and `PRESENT`, and `OPTIONS(MAIN)` with a
   parameter string.
 * **Data:** `FIXED BINARY` and `FIXED DECIMAL` (including scaled), `FLOAT`,
-  `CHARACTER`, `BIT`, `VARYING` and `VARYINGZ`, `WIDECHAR`, `GRAPHIC`, `PICTURE`,
+  `CHARACTER`, `BIT`, `VARYING` and `VARYINGZ`, `WIDECHAR`, `UCHAR`, `GRAPHIC`, `PICTURE`,
   `COMPLEX`, `POINTER`, `OFFSET`, `AREA`, `LABEL`, `ENTRY`, `FILE`, `EVENT`, `TASK`,
   `UNSIGNED`.
 * **Declarations:** structures with qualification, arrays of structures, `LIKE`,
@@ -187,28 +187,36 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.
 * **Built-in functions missing.** IBM's current Language Reference names about 400
-  built-in functions, subroutines and pseudovariables; about 55 of them are not here yet:
-  * Memory: `MEMCONVERT`, `MEMCU12`–`MEMCU42`.
-  * Unicode: the `UCHAR` type and its `BYTELENGTH`, `UHIGH` and `ULOW`; `WHIGH`, `WLOW`,
-    `WSCOLLAPSE`, `WSREPLACE`, the `...8` and `...16` forms of `BASE64...`, `HEX`,
-    `HEXDECODE` and `HEXIMAGE`, and `CHARGRAPHIC`.
+  built-in functions, subroutines and pseudovariables; about 30 of them are not here yet:
   * Conditions: `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR` and `ONTEXT` (of the `ASSERT`
-    statement, which is not here either), `ONUCHAR` and `ONUSOURCE`.
+    statement, which is not here either).
     `ONOFFSET` (the machine offset of the failing instruction) has no meaning on the JVM.
   * z/OS only, with nothing to stand for here: `STACKADDR`, `REG12`, `GETJCLSYMBOL`,
     `ISJCLSYMBOL`, `GETSYSINT`, `GETSYSWORD`, `PLISTCK...` (store clock),
     `STCKETODATE`, `PLICKPT`, `PLIREST`, `PLICANC`, `PLIATTN`, `PLIDELETE`,
     `PLITRAN11`–`PLITRAN22`, and the XML parsers `PLISAXC` and `PLISAXD`, which use
-    z/OS XML System Services. `XMLSCRUB16` is missing too, since `WIDECHAR` text has no
-    byte layout here.
+    z/OS XML System Services.
   * Constants: `1011B` is supported for integers only (not `10.1B`). `'FF'XU` can have
     at most 63 bits (`UNSIGNED FIXED BIN(64)` is not supported).
 * **ON-units in BEGIN blocks:** an ON-unit established in a `BEGIN` block lasts until
   the procedure containing the block ends, not the block itself.
 * **VARYINGZ in storage:** a `VARYINGZ` string's bytes (for `BASED` overlays and record
   I/O) are its characters and a null byte, as IBM's are. `ADDR` of a `VARYING` string
-  points to its 2-byte length prefix, as on z/OS.
+  points to its 2-byte length prefix, as on z/OS. `WIDECHAR` is UTF-16, big-endian, 2
+  bytes a character, as on z/OS; `WIDECHAR VARYINGZ` has no byte layout.
+* **UCHAR:** a `UCHAR` string is Unicode text whose length counts characters, and its
+  `STORAGE` is 4 bytes a character, as IBM's is. But it has no byte layout: a `UCHAR`
+  variable cannot be in a `BASED` overlay or a record, and `UNSPEC` cannot be assigned to
+  one. `UNSPEC` and `HEX` of it give its UTF-8 bytes (after a 2-byte count of characters,
+  if `VARYING`), not padded to 4 bytes a character. Only `LENGTH`, `SUBSTR`, `INDEX` and
+  `VERIFY` count its characters; the other string built-ins treat it as `CHARACTER` text
+  (the same for all but characters outside the Basic Multilingual Plane). `'...'U` and
+  `'...'UX` are its constants.
 * **Built-in functions that differ:**
+  * The `...16` buffer functions (`BASE64ENCODE16`, `WSCOLLAPSE16`, `MEMCU21` ...) use
+    UTF-16 big-endian, the order of `WIDECHAR` here. `MEMCONVERT` uses Java's code page
+    converters, and ignores the technique argument. `CHARGRAPHIC` gives the characters
+    without shift codes (there are no mixed strings here).
   * `FILEREAD`, `FILEWRITE`, `FILESEEK` and `FILETELL` need a `RECORD` file with
     `ENVIRONMENT(TYPE(U))`, as on z/OS (zFS files); such a file is its bytes, with no
     records, so `READ` and `WRITE` cannot be used on it. `FILEID` is a number for the

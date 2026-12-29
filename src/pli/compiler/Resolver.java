@@ -811,7 +811,7 @@ final class Resolver {
     /** VALUE(...) of a DEFAULT rule: precisions and lengths for attributes given without them */
     private static void fillValue(Attrs a, Attrs v) {
         if ((a.isChar && v.isChar || a.isBit && v.isBit) && a.noLen && !a.starLen && v.strLen != null && !v.noLen) {
-            if (a.isChar != v.isChar || (a.strFlags & (Type.WIDE | Type.GRAPHIC)) != (v.strFlags & (Type.WIDE | Type.GRAPHIC))) return;
+            if (a.isChar != v.isChar || (a.strFlags & (Type.WIDE | Type.GRAPHIC | Type.UCHAR)) != (v.strFlags & (Type.WIDE | Type.GRAPHIC | Type.UCHAR))) return;
             a.strLen = v.strLen;
             a.noLen = false;
             return;
@@ -1328,7 +1328,7 @@ final class Resolver {
         if (a.isEvent) return t.kind == Kind.EVENT;
         if (a.isTask) return t.kind == Kind.TASK;
         if (a.isArea) return t.kind == Kind.AREA;
-        if (a.isChar) return t.kind == Kind.CHAR && (t.flags & (Type.WIDE | Type.GRAPHIC)) == (a.strFlags & (Type.WIDE | Type.GRAPHIC))
+        if (a.isChar) return t.kind == Kind.CHAR && (t.flags & (Type.WIDE | Type.GRAPHIC | Type.UCHAR)) == (a.strFlags & (Type.WIDE | Type.GRAPHIC | Type.UCHAR))
                 && (!a.varying || t.varying);
         if (a.isBit) return t.kind == Kind.BIT || t.kind == Kind.BOOL;
         if (a.pic != null) return t.pic != null;
@@ -2794,7 +2794,8 @@ final class Resolver {
                         throw new CompileError(r.line, r.builtin + " pseudovariable needs a variable");
                     return;
                 }
-                if (r.builtin.equals("ONSOURCE") || r.builtin.equals("ONCHAR") || r.builtin.equals("ONGSOURCE")) return;
+                if (r.builtin.equals("ONSOURCE") || r.builtin.equals("ONCHAR") || r.builtin.equals("ONGSOURCE")
+                        || r.builtin.equals("ONUSOURCE") || r.builtin.equals("ONUCHAR")) return;
                 if (r.builtin.equals("ENTRYADDR")) {
                     Expr x = r.args.get(0);
                     if (!(x instanceof Ref) || x.type == null || x.type.kind != Kind.ENTRY
@@ -3557,7 +3558,13 @@ final class Resolver {
             case BIN: return t.decimalBase ? "P" + t.prec + ".0" : ((t.flags & Type.UNSIGNED) != 0 ? "W" : "B") + t.bytes();
             case DEC: return "P" + t.prec + "." + t.scale;
             case FLT: return "E" + (MAP_IBM.get() && (t.flags & Type.SHORT) != 0 ? 4 : t.bytes());
-            case CHAR: return ((t.flags & Type.VARZ) != 0 ? "Z" : t.varying ? "V" : "C") + t.len;
+            case CHAR:
+                if (t.uchar()) throw new CompileError(line, name + " is UCHAR, which has no byte layout here");
+                if (t.wide()) {
+                    if ((t.flags & Type.VARZ) != 0) throw new CompileError(line, name + " is WIDECHAR VARYINGZ, which has no byte layout here");
+                    return (t.varying ? "J" : "G") + t.len;
+                }
+                return ((t.flags & Type.VARZ) != 0 ? "Z" : t.varying ? "V" : "C") + t.len;
             case BIT: return "T" + t.len;
             default:
                 throw new CompileError(line, name + " is " + Type.an(t) + ", which cannot be transmitted by record I/O");
@@ -3701,7 +3708,8 @@ final class Resolver {
         if (e instanceof NumLit) return literalType(((NumLit) e).text, e.line);
         if (e instanceof StrLit) {
             StrLit s = (StrLit) e;
-            return s.bit ? Type.bit(s.value.length()) : Type.chr(s.value.length(), false, s.wide ? Type.WIDE : 0);
+            return s.bit ? Type.bit(s.value.length())
+                    : Type.chr(s.uchar ? s.value.codePointCount(0, s.value.length()) : s.value.length(), false, s.wide ? Type.WIDE : s.uchar ? Type.UCHAR : 0);
         }
         if (e instanceof Temp) return e.type;
         if (e instanceof Ref) {

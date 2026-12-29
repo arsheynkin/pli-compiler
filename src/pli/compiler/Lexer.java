@@ -6,7 +6,7 @@ import java.util.List;
 /** Converts PL/I source text into tokens. Identifiers and keywords are upper-cased. */
 final class Lexer {
     /** EXEC: an EXEC SQL (or CICS, DLI) statement: text is the kind, a newline, and the statement's text up to its ';' */
-    enum T { IDENT, NUMBER, STRING, BITSTRING, WSTRING, OP, EXEC, EOF }
+    enum T { IDENT, NUMBER, STRING, BITSTRING, WSTRING, USTRING, OP, EXEC, EOF }
 
     static final class Token {
         final T type;
@@ -36,6 +36,7 @@ final class Lexer {
                 case EOF: return "end of file";
                 case STRING: return "'" + text + "'";
                 case WSTRING: return "'" + text + "'W";
+                case USTRING: return "'" + text + "'U";
                 case BITSTRING: return "'" + text + "'B";
                 default: return "'" + text + "'";
             }
@@ -281,6 +282,26 @@ final class Lexer {
                 t = r.toString();
             }
             out.add(new Token(T.WSTRING, t, startLine));
+        } else if (suf == 'U' && (!identPart(peek(1)) || (Character.toUpperCase(peek(1)) == 'X' && !identPart(peek(2))))) {
+            // 'text'U: UCHAR; 'C3_84'UX: the same as UTF-8 in hexadecimal
+            boolean hx = Character.toUpperCase(peek(1)) == 'X';
+            pos += hx ? 2 : 1;
+            String t = sb.toString();
+            if (hx) {
+                String h = t.replace("_", "");
+                if (h.length() % 2 != 0 || !h.matches("[0-9A-Fa-f]*"))
+                    throw new CompileError(startLine, "a UX string needs 2 hexadecimal digits per byte ('" + t + "'UX)");
+                byte[] b = new byte[h.length() / 2];
+                for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);
+                try {
+                    t = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                            .decode(java.nio.ByteBuffer.wrap(b)).toString();
+                } catch (java.nio.charset.CharacterCodingException e) {
+                    throw new CompileError(startLine, "'" + h + "'UX is not valid UTF-8");
+                }
+            }
+            out.add(new Token(T.USTRING, t, startLine));
         } else if (suf == 'X' && (suf2 == 'N' || suf2 == 'U') && !identPart(peek(2))) {
             // 'FF'XN, 'FF'XU: a signed or unsigned FIXED BINARY integer, 4 bits a digit
             pos += 2;

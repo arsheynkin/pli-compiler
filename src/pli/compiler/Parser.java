@@ -708,10 +708,12 @@ final class Parser {
                 case "BIT":
                 case "WIDECHAR":
                 case "WCHAR":
+                case "UCHAR":
                 case "GRAPHIC":
                 case "G":
                     if (t.text.equals("BIT")) a.isBit = true;
                     else a.isChar = true;
+                    if (t.text.equals("UCHAR")) a.strFlags |= Type.UCHAR;
                     if (t.text.startsWith("W")) a.strFlags |= Type.WIDE;
                     if (t.text.startsWith("G")) a.strFlags |= Type.GRAPHIC;
                     if (accept("(")) {
@@ -2532,10 +2534,12 @@ final class Parser {
             }
             case STRING:
             case BITSTRING:
-            case WSTRING: {
+            case WSTRING:
+            case USTRING: {
                 next();
                 StrLit s = new StrLit(t.text, t.type == T.BITSTRING);
                 s.wide = t.type == T.WSTRING;
+                s.uchar = t.type == T.USTRING;
                 s.line = t.line;
                 return s;
             }

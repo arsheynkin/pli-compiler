@@ -2184,4 +2184,303 @@ public final class RTX {
             default: throw badAttr(p, "FILEDDWORD", c);
         }
     }
+
+    // ------------------------------------------------- batch 6: UCHAR, UTF-8/16/32 buffers
+
+    /** a UCHAR string as Java text: its length counts code points; nonvarying, it is padded with blanks */
+    public static String fitU(String s, int n, boolean varying) {
+        int c = s.codePointCount(0, s.length());
+        if (c > n) return s.substring(0, s.offsetByCodePoints(0, n));
+        return varying || c == n ? s : s + " ".repeat(n - c);
+    }
+
+    /** SUBSTR of a UCHAR string (positions count code points); n is Long.MIN_VALUE if omitted */
+    public static String substrU(String s, long i, long n) {
+        int c = s.codePointCount(0, s.length());
+        if (n == Long.MIN_VALUE) n = c - i + 1;
+        if (i < 1 || n < 0 || i - 1 + n > c) {
+            if (!Conds.disabled("STRINGRANGE"))
+                throw RT.strRange("SUBSTR(UCHAR string of length " + c + ", " + i + ", " + n + ")");
+            long a = Math.max(i, 1), e = Math.min(i - 1 + Math.max(n, 0), c);
+            if (a > e) return "";
+            i = a;
+            n = e - a + 1;
+        }
+        int from = s.offsetByCodePoints(0, (int) i - 1);
+        return s.substring(from, s.offsetByCodePoints(from, (int) n));
+    }
+
+    private static int cpIndex(String s, long start) {
+        int c = s.codePointCount(0, s.length());
+        return start < 1 || start > c + 1 ? -1 : s.offsetByCodePoints(0, (int) start - 1);
+    }
+
+    /** INDEX of a UCHAR string: positions count code points */
+    public static long indexU(String s, String t, long start) {
+        int at = cpIndex(s, start);
+        if (at < 0 || t.isEmpty()) return 0;
+        int r = s.indexOf(t, at);
+        return r < 0 ? 0 : s.codePointCount(0, r) + 1;
+    }
+
+    public static long verifyU(String s, String t, long start) {
+        int at = cpIndex(s, start);
+        if (at < 0) return 0;
+        long pos = start;
+        for (int i = at; i < s.length(); i += Character.charCount(s.codePointAt(i)), pos++)
+            if (t.indexOf(s.codePointAt(i)) < 0) return pos;
+        return 0;
+    }
+
+    /** UNSPEC of a UCHAR value: its UTF-8 bytes; prefix 1: after a 2-byte count of characters (VARYING), 2: then a null byte (VARYINGZ) */
+    public static String unspecU(String s, int prefix) {
+        StringBuilder sb = new StringBuilder();
+        if (prefix == 1) sb.append(bits(s.codePointCount(0, s.length()), 16));
+        for (byte x : s.getBytes(java.nio.charset.StandardCharsets.UTF_8)) sb.append(bits(x & 0xFF, 8));
+        if (prefix == 2) sb.append(bits(0, 8));
+        return sb.toString();
+    }
+
+    /** BYTELENGTH(x): the bytes x takes as UTF-8 */
+    public static long bytelength(String x) {
+        return x.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    }
+
+    private static String rep(String c, long n, String fn) {
+        if (n < 0) throw RT.signal("ERROR", fn + "(" + n + "): the length is negative");
+        return c.repeat((int) n);
+    }
+
+    public static String uhigh(long n) { return rep(new String(Character.toChars(0x10FFFF)), n, "UHIGH"); }
+
+    public static String ulow(long n) { return rep("\0", n, "ULOW"); }
+
+    public static String whigh(long n) { return rep("￿", n, "WHIGH"); }
+
+    public static String wlow(long n) { return rep("\0", n, "WLOW"); }
+
+    /** CHARGRAPHIC(x, y): GRAPHIC text as CHARACTER, y long (plic has no shift codes, so no mixed string) */
+    public static String chargraphic(String x, long y) {
+        if (y < 0) throw RT.signal("ERROR", "CHARGRAPHIC: the length is negative (" + y + ")");
+        return RT.fitChar(x, (int) y);
+    }
+
+    /** HEX8, HEXIMAGE8: the digits as UTF-8 (ASCII) bytes, whatever the program's code page */
+    public static String utf8Text(String ascii) {
+        byte[] b = ascii.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        return CharMap.rep.chars(b, 0, b.length);
+    }
+
+    private static String ascii(byte[] b) { return new String(b, java.nio.charset.StandardCharsets.ISO_8859_1); }
+
+    private static final java.nio.charset.Charset U16 = java.nio.charset.StandardCharsets.UTF_16BE,
+            U32 = java.nio.charset.Charset.forName("UTF-32BE");
+
+    /** strict decoding: null if b is not valid in charset cs */
+    private static String decode(byte[] b, java.nio.charset.Charset cs) {
+        try {
+            return cs.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(b)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return null;
+        }
+    }
+
+    private static byte[] encode(String s, java.nio.charset.Charset cs) {
+        try {
+            java.nio.ByteBuffer bb = cs.newEncoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).encode(java.nio.CharBuffer.wrap(s));
+            byte[] out = new byte[bb.remaining()];
+            bb.get(out);
+            return out;
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return null;
+        }
+    }
+
+    /** UTF-16 text in a buffer (big-endian, as WIDECHAR is held); null if it is not valid */
+    private static String utf16(byte[] b) {
+        if (b.length % 2 != 0) return null;
+        String s = units16(b);
+        return uvalidW0(s) != 0 ? null : s;
+    }
+
+    /** the UTF-16 code units in b (big-endian), as they are: no check, no replacement */
+    private static String units16(byte[] b) {
+        char[] c = new char[b.length / 2];
+        for (int i = 0; i < c.length; i++) c[i] = (char) ((b[2 * i] & 0xFF) << 8 | b[2 * i + 1] & 0xFF);
+        return new String(c);
+    }
+
+    private static String utf16Source(Object q, long n, String fn) {
+        String s = utf16(source(q, n, fn));
+        if (s == null) throw RT.signal("ERROR", fn + ": the source is not valid UTF-16");
+        return s;
+    }
+
+    public static long hexDecode8(Object p, long m, Object q, long n) {
+        return target(p, m, hexDigits(ascii(source(q, n, "HEXDECODE8")), "HEXDECODE8"), "HEXDECODE8");
+    }
+
+    private static byte[] hexDigits(String h, String fn) {
+        if (h.length() % 2 != 0) throw RT.signal("CONVERSION", fn + ": the source has an odd number of hexadecimal digits");
+        byte[] out = new byte[h.length() / 2];
+        for (int i = 0; i < out.length; i++) {
+            int hi = Character.digit(h.charAt(2 * i), 16), lo = Character.digit(h.charAt(2 * i + 1), 16);
+            if (hi < 0 || lo < 0) throw RT.signal("CONVERSION", fn + ": the source contains a character that is not a hexadecimal digit");
+            out[i] = (byte) (hi * 16 + lo);
+        }
+        return out;
+    }
+
+    public static long base64Encode8(Object p, long m, Object q, long n) {
+        byte[] src = source(q, n, "BASE64ENCODE8");
+        return target(p, m, java.util.Base64.getEncoder().encode(src), "BASE64ENCODE8");
+    }
+
+    public static long base64Encode16(Object p, long m, Object q, long n) {
+        byte[] src = source(q, n, "BASE64ENCODE16");
+        return target(p, m, java.util.Base64.getEncoder().encodeToString(src).getBytes(U16), "BASE64ENCODE16");
+    }
+
+    private static byte[] unbase64(String text, String fn) {
+        try {
+            return java.util.Base64.getMimeDecoder().decode(text.trim());
+        } catch (IllegalArgumentException e) {
+            throw RT.signal("CONVERSION", fn + ": the source is not base 64 text (" + e.getMessage() + ")");
+        }
+    }
+
+    public static long base64Decode8(Object p, long m, Object q, long n) {
+        return target(p, m, unbase64(ascii(source(q, n, "BASE64DECODE8")), "BASE64DECODE8"), "BASE64DECODE8");
+    }
+
+    public static long base64Decode16(Object p, long m, Object q, long n) {
+        return target(p, m, unbase64(utf16Source(q, n, "BASE64DECODE16"), "BASE64DECODE16"), "BASE64DECODE16");
+    }
+
+    /** WSCOLLAPSE: \t \f \v \n \r become blanks; leading and trailing blanks go; interior runs become one */
+    private static String wsCollapse(String s) {
+        StringBuilder sb = new StringBuilder();
+        boolean blank = false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == ' ' || c == '\t' || c == '\f' || c == 0x0B || c == '\n' || c == '\r') {
+                blank = sb.length() > 0;
+            } else {
+                if (blank) sb.append(' ');
+                blank = false;
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** WSREPLACE: \t \f \v \n become blanks */
+    private static String wsReplace(String s) {
+        StringBuilder sb = new StringBuilder(s);
+        for (int i = 0; i < sb.length(); i++) {
+            char c = sb.charAt(i);
+            if (c == '\t' || c == '\f' || c == 0x0B || c == '\n') sb.setCharAt(i, ' ');
+        }
+        return sb.toString();
+    }
+
+    private static String chars(Object q, long n, String fn) {
+        byte[] b = source(q, n, fn);
+        return CharMap.rep.chars(b, 0, b.length);
+    }
+
+    public static long wsCollapse(Object p, long m, Object q, long n) {
+        return target(p, m, CharMap.rep.bytes(wsCollapse(chars(q, n, "WSCOLLAPSE"))), "WSCOLLAPSE");
+    }
+
+    public static long wsCollapse16(Object p, long m, Object q, long n) {
+        return target(p, m, wsCollapse(utf16Source(q, n, "WSCOLLAPSE16")).getBytes(U16), "WSCOLLAPSE16");
+    }
+
+    public static long wsReplace(Object p, long m, Object q, long n) {
+        return target(p, m, CharMap.rep.bytes(wsReplace(chars(q, n, "WSREPLACE"))), "WSREPLACE");
+    }
+
+    public static long wsReplace16(Object p, long m, Object q, long n) {
+        return target(p, m, wsReplace(utf16Source(q, n, "WSREPLACE16")).getBytes(U16), "WSREPLACE16");
+    }
+
+    /** XMLSCRUB16: as XMLSCRUB, on UTF-16 text; a code that is not valid UTF-16 becomes a blank */
+    public static long xmlScrub16(Object p, long m, Object q, long n) {
+        byte[] b = source(q, n, "XMLSCRUB16");
+        if (b.length % 2 != 0) throw RT.signal("ERROR", "XMLSCRUB16: the source length (" + n + ") is odd, so it is not UTF-16");
+        String s = units16(b);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isHighSurrogate(c) && i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+                sb.append(c).append(s.charAt(++i));
+            } else if (Character.isSurrogate(c)) {
+                sb.append(' ');
+            } else {
+                Xml.scrubChar(sb, c);
+            }
+        }
+        return target(p, m, sb.toString().getBytes(U16), "XMLSCRUB16");
+    }
+
+    /** MEMCUxy: from UTF-x to UTF-y (1 = 8, 2 = 16, 4 = 32; big-endian); -1 if the source is not valid or p is too small */
+    private static long memcu(Object p, long m, Object q, long n, int from, int to, String fn) {
+        if (m < 0 || n < 0) throw RT.signal("ERROR", fn + ": a buffer length is negative");
+        if (m == 0 || n == 0) return 0;
+        byte[] b = Views.read(q, n, fn);
+        String s = from == 1 ? decode(b, java.nio.charset.StandardCharsets.UTF_8) : from == 2 ? utf16(b) : decode(b, U32);
+        if (s == null) return -1;
+        byte[] out = to == 1 ? s.getBytes(java.nio.charset.StandardCharsets.UTF_8) : s.getBytes(to == 2 ? U16 : U32);
+        return target(p, m, out, fn);
+    }
+
+    public static long memcu12(Object p, long m, Object q, long n) { return memcu(p, m, q, n, 1, 2, "MEMCU12"); }
+    public static long memcu14(Object p, long m, Object q, long n) { return memcu(p, m, q, n, 1, 4, "MEMCU14"); }
+    public static long memcu21(Object p, long m, Object q, long n) { return memcu(p, m, q, n, 2, 1, "MEMCU21"); }
+    public static long memcu24(Object p, long m, Object q, long n) { return memcu(p, m, q, n, 2, 4, "MEMCU24"); }
+    public static long memcu41(Object p, long m, Object q, long n) { return memcu(p, m, q, n, 4, 1, "MEMCU41"); }
+    public static long memcu42(Object p, long m, Object q, long n) { return memcu(p, m, q, n, 4, 2, "MEMCU42"); }
+
+    /** the Java character set of an IBM code page (CCSID) */
+    static java.nio.charset.Charset codePage(long cp) {
+        switch ((int) cp) {
+            case 367: return java.nio.charset.StandardCharsets.US_ASCII;
+            case 819: return java.nio.charset.StandardCharsets.ISO_8859_1;
+            case 1208: return java.nio.charset.StandardCharsets.UTF_8;
+            case 1200: case 13488: case 17584: return U16;
+            case 1202: return java.nio.charset.StandardCharsets.UTF_16LE;
+            case 1232: case 1236: return U32;
+            case 1234: return java.nio.charset.Charset.forName("UTF-32LE");
+            default:
+        }
+        for (String name : new String[] {"IBM" + String.format("%03d", cp), "IBM0" + cp, "x-IBM" + cp, "Cp" + cp, "windows-" + cp}) {
+            try {
+                if (java.nio.charset.Charset.isSupported(name)) return java.nio.charset.Charset.forName(name);
+            } catch (java.nio.charset.IllegalCharsetNameException e) {
+                // try the next spelling
+            }
+        }
+        throw RT.signal("ERROR", "MEMCONVERT: code page " + cp + " is not supported");
+    }
+
+    /** MEMCONVERT(p, n, c, q, m, d [, t]): the m bytes at q in code page d, written to the n bytes at p in code page c */
+    public static long memconvert(Object p, long n, long c, Object q, long m, long d) {
+        java.nio.charset.Charset to = codePage(c), from = codePage(d);
+        if (n < 0 || m < 0) throw RT.signal("ERROR", "MEMCONVERT: a buffer length is negative");
+        if (n == 0 || m == 0) return 0;
+        String s = decode(Views.read(q, m, "MEMCONVERT"), from);
+        byte[] out = s == null ? null : encode(s, to);
+        if (out == null) return -1;
+        return target(p, n, out, "MEMCONVERT");
+    }
+
+    /** the technique t is accepted and ignored (Java's converters have one technique) */
+    public static long memconvert(Object p, long n, long c, Object q, long m, long d, String t) {
+        if (t.length() > 8) throw RT.signal("ERROR", "MEMCONVERT: the technique '" + t + "' is longer than 8 characters");
+        return memconvert(p, n, c, q, m, d);
+    }
 }
