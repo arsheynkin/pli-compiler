@@ -1,0 +1,35 @@
+1. falling off END
+  block unit
+  main unit
+2. GO TO out of the block
+  block unit
+  main unit
+3. GO TO a label inside the block stays in it
+  block unit
+4. LEAVE a loop from inside a block
+  block unit
+  main unit
+5. GO TO out from the ON-unit
+  block unit, going out
+  main unit
+6. GO TO through a LABEL variable
+  main unit
+7. nested blocks, GO TO from the inner one to the outer one
+  inner block unit
+  outer block unit
+  main unit
+8. REVERT brings back the unit the block was entered with
+  main unit
+9. REVERT in a procedure brings back the caller's unit
+  p unit
+  main unit
+  main unit
+10. a procedure called in the block sees the block's unit
+  block unit
+12. GO TO out of the block from a procedure it calls
+  block unit
+  main unit
+11. REVERT in the main procedure: the system action (a message, then on)PL/I: CONDITION condition raised in BK by SIGNAL CONDITION(C), which has no ON-unit; execution continues
+
+done
+[exit 0]

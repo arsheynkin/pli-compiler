@@ -1393,8 +1393,10 @@ precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Compa
 `STRINGRANGE`, `STRINGSIZE`, `CONVERSION`, `SIZE` (for pictures), `ERROR`, `AREA`,
 `CHECK(x)`, the file conditions above, and `CONDITION(name)`.
 * An ON-unit can be a single statement or a `BEGIN` block, and can `GO TO` out.
-* An ON-unit lasts until the procedure (or ON-unit) that established it ends, however
-  it ends: then the caller's ON-units are back.
+* An ON-unit lasts until the block (procedure, `BEGIN` block or ON-unit) that
+  established it ends, however it ends (its `END`, `RETURN`, a `GO TO` or `LEAVE` out, a
+  condition): then the ON-units it was entered with are back. `REVERT` brings back the
+  ON-unit that was in effect when the block was entered.
 * An unhandled condition prints the source line and procedure, and the program exits
   with code 3.
 * In an ON-unit, `ONCODE()` gives the condition's code, and `ONLOC()` the procedure.

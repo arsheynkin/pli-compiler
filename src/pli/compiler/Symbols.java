@@ -29,6 +29,8 @@ final class Symbols {
         final Map<String, List<Ast.GenericAlt>> generics = new HashMap<>();
         /** DEFAULT rules, in order */
         final List<Ast.DefaultRule> defaults = new ArrayList<>();
+        /** ON or REVERT statements are among its own (a BEGIN block: it keeps the ON-units it was entered with) */
+        boolean setsUnits;
 
         Block(Block parent) {
             this.parent = parent;

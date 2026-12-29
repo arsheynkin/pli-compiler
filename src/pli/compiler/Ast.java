@@ -566,6 +566,8 @@ final class Ast {
         Expr file;          // ENDFILE(f) etc.
         Stmt body;          // null for SYSTEM
         boolean system;
+        /** REVERT: the ON-unit in effect when the block was entered comes back */
+        boolean revert;
         Symbols.OnUnit unit; // resolved
     }
 

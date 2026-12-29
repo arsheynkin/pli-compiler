@@ -441,6 +441,17 @@ public final class RT {
         if (saved != null) onUnits.set((Map<String, Unit>) saved);
     }
 
+    /**
+     * REVERT cond: the ON-unit for cond in effect when the block was entered (saved, from unitsEnter) is
+     * established again; null: the block was entered with none (the main procedure), so none.
+     */
+    @SuppressWarnings("unchecked")
+    public static void revertUnit(String cond, Object saved) {
+        Unit u = saved == null ? null : ((Map<String, Unit>) saved).get(cond);
+        if (u == null) onUnits.get().remove(cond);
+        else onUnits.get().put(cond, u);
+    }
+
     static boolean hasUnit(String cond) {
         return onUnits.get().containsKey(cond);
     }

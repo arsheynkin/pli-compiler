@@ -9,8 +9,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static pli.compiler.Code.*;
 
@@ -301,6 +304,8 @@ final class CodeGen {
             List<String> names;
             Label brk, cont;
             boolean iterative;
+            /** the BEGIN blocks that keep ON-units entered when the loop started (see activeUnitBlocks) */
+            int blockDepth = activeUnitBlocks.size();
         }
 
         M(Proc p) {
@@ -355,6 +360,7 @@ final class CodeGen {
                 code.astore(varglistSlot);
             }
             initBlock(p.block, true);
+            blockUnitsInit(p.node.body);
             unitsEnter(!p.isMain);
             Label tryStart = code.label(), tryEnd = code.label();
             code.place(tryStart);
@@ -450,6 +456,7 @@ final class CodeGen {
                 code.place(bodyL);
             }
             preinit();
+            blockUnitsInit(List.of(u.node.body));
             unitsEnter(true);
             Label tryStart = code.label(), tryEnd = code.label();
             code.place(tryStart);
@@ -512,6 +519,64 @@ final class CodeGen {
             bi("unitsLeave", "(" + OBJ + ")V");
         }
 
+        /** the BEGIN blocks of this method that keep ON-units: the local holding those they were entered with (null while not running) */
+        final Map<Block, Integer> blockUnitSlots = new LinkedHashMap<>();
+        /** of those, the ones the code being generated is in, outermost first */
+        final List<Block> activeUnitBlocks = new ArrayList<>();
+        /** each label of this method: the BEGIN blocks it is in */
+        final Map<String, Set<Block>> labelBlocks = new HashMap<>();
+
+        void blockUnitsInit(List<Stmt> body) {
+            for (Stmt s : body) mapLabels(s, new ArrayList<>());
+            for (Block b : res.beginBlocks.getOrDefault(ctx, List.of())) {
+                if (!b.setsUnits) continue;
+                int sl = code.allocLocal(1);
+                blockUnitSlots.put(b, sl);
+                code.aconstNull();
+                code.astore(sl);
+            }
+        }
+
+        private void mapLabels(Stmt s, List<Block> in) {
+            if (s == null) return;
+            for (String l : s.labels) labelBlocks.put(l, new HashSet<>(in));
+            if (s instanceof BeginStmt) {
+                List<Block> inner = new ArrayList<>(in);
+                inner.add(((BeginStmt) s).block);
+                for (Stmt x : ((BeginStmt) s).body) mapLabels(x, inner);
+            } else if (s instanceof DoStmt) {
+                for (Stmt x : ((DoStmt) s).body) mapLabels(x, in);
+            } else if (s instanceof IfStmt) {
+                mapLabels(((IfStmt) s).then, in);
+                mapLabels(((IfStmt) s).otherwise, in);
+            } else if (s instanceof SelectStmt) {
+                for (When w : ((SelectStmt) s).whens) mapLabels(w.body, in);
+                mapLabels(((SelectStmt) s).otherwise, in);
+            }
+        }
+
+        /** leaving a BEGIN block: the ON-units it was entered with again */
+        private void blockUnitsLeave(int slot) {
+            code.aload(slot);
+            bi("unitsLeave", "(" + OBJ + ")V");
+            code.aconstNull();
+            code.astore(slot);
+        }
+
+        /** a jump to label: first leave the running BEGIN blocks that do not contain it, innermost first */
+        void leaveBlocksFor(String label) {
+            Set<Block> in = labelBlocks.getOrDefault(label, Set.of());
+            for (int i = activeUnitBlocks.size() - 1; i >= 0; i--)
+                if (!in.contains(activeUnitBlocks.get(i))) blockUnitsLeave(blockUnitSlots.get(activeUnitBlocks.get(i)));
+        }
+
+        /** the ON-units the innermost block running was entered with (for REVERT), or null */
+        void pushEntryUnits() {
+            if (!activeUnitBlocks.isEmpty()) code.aload(blockUnitSlots.get(activeUnitBlocks.get(activeUnitBlocks.size() - 1)));
+            else if (unitsSlot >= 0) code.aload(unitsSlot);
+            else code.aconstNull();
+        }
+
         /** leaving by an exception (a condition, STOP, a GO TO out): the caller's ON-units again */
         void unitsHandler(Label start) {
             if (unitsSlot < 0) return;
@@ -536,7 +601,19 @@ final class CodeGen {
                 if (!li.nonLocalTarget) continue;
                 code.iload(id);
                 code.iconst(li.id);
-                code.jump(IF_ICMPEQ, labels.get(li.name));
+                if (blockUnitSlots.isEmpty()) {
+                    code.jump(IF_ICMPEQ, labels.get(li.name));
+                    continue;
+                }
+                // the BEGIN blocks keeping ON-units that the label is not in are left: those running get their ON-units back
+                Label next = code.label();
+                code.jump(IF_ICMPNE, next);
+                Set<Block> in = labelBlocks.getOrDefault(li.name, Set.of());
+                List<Block> all = new ArrayList<>(blockUnitSlots.keySet());
+                for (int i = all.size() - 1; i >= 0; i--)
+                    if (!in.contains(all.get(i))) blockUnitsLeave(blockUnitSlots.get(all.get(i)));
+                code.jump(GOTO, labels.get(li.name));
+                code.place(next);
             }
             code.aload(ex);
             code.op(ATHROW, -1);
@@ -3941,7 +4018,18 @@ final class CodeGen {
             else if (s instanceof BeginStmt) {
                 BeginStmt b = (BeginStmt) s;
                 initBlock(b.block, false);
+                Integer us = blockUnitSlots.get(b.block);
+                if (us != null) {
+                    // a BEGIN block with ON or REVERT: its ON-units last until it ends
+                    bi("unitsEnter", "()" + OBJ);
+                    code.astore(us);
+                    activeUnitBlocks.add(b.block);
+                }
                 genStmts(b.body);
+                if (us != null) {
+                    activeUnitBlocks.remove(activeUnitBlocks.size() - 1);
+                    if (code.isReachable()) blockUnitsLeave(us);
+                }
             } else if (s instanceof CallStmt && ((CallStmt) s).replacement != null) {
                 genStmts(((CallStmt) s).replacement);
             } else if (s instanceof CallStmt && ((CallStmt) s).task) {
@@ -3967,7 +4055,15 @@ final class CodeGen {
                         if (!li.valueUsed) continue;
                         code.iload(sl);
                         code.iconst(li.id);
-                        code.jump(IF_ICMPEQ, labelOf(li.name, g.line));
+                        if (activeUnitBlocks.isEmpty()) {
+                            code.jump(IF_ICMPEQ, labelOf(li.name, g.line));
+                            continue;
+                        }
+                        Label next = code.label();
+                        code.jump(IF_ICMPNE, next);
+                        leaveBlocksFor(li.name);
+                        code.jump(GOTO, labelOf(li.name, g.line));
+                        code.place(next);
                     }
                     code.iload(sl);
                     bi("goTo", "(I)" + RTEX);
@@ -3977,6 +4073,7 @@ final class CodeGen {
                     bi("goTo", "(I)" + RTEX);
                     code.op(ATHROW, -1);
                 } else {
+                    leaveBlocksFor(g.target);
                     code.jump(GOTO, labelOf(g.target, g.line));
                 }
             } else if (s instanceof LeaveStmt) genLeave((LeaveStmt) s);
@@ -4031,9 +4128,14 @@ final class CodeGen {
                     genExpr(o.file);
                     bi("fileCond", "(" + S + OBJ + ")" + S);
                 }
-                code.iconst(o.system ? 0 : o.unit.id);
-                code.classConst(cls);
-                bi("onUnit", "(" + S + "ILjava/lang/Class;)V");
+                if (o.revert) {
+                    pushEntryUnits();
+                    bi("revertUnit", "(" + S + OBJ + ")V");
+                } else {
+                    code.iconst(o.system ? 0 : o.unit.id);
+                    code.classConst(cls);
+                    bi("onUnit", "(" + S + "ILjava/lang/Class;)V");
+                }
             } else if (s instanceof OpenStmt) {
                 for (OpenItem it : ((OpenStmt) s).items) {
                     code.line(it.line);
@@ -4488,6 +4590,8 @@ final class CodeGen {
                 if (!match) continue;
                 if (l.iterate && !lp.iterative)
                     throw err(l.line, "ITERATE " + l.target + " refers to a non-iterative DO group");
+                for (int i = activeUnitBlocks.size() - 1; i >= lp.blockDepth; i--)
+                    blockUnitsLeave(blockUnitSlots.get(activeUnitBlocks.get(i)));
                 code.jump(GOTO, l.iterate ? lp.cont : lp.brk);
                 return;
             }

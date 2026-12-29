@@ -1848,6 +1848,7 @@ final class Resolver {
             // body resolved separately in its own context
             OnStmt o = (OnStmt) s;
             ctx.setsUnits = true;
+            b.setsUnits = true;
             if (o.file != null) resolveFile(o.file, b, ctx, "ON " + o.condition);
         } else if (s instanceof OpenStmt) {
             for (OpenItem it : ((OpenStmt) s).items) {

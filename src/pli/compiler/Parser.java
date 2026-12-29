@@ -2029,6 +2029,7 @@ final class Parser {
         o.file = condFile;
         expect(";");
         o.system = true;
+        o.revert = true;
         return o;
     }
 
