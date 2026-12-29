@@ -948,7 +948,7 @@ final class Builtins {
                 if (bs != null && bs.q != 0) throw new CompileError(line, "UNSIGNED needs an integer (no scale factor)");
                 int p = bs != null ? bs.p : c.prec;
                 if ((c.flags & Type.UNSIGNED) == 0 && a.size() == 1 && (p == 7 || p == 15 || p == 31 || p == 63)) p++;
-                return Type.binUnsigned(Math.min(63, p)); // UNSIGNED FIXED BIN(64) is not supported here
+                return Type.binUnsigned(Math.min(64, p));
             }
             case "ISIGNED": case "IUNSIGNED": {
                 Type x = integerSource(t.get(0), raw, line);
@@ -1178,7 +1178,7 @@ final class Builtins {
             case "PROD": {
                 Type e = t.get(0);
                 switch (e.kind) {
-                    case BIN: return Type.BIN31;
+                    case BIN: return e.u64() ? e : Type.BIN31;
                     case FLT: return e;
                     case DEC: return n.equals("SUM") ? Type.dec(31, e.scale) : Type.DECDYN;
                     case BIT: return Type.BIN31; // each element converted to FIXED BINARY (SUM of BIT(1): a count)

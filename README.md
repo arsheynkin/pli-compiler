@@ -1601,7 +1601,8 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   and `XMLSCRUB16`. `CHARGRAPHIC(g [, n])` makes `GRAPHIC` text `CHARACTER`.
 * Hexadecimal constants may have underscores between the digits: `'C1_C2'X`.
   `'FF'XN` is a signed integer (-1) and `'FF'XU` an unsigned one (255), 4 bits a
-  digit, and `1011B` is a `FIXED BINARY` integer (11).
+  digit. `1011B` is a `FIXED BINARY` integer (11), and `10.1B` a scaled one
+  (`FIXED BIN(3,1)`, 2.5).
 * `SUM` and `PROD` also take `BIT` arrays (each element as a number, so `SUM` of a
   `BIT(1)` array counts its `'1'B`s), `COMPLEX` arrays, and array expressions such as
   `SUM(M(I,*) * N(*,J))`.
@@ -1675,7 +1676,9 @@ object library made with `plic -c plugin.pli -o PLUGIN.jar`, while the program r
   `TYPE(TEXT)` records end with a line feed, not CR LF. Other options are ignored.
   A title with no options is a path as it stands (`TITLE('/tmp/x.dat')`).
 * `UNSIGNED` sets only the storage size and the reading of bits. Its range (0 to
-  2**n-1) is not checked.
+  2**n-1) is not checked. `UNSIGNED FIXED BIN(64)` holds values up to 2**64-1:
+  arithmetic with one is modulo 2**64, and comparisons, conversions and output use its
+  unsigned value.
 * An unsigned numeric picture (with no `S + - CR DB`) drops the sign of a negative value.
 * A `CHAR(*) VARYING` parameter does not know its argument's maximum length. An
   assigned value that is longer than that maximum is kept whole instead of being cut.

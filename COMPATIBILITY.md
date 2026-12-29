@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 162 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 164 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -197,12 +197,11 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
     `STCKETODATE`, `PLICKPT`, `PLIREST`, `PLICANC`, `PLIATTN`, `PLIDELETE`,
     `PLITRAN11`–`PLITRAN22`, and the XML parsers `PLISAXC` and `PLISAXD`, which use
     z/OS XML System Services.
-  * Constants: `1011B` is supported for integers only (not `10.1B`). `'FF'XU` can have
-    at most 63 bits (`UNSIGNED FIXED BIN(64)` is not supported).
 * **VARYINGZ in storage:** a `VARYINGZ` string's bytes (for `BASED` overlays and record
   I/O) are its characters and a null byte, as IBM's are. `ADDR` of a `VARYING` string
   points to its 2-byte length prefix, as on z/OS. `WIDECHAR` is UTF-16, big-endian, 2
-  bytes a character, as on z/OS; `WIDECHAR VARYINGZ` has no byte layout.
+  bytes a character, as on z/OS; `WIDECHAR VARYINGZ` is its characters and a 2-byte
+  null.
 * **UCHAR:** a `UCHAR` string is Unicode text whose length counts characters, and its
   `STORAGE` is 4 bytes a character, as IBM's is. But it has no byte layout: a `UCHAR`
   variable cannot be in a `BASED` overlay or a record, and `UNSPEC` cannot be assigned to

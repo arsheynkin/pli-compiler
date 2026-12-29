@@ -134,6 +134,25 @@ public final class RTX {
         return v;
     }
 
+    /** UNSIGNED FIXED BIN(64) */
+    public static java.math.BigDecimal u64ToDec(long v) {
+        return v >= 0 ? java.math.BigDecimal.valueOf(v) : new java.math.BigDecimal(Long.toUnsignedString(v));
+    }
+
+    public static long maxU64(long a, long b) { return Long.compareUnsigned(a, b) >= 0 ? a : b; }
+
+    public static long minU64(long a, long b) { return Long.compareUnsigned(a, b) <= 0 ? a : b; }
+
+    public static String u64ToBit(long v) {
+        String b = Long.toBinaryString(v);
+        return "0".repeat(64 - b.length()) + b;
+    }
+
+    public static long dblToU64(double d) {
+        if (d < 9.223372036854775807E18) return (long) d;
+        return new java.math.BigDecimal(d).toBigInteger().longValue();
+    }
+
     /** UNSIGNED FIXED BINARY from its bits: no sign */
     public static long bitsToU(String b, int bits) {
         return longOf(RT.fitBit(b, bits));

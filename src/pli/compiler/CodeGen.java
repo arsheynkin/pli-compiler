@@ -931,7 +931,7 @@ final class CodeGen {
         /** the record layout item of a value of type t, or null if it has none (it cannot be overlaid) */
         String itemOf(Type t) {
             if ((t.kind == Kind.CHAR || t.kind == Kind.BIT) && t.len < 0) return null;
-            if (t.kind == Kind.CHAR && (t.uchar() || t.wide() && (t.flags & Type.VARZ) != 0)) return null;
+            if (t.kind == Kind.CHAR && t.uchar()) return null;
             try {
                 return Resolver.layoutItem(t, "", 0);
             } catch (CompileError e) {
@@ -1218,6 +1218,20 @@ final class CodeGen {
                 if (f == Kind.DEC) bi("picEdit", "(" + BDD + S + ")" + S);
                 else bi("picEditF", "(D" + S + ")" + S);
                 if (t == Kind.BIT) code.invokestatic(RT, "strToBit", "(" + S + ")" + S);
+                return;
+            }
+            if (from.u64() && !to.u64() && t != Kind.BIN) {
+                // UNSIGNED FIXED BIN(64): its value as a decimal first, the bits as they are
+                if (t == Kind.BIT) {
+                    bx("u64ToBit", "(J)" + S);
+                    return;
+                }
+                bx("u64ToDec", "(J)" + BDD);
+                convert(Type.DECDYN, to);
+                return;
+            }
+            if (to.u64() && t != f && f == Kind.FLT) {
+                bx("dblToU64", "(D)J");
                 return;
             }
             if (f == t) return;
@@ -1560,7 +1574,11 @@ final class CodeGen {
                     genAs(x.r, ot);
                     switch (ot.kind) {
                         case CPLX: bi(x.op.equals("+") ? "cAdd" : x.op.equals("-") ? "cSub" : "cMul", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"); break;
-                        case BIN: bi(x.op.equals("+") ? "addL" : x.op.equals("-") ? "subL" : "mulL", "(JJ)J"); break;
+                        case BIN:
+                            // UNSIGNED FIXED BIN(64): modulo 2**64
+                            if (ot.u64()) code.op(x.op.equals("+") ? LADD : x.op.equals("-") ? LSUB : LMUL, -2);
+                            else bi(x.op.equals("+") ? "addL" : x.op.equals("-") ? "subL" : "mulL", "(JJ)J");
+                            break;
                         case FLT: bi(x.op.equals("+") ? "addD" : x.op.equals("-") ? "subD" : "mulD", "(DD)D"); break;
                         default:
                             code.invokevirtual(BD, x.op.equals("+") ? "add" : x.op.equals("-") ? "subtract" : "multiply",
@@ -2702,7 +2720,10 @@ final class CodeGen {
                     for (int i = 1; i < a.size(); i++) {
                         genAs(a.get(i), rt);
                         switch (rt.kind) {
-                            case BIN: code.invokestatic("java/lang/Math", m, "(JJ)J"); break;
+                            case BIN:
+                                if (rt.u64()) bx(m + "U64", "(JJ)J");
+                                else code.invokestatic("java/lang/Math", m, "(JJ)J");
+                                break;
                             case FLT: code.invokestatic("java/lang/Math", m, "(DD)D"); break;
                             default: code.invokevirtual(BD, m, "(" + BDD + ")" + BDD);
                         }
@@ -4694,7 +4715,7 @@ final class CodeGen {
                                 code.sconst(name);
                                 storage(r);
                                 code.iconst(t.arrKind());
-                                code.iconst(t.kind == Kind.FLT || t.kind == Kind.CPLX ? t.prec : t.kind == Kind.DEC ? t.scale : 0);
+                                code.iconst(t.u64() ? 64 : t.kind == Kind.FLT || t.kind == Kind.CPLX ? t.prec : t.kind == Kind.DEC ? t.scale : 0);
                                 bi("putDataArr", "(" + OBJ + S + PARRD + "II)V");
                                 continue;
                             }
@@ -4795,7 +4816,7 @@ final class CodeGen {
             if (e instanceof Ref && ((Ref) e).kind == RefKind.ARRAY) {
                 storage((Ref) e);
                 code.iconst(t.arrKind());
-                code.iconst(t.kind == Kind.FLT || t.kind == Kind.CPLX ? t.prec : t.kind == Kind.DEC ? t.scale : 0);
+                code.iconst(t.u64() ? 64 : t.kind == Kind.FLT || t.kind == Kind.CPLX ? t.prec : t.kind == Kind.DEC ? t.scale : 0);
                 bi(edit ? "editArr" : "putArr", "(" + OBJ + PARRD + "II)V");
                 return;
             }
@@ -4804,6 +4825,11 @@ final class CodeGen {
                 // a Java object is written as its toString()
                 convert(t, Type.CHARVAR);
                 t = Type.CHARVAR;
+            }
+            if (t.u64()) {
+                // UNSIGNED FIXED BIN(64): written as its value, a decimal integer
+                convert(t, Type.dec(31, 0));
+                t = Type.dec(31, 0);
             }
             switch (t.kind) {
                 case BIN: bi(edit ? "editL" : "putL", "(" + OBJ + "J)V"); break;

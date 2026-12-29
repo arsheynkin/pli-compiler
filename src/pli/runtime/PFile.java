@@ -1723,6 +1723,18 @@ public final class PFile {
                 }
                 break;
             }
+            case 'Y': {
+                // WIDECHAR VARYINGZ: the characters (UTF-16, big-endian), then a 2-byte null (2n + 2 bytes in all)
+                int n = Integer.parseInt(spec);
+                String s = (String) v;
+                if (s.length() > n) s = s.substring(0, n);
+                for (int i = 0; i < s.length(); i++) {
+                    o.write(s.charAt(i) >> 8);
+                    o.write(s.charAt(i));
+                }
+                for (int i = 2 * s.length(); i < 2 * n + 2; i++) o.write(0);
+                break;
+            }
             case 'Z': {
                 // VARYINGZ: the characters, then a null byte (n + 1 bytes in all)
                 int n = Integer.parseInt(spec);
@@ -1771,7 +1783,7 @@ public final class PFile {
             case 'V': return Integer.parseInt(spec) + 2;
             case 'Z': return Integer.parseInt(spec) + 1;
             case 'G': return 2 * Integer.parseInt(spec);
-            case 'J': return 2 * Integer.parseInt(spec) + 2;
+            case 'J': case 'Y': return 2 * Integer.parseInt(spec) + 2;
             case 'T': return (Integer.parseInt(spec) + 7) / 8;
             case 'U': return (Integer.parseInt(spec) + 7) / 8 + 2;
             case 'K': return Integer.parseInt(spec.split("\\.")[0]);
@@ -1944,6 +1956,19 @@ public final class PFile {
                 for (int i = 0; i < len; i++) sb.append((char) (byteAt(r, from + 2 * i) << 8 | byteAt(r, from + 2 * i + 1)));
                 store(p, j, sb.toString());
                 pos[0] += 2 * n + (k == 'J' ? 2 : 0);
+                break;
+            }
+            case 'Y': {
+                int n = Integer.parseInt(spec), len = 0;
+                StringBuilder sb = new StringBuilder();
+                while (len < n && at + 2 * len + 1 < r.length) {
+                    char c = (char) (byteAt(r, at + 2 * len) << 8 | byteAt(r, at + 2 * len + 1));
+                    if (c == 0) break;
+                    sb.append(c);
+                    len++;
+                }
+                store(p, j, sb.toString());
+                pos[0] += 2 * n + 2;
                 break;
             }
             case 'Z': {

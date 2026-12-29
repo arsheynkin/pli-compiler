@@ -332,7 +332,7 @@ BUILT-IN FUNCTIONS   (Help > Built-in Functions, Shift+F1: each one described, w
    Values:     DCL Y FIXED DEC(5) VALUERANGE(1900, 2100);  C CHAR(5) VALUELIST('red', 'blue');
                VALIDVALUE(Y)  VALIDVALUE(C, 'pink')
    Areas:      AVAILABLEAREA(A)  ALLOCNEXT(N, A)  ALLOCATE(N [, A])  ALLOCSIZE(P)  OFFSETADD
-   Constants:  'FF'XN = -1   'FF'XU = 255   1011B = 11
+   Constants:  'FF'XN = -1   'FF'XU = 255   1011B = 11   10.1B = 2.5
    Varargs:    P: PROC(FMT); DCL FMT CHAR(*) VARZ LIST;  Q = VARGLIST();  Q += VARGSIZE(Q->I);
    DIMACROSS:  DCL 1 XA(9) LIKE A DIMACROSS;  A = XA, BY DIMACROSS(J);  HBOUNDACROSS(XA)
    LOCATES:    DCL O OFFSET(POOL) LOCATES(CHAR(30) VARYING);  CALL LOCNEWVALUE('x', O);  LOCVAL(O)

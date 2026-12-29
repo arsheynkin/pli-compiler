@@ -214,8 +214,21 @@ final class Lexer {
             out.add(new Token(T.NUMBER, Long.parseLong(bits, 2) + "#S" + bits.length(), line));
             return;
         }
-        if ((peek(0) == 'B' || peek(0) == 'b') && !identPart(peek(1)) && src.substring(s, pos).matches("[01]*\\.[01]*"))
-            throw new CompileError(line, "binary constants with a fraction (" + src.substring(s, pos) + "B) are not supported");
+        if ((peek(0) == 'B' || peek(0) == 'b') && !identPart(peek(1)) && src.substring(s, pos).matches("[01]*\\.[01]*")) {
+            // 10.1B: a scaled FIXED BINARY constant, FIXED BIN(p,q) with q the digits after the point; its
+            // value is an exact decimal (2.5), as plic keeps scaled binary values
+            String t = src.substring(s, pos);
+            pos++;
+            int dot = t.indexOf('.');
+            String bits = t.substring(0, dot) + t.substring(dot + 1);
+            int q = t.length() - dot - 1;
+            if (bits.isEmpty()) throw new CompileError(line, "binary constant " + t + "B has no digits");
+            if (bits.length() > 63) throw new CompileError(line, "binary constant " + t + "B has more than 63 digits");
+            java.math.BigDecimal v = new java.math.BigDecimal(new java.math.BigInteger(bits, 2))
+                    .divide(java.math.BigDecimal.valueOf(2).pow(q));
+            out.add(new Token(T.NUMBER, v.setScale(q).toPlainString() + "#B" + bits.length() + "," + q, line));
+            return;
+        }
         if (identStart(peek(0))) {
             throw new CompileError(line, "unsupported numeric constant suffix '" + peek(0) + "' after " + src.substring(s, pos));
         }
@@ -315,8 +328,7 @@ final class Lexer {
                 if (bits < 64) v = v << (64 - bits) >> (64 - bits); // the sign is the leftmost bit
                 out.add(new Token(T.NUMBER, v + "#S" + Math.min(63, bits - 1), startLine));
             } else {
-                if (v < 0) throw new CompileError(startLine, "'" + sb + "'XU is larger than UNSIGNED FIXED BIN(63), the largest here");
-                out.add(new Token(T.NUMBER, v + "#U" + Math.min(63, bits), startLine));
+                out.add(new Token(T.NUMBER, v + "#U" + (v < 0 ? 64 : Math.min(63, bits)), startLine));
             }
         } else if (suf == 'X' && !identPart(peek(1))) {
             pos++;

@@ -1,0 +1,19 @@
+ /* WIDECHAR VARYINGZ in storage: UTF-16 characters, then a 2-byte null */
+widez: proc options(main);
+  dcl z widechar(4) varyingz init('AB');
+  dcl zb char(10) based(addr(z));
+  dcl 1 r, 2 c char(1), 2 w widechar(3) varyingz, 2 n fixed bin(15);
+  dcl rb char(11) based(addr(r));
+  dcl f file record;
+  put skip list(stg(z), hex(zb), length(z));
+  r.c = 'x'; r.w = 'Ω€'; r.n = 7;
+  put skip list(stg(r), hex(rb));
+  open file(f) output title('/widez.tmp,type(fixed),recsize(11)');
+  write file(f) from(r);
+  close file(f);
+  r = '';
+  open file(f) input title('/widez.tmp,type(fixed),recsize(11)');
+  read file(f) into(r);
+  put skip list(r.c, r.w, length(r.w), r.n);
+  zb = '00430044004500000000'x; put skip list(z, length(z));
+end;

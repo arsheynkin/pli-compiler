@@ -1620,14 +1620,14 @@ final class Resolver {
         if (scale.equals("FIXED")) {
             if (base.equals("BINARY")) {
                 int p = a.prec != null ? a.prec : 15;
-                if (p < 1 || p > 63) throw new CompileError(line, "FIXED BINARY precision must be 1..63");
+                if (p < 1 || p > (a.unsigned && (a.frac == null || a.frac == 0) ? 64 : 63))
+                    throw new CompileError(line, a.unsigned ? "UNSIGNED FIXED BINARY precision must be 1..64" : "FIXED BINARY precision must be 1..63");
                 if (a.frac != null && a.frac != 0) {
                     if (a.frac < -128 || a.frac > 127) throw new CompileError(line, "FIXED BINARY scale factor must be -128..127");
                     if (a.frac > 0 && a.frac > 60) throw new CompileError(line, "FIXED BINARY scale factor is too large (at most 60)");
                     return Type.binScaled(p, a.frac);
                 }
                 if (a.unsigned) {
-                    if (p > 63) throw new CompileError(line, "UNSIGNED FIXED BINARY precision must be 1..63");
                     return Type.binUnsigned(p);
                 }
                 return Type.bin(p);
@@ -3497,7 +3497,7 @@ final class Resolver {
 
     /**
      * The layout of structure s as IBM maps it (see pli.runtime.Mapping), or null: if IBM's mapping
-     * is not asked for, or s holds an item that has no byte layout (UCHAR, WIDECHAR VARYINGZ), a UNION, or a REFER length.
+     * is not asked for, or s holds an item that has no byte layout (UCHAR), a UNION, or a REFER length.
      */
     String mappedLayout(Var s) {
         if (!ibmMap || s == null || !s.structure || s.decl == null || s.leaves == null) return null;
@@ -3596,8 +3596,7 @@ final class Resolver {
             case CHAR:
                 if (t.uchar()) throw new CompileError(line, name + " is UCHAR, which has no byte layout here");
                 if (t.wide()) {
-                    if ((t.flags & Type.VARZ) != 0) throw new CompileError(line, name + " is WIDECHAR VARYINGZ, which has no byte layout here");
-                    return (t.varying ? "J" : "G") + t.len;
+                    return ((t.flags & Type.VARZ) != 0 ? "Y" : t.varying ? "J" : "G") + t.len;
                 }
                 return ((t.flags & Type.VARZ) != 0 ? "Z" : t.varying ? "V" : "C") + t.len;
             case BIT: return "T" + t.len;
@@ -3844,7 +3843,11 @@ final class Resolver {
     static Type literalType(String text, int line) {
         int hash = text.indexOf('#');
         if (hash >= 0) {
-            // 1011B, 'FF'XN: value#S<precision>; 'FF'XU: value#U<precision>
+            // 1011B, 'FF'XN: value#S<precision>; 'FF'XU: value#U<precision>; 10.1B: value#B<p>,<q>
+            if (text.charAt(hash + 1) == 'B') {
+                String[] pq = text.substring(hash + 2).split(",");
+                return Type.binScaled(Integer.parseInt(pq[0]), Integer.parseInt(pq[1]));
+            }
             int p = Integer.parseInt(text.substring(hash + 2));
             return text.charAt(hash + 1) == 'U' ? Type.binUnsigned(p) : Type.bin(Math.max(1, p));
         }

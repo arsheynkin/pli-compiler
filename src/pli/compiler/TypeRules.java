@@ -53,7 +53,7 @@ final class TypeRules {
     static Type arith(String op, Type a, Type b) {
         if (a.kind == Kind.CPLX || b.kind == Kind.CPLX) return cplxArith(op, a, b);
         if (op.equals("**")) {
-            if (a.kind == Kind.BIN && b.kind == Kind.BIN) return Type.bin(Math.max(a.prec, 31));
+            if (a.kind == Kind.BIN && b.kind == Kind.BIN) return a.u64() ? a : Type.bin(Math.max(a.prec, 31));
             if (a.kind == Kind.DEC && b.kind == Kind.BIN) return Type.DECDYN;
             return Type.flt(floatPrec(a, b));
         }
@@ -68,6 +68,8 @@ final class TypeRules {
             return Type.dec(31, q);
         }
         if (a.decimalBase && b.decimalBase) return Type.fixedDec(Math.max(a.prec, b.prec));
+        // with an UNSIGNED FIXED BIN(64) operand, its 64 bits: modulo 2**64, read without a sign
+        if (a.u64() || b.u64()) return Type.binUnsigned(64);
         return Type.bin(Math.max(Math.max(a.prec, b.prec), 31));
     }
 
@@ -101,7 +103,7 @@ final class TypeRules {
         if ((a.kind == Kind.CHAR && b.isBitLike()) || (b.kind == Kind.CHAR && a.isBitLike())) return Type.CHARVAR;
         Type x = arithOperand(a, line), y = arithOperand(b, line);
         if (x.kind == Kind.FLT || y.kind == Kind.FLT) return Type.flt(floatPrec(x, y));
-        if (x.kind == Kind.DEC || y.kind == Kind.DEC) return Type.DECDYN;
+        if (x.kind == Kind.DEC || y.kind == Kind.DEC || x.u64() || y.u64()) return Type.DECDYN;
         return Type.BIN31;
     }
 }

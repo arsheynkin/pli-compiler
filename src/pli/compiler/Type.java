@@ -108,6 +108,9 @@ final class Type {
 
     static Type bin(int prec) { return new Type(Kind.BIN, prec, 0, 0, false, false); }
 
+    /** UNSIGNED FIXED BIN(64): its long holds values from 2**63 up as negative numbers, so it is read as unsigned */
+    boolean u64() { return kind == Kind.BIN && (flags & UNSIGNED) != 0 && prec >= 64; }
+
     static Type binUnsigned(int prec) { return new Type(Kind.BIN, prec, 0, 0, false, false, null, UNSIGNED, null); }
 
     static Type fixedDec(int prec) { return new Type(Kind.BIN, prec, 0, 0, false, true); }
@@ -259,7 +262,10 @@ final class Type {
                 return (prec + 2) / 2;
             case FLT: return prec <= 6 ? 4 : prec <= 16 ? 8 : 16;
             case CPLX: return 16;
-            case CHAR: return Math.max(len, 0) * (wide() ? 2 : uchar() ? 4 : 1) + ((flags & VARZ) != 0 ? 1 : varying ? 2 : 0);
+            case CHAR: {
+                int w = wide() ? 2 : uchar() ? 4 : 1; // VARYINGZ: then a null character
+                return Math.max(len, 0) * w + ((flags & VARZ) != 0 ? w : varying ? 2 : 0);
+            }
             case BIT: return (Math.max(len, 0) + 7) / 8 + (varying ? 2 : 0);
             case BOOL: return 1;
             case PTR: return 8;

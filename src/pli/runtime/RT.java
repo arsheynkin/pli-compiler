@@ -1263,7 +1263,7 @@ public final class RT {
 
     static String elemStr(PArr a, int i, int kind, int p, boolean list) {
         switch (kind) {
-            case 0: return fmtL(a.l[i]);
+            case 0: return p == 64 ? Long.toUnsignedString(a.l[i]) : fmtL(a.l[i]); // 64: UNSIGNED FIXED BIN(64)
             case 1: return fmtD(a.d[i], p);
             case 3: return fmtB(a.b[i], p);
             case 4: return list ? "'" + a.s[i] + "'B" : a.s[i];
@@ -1431,7 +1431,10 @@ public final class RT {
     public static void editArr(Object f, PArr a, int kind, int p) {
         for (int i = 0; i < a.size; i++) {
             switch (kind) {
-                case 0: editL(f, a.l[i]); break;
+                case 0:
+                    if (p == 64) editB(f, RTX.u64ToDec(a.l[i])); // UNSIGNED FIXED BIN(64)
+                    else editL(f, a.l[i]);
+                    break;
                 case 1: editD(f, a.d[i]); break;
                 case 3: editB(f, a.b[i]); break;
                 default: editS(f, a.s[i]);
