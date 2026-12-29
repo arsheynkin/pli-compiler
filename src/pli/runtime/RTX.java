@@ -2216,8 +2216,7 @@ public final class RTX {
         int c = s.codePointCount(0, s.length());
         if (n == Long.MIN_VALUE) n = c - i + 1;
         if (i < 1 || n < 0 || i - 1 + n > c) {
-            if (!Conds.disabled("STRINGRANGE"))
-                throw RT.strRange("SUBSTR(UCHAR string of length " + c + ", " + i + ", " + n + ")");
+            RT.strRangeGoOn("SUBSTR(UCHAR string of length " + c + ", " + i + ", " + n + ")");
             long a = Math.max(i, 1), e = Math.min(i - 1 + Math.max(n, 0), c);
             if (a > e) return "";
             i = a;

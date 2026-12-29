@@ -1,0 +1,39 @@
+ZERODIVIDE: ERROR
+  ZERODIVIDE unit returns
+  ERROR, ONCODE         320
+OVERFLOW: ERROR
+  OVERFLOW unit returns
+  ERROR, ONCODE         300
+SUBSCRIPTRANGE: ERROR
+  SUBSCRIPTRANGE unit returns
+  ERROR, ONCODE         520
+CONVERSION (no retry): ERROR
+  CONVERSION unit returns
+  ERROR, ONCODE         1000
+SIZE: the program goes on
+  SIZE unit returns
+  goes on after the statement
+STRINGSIZE: the program goes on
+  STRINGSIZE unit returns
+  goes on after the statement
+UNDERFLOW: the program goes on
+  UNDERFLOW unit returns
+  goes on after the statement
+STRINGRANGE: the revised SUBSTR
+  STRINGRANGE unit returns
+  [de]
+  goes on after the statement
+STRINGRANGE, SUBSTR pseudovariable: the revised SUBSTR
+  STRINGRANGE unit returns
+  10101000
+  goes on after the statement
+SIGNAL ZERODIVIDE: the statement after the SIGNAL
+  ZERODIVIDE unit returns
+  goes on after the statement
+SIGNAL SUBSCRIPTRANGE: the statement after the SIGNAL
+  SUBSCRIPTRANGE unit returns
+  goes on after the statement
+SIGNAL FINISH with no ON-unit: nothing
+  goes on after the statement
+done
+[exit 0]

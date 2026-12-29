@@ -1,0 +1,55 @@
+ /* What follows a normal return from an ON-unit, as IBM's Language Reference gives it for each condition */
+nr: proc options(main);
+  dcl (i, z) fixed bin(31) init(0);
+  dcl f float bin(53);
+  dcl d fixed dec(3);
+  dcl a(3) fixed bin(31) init(1, 2, 3);
+  dcl s char(5) init('abcde');
+  dcl x char(10) varying;
+  dcl c char(2);
+  dcl b bit(8) init('10101010'b);
+
+  call t('ZERODIVIDE: ERROR', 1);
+  call t('OVERFLOW: ERROR', 2);
+  call t('SUBSCRIPTRANGE: ERROR', 3);
+  call t('CONVERSION (no retry): ERROR', 4);
+  call t('SIZE: the program goes on', 5);
+  call t('STRINGSIZE: the program goes on', 6);
+  call t('UNDERFLOW: the program goes on', 7);
+  call t('STRINGRANGE: the revised SUBSTR', 8);
+  call t('STRINGRANGE, SUBSTR pseudovariable: the revised SUBSTR', 9);
+  call t('SIGNAL ZERODIVIDE: the statement after the SIGNAL', 10);
+  call t('SIGNAL SUBSCRIPTRANGE: the statement after the SIGNAL', 11);
+  call t('SIGNAL FINISH with no ON-unit: nothing', 12);
+  put skip list('done');
+
+t: proc(what, n);
+  dcl what char(*), n fixed bin;
+  put skip list(what);
+  on error begin; put skip list('  ERROR, ONCODE', oncode()); goto out; end;
+  on zerodivide put skip list('  ZERODIVIDE unit returns');
+  on overflow put skip list('  OVERFLOW unit returns');
+  on underflow put skip list('  UNDERFLOW unit returns');
+  on subscriptrange put skip list('  SUBSCRIPTRANGE unit returns');
+  on conversion put skip list('  CONVERSION unit returns');
+  on size put skip list('  SIZE unit returns');
+  on stringsize put skip list('  STRINGSIZE unit returns');
+  on stringrange put skip list('  STRINGRANGE unit returns');
+  select (n);
+    when (1) i = 1 / z;
+    when (2) do; f = 1e300; f = f * f; end;
+    when (3) (subrg): i = a(z + 5);
+    when (4) i = 'abc';
+    when (5) (size): d = 12345;
+    when (6) (strz): c = s;
+    when (7) do; f = 1e-300; f = f * f; end;
+    when (8) do; (strg): x = substr(s, 4, 5); put skip list('  [' || x || ']'); end;
+    when (9) do; (strg): substr(b, 7, 4) = '0000'b; put skip list('  ' || b); end;
+    when (10) signal zerodivide;
+    when (11) signal subscriptrange;
+    when (12) signal finish;
+  end;
+  put skip list('  goes on after the statement');
+out:
+end;
+end;

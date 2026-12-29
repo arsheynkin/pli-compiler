@@ -1397,6 +1397,12 @@ precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Compa
   established it ends, however it ends (its `END`, `RETURN`, a `GO TO` or `LEAVE` out, a
   condition): then the ON-units it was entered with are back. `REVERT` brings back the
   ON-unit that was in effect when the block was entered.
+* When an ON-unit returns, the program goes on as IBM's rules say for the condition:
+  after `ZERODIVIDE`, `OVERFLOW`, `SUBSCRIPTRANGE`, `INVALIDOP` and `STORAGE`, `ERROR`
+  is raised. After `SIZE`, `FIXEDOVERFLOW`, `UNDERFLOW`, `STRINGSIZE` and the I/O
+  conditions, the program goes on. After `STRINGRANGE`, `SUBSTR` gives the part of the
+  string that exists. After a `SIGNAL` of any condition but `ERROR`, the program goes on
+  after the `SIGNAL`.
 * An unhandled condition prints the source line and procedure, and the program exits
   with code 3.
 * In an ON-unit, `ONCODE()` gives the condition's code, and `ONLOC()` the procedure.

@@ -636,8 +636,20 @@ public final class RT {
             throw new IoDeferred();
         }
         if (ci == null) ci = new CondInfo(cond, oncodeOf(cond, msg, false));
-        if (!invokeUnit(cond, ci) && !cond.equals("ERROR")) invokeUnit("ERROR", ci);
+        boolean handled = invokeUnit(cond, ci);
+        if (!handled && !cond.equals("ERROR")) invokeUnit("ERROR", ci); // the implicit action
+        else if (handled && errorOnReturn(cond)) invokeUnit("ERROR", ci); // the normal return
         return new PLIError(cond, msg);
+    }
+
+    /** the conditions whose ON-unit's normal return raises ERROR (IBM's Language Reference, chapter 16) */
+    static boolean errorOnReturn(String cond) {
+        switch (cond) {
+            case "ZERODIVIDE": case "OVERFLOW": case "SUBSCRIPTRANGE": case "INVALIDOP": case "STORAGE": case "CONVERSION":
+                return true;
+            default:
+                return false;
+        }
     }
 
     /**
@@ -671,17 +683,6 @@ public final class RT {
         return off + Math.max(t.length() - 1, 0);
     }
 
-    /** the conditions after whose ON-unit a statement goes on (I/O conditions, CONDITION) */
-    static boolean resumable(String base) {
-        switch (base) {
-            case "ENDFILE": case "ENDPAGE": case "KEY": case "RECORD": case "TRANSMIT": case "UNDEFINEDFILE": case "NAME":
-            case "CHECK": case "STRINGSIZE": case "ASSERTION":
-                return true;
-            default:
-                return base.startsWith("CONDITION");
-        }
-    }
-
     static String baseCond(String cond) {
         if (cond.startsWith("CONDITION")) return cond;
         int k = cond.indexOf(':');
@@ -698,7 +699,6 @@ public final class RT {
         return invokeUnit(cond, new CondInfo(cond, 500));
     }
 
-    /** SIGNAL statement. */
     /**
      * A failed ASSERT: ASSERTION, with the ONCODE code (431-436). If its ON-unit returns, the program goes on
      * after the ASSERT; with none, a message and ERROR. actual, expected and op are null except for COMPARE.
@@ -720,6 +720,7 @@ public final class RT {
         throw new PLIError("ASSERTION", msg.toString());
     }
 
+    /** SIGNAL statement. */
     public static void signalStmt(String cond) {
         String base = baseCond(cond);
         PFile f = fileOfKey(cond);
@@ -729,9 +730,11 @@ public final class RT {
         }
         CondInfo ci = new CondInfo(base, oncodeOf(base, null, true));
         if (invokeUnit(cond, ci)) {
-            if (resumable(base)) return;
+            // as IBM's rule says: after a SIGNAL, the normal return is to the next statement, except for ERROR
+            if (!base.equals("ERROR")) return;
             throw new PLIError(base, "SIGNAL " + base);
         }
+        if (base.equals("FINISH")) return; // no ON-unit: nothing is done, and the program goes on
         if (cond.startsWith("CONDITION")) {
             // no ON-unit: as in PL/I, a message, and execution goes on
             out.flush();
@@ -1960,14 +1963,25 @@ public final class RT {
         return signal("STRINGRANGE", what);
     }
 
+    /**
+     * SUBSTR out of range: true if it goes on with the revised SUBSTR (IBM's rule, the part of the string
+     * that exists): when STRINGRANGE is disabled, or its ON-unit returns. Otherwise STRINGRANGE's
+     * implicit action here: ERROR, and the program ends.
+     */
+    static boolean strRangeGoOn(String what) {
+        if (Conds.disabled("STRINGRANGE")) return true;
+        CondInfo ci = new CondInfo("STRINGRANGE", oncodeOf("STRINGRANGE", what, false));
+        if (invokeUnit("STRINGRANGE", ci)) return true;
+        invokeUnit("ERROR", ci);
+        throw new PLIError("STRINGRANGE", what);
+    }
+
     public static String substr(String s, long i, long n) {
         if (i < 1 || n < 0 || i - 1 + n > s.length()) {
-            if (Conds.disabled("STRINGRANGE")) {
-                // as PL/I does with STRINGRANGE disabled: the part of the string that exists
-                long a = Math.max(i, 1), e = Math.min(i - 1 + Math.max(n, 0), s.length());
-                return a > e ? "" : s.substring((int) a - 1, (int) e);
-            }
-            throw strRange("SUBSTR(string of length " + s.length() + ", " + i + ", " + n + ")");
+            strRangeGoOn("SUBSTR(string of length " + s.length() + ", " + i + ", " + n + ")");
+            // STRINGRANGE disabled, or its ON-unit returned: the part of the string that exists
+            long a = Math.max(i, 1), e = Math.min(i - 1 + Math.max(n, 0), s.length());
+            return a > e ? "" : s.substring((int) a - 1, (int) e);
         }
         return s.substring((int) i - 1, (int) (i - 1 + n));
     }
@@ -1978,12 +1992,10 @@ public final class RT {
 
     public static String substrAssign(String t, long i, long n, String v) {
         if (i < 1 || n < 0 || i - 1 + n > t.length()) {
-            if (Conds.disabled("STRINGRANGE")) {
-                long a = Math.max(i, 1), e = Math.min(i - 1 + Math.max(n, 0), t.length());
-                if (a > e) return t;
-                return t.substring(0, (int) a - 1) + fitChar(v, (int) (e - a + 1)) + t.substring((int) e);
-            }
-            throw strRange("SUBSTR pseudovariable (" + i + ", " + n + ") on string of length " + t.length());
+            strRangeGoOn("SUBSTR pseudovariable (" + i + ", " + n + ") on string of length " + t.length());
+            long a = Math.max(i, 1), e = Math.min(i - 1 + Math.max(n, 0), t.length());
+            if (a > e) return t;
+            return t.substring(0, (int) a - 1) + fitChar(v, (int) (e - a + 1)) + t.substring((int) e);
         }
         return t.substring(0, (int) i - 1) + fitChar(v, (int) n) + t.substring((int) (i - 1 + n));
     }
@@ -2153,14 +2165,11 @@ public final class RT {
 
     public static String substrAssignBit(String t, long i, long n, String v) {
         if (i < 1 || n < 0 || i - 1 + n > t.length()) {
-            if (Conds.disabled("STRINGRANGE")) {
-                long a = Math.max(i, 1), e = Math.min(i - 1 + Math.max(n, 0), t.length());
-                if (a > e) return t;
-                i = a;
-                n = e - a + 1;
-            } else {
-                throw strRange("SUBSTR pseudovariable (" + i + ", " + n + ") on bit string of length " + t.length());
-            }
+            strRangeGoOn("SUBSTR pseudovariable (" + i + ", " + n + ") on bit string of length " + t.length());
+            long a = Math.max(i, 1), e = Math.min(i - 1 + Math.max(n, 0), t.length());
+            if (a > e) return t;
+            i = a;
+            n = e - a + 1;
         }
         String f = v.length() >= n ? v.substring(0, (int) n) : v + "0".repeat((int) n - v.length());
         return t.substring(0, (int) i - 1) + f + t.substring((int) (i - 1 + n));
