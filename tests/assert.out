@@ -1,0 +1,24 @@
+passing asserts raise nothing
+431                     []                      []                      []                      []
+ASRT
+432                     [bit was on]            []                      []                      []
+ASRT
+435                     []                      [3]                     [4]                     [EQ]
+ASRT
+next() called           1                       time
+436                     [order]                 [abc  ]                 [abd]                   [GT]
+ASRT
+435                     []                      [2.5E+00]               [3.0E+00]               [EQ]
+ASRT
+433                     []                      []                      []                      []
+ASRT
+434                     [should not get here]   []                      []                      []
+ASRT
+7                       []                      []
+430                     []                      []                      []                      []                      
+after SIGNAL ASSERTION
+inner                   in inner
+left the ON-unit with GO TO
+ERROR                   436                     no ON-unit              1                       2
+PL/I: ASSERTION condition raised at line 35 in procedure ASRT: ASSERT COMPARE failed: actual 1, expected 2; no ON-unit
+[exit 3]

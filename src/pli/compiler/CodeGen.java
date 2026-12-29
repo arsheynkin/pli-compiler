@@ -1531,34 +1531,7 @@ final class CodeGen {
                 case ">=": {
                     genAs(x.l, ot);
                     genAs(x.r, ot);
-                    switch (ot.kind) {
-                        case BIN: code.op(LCMP, -3); break;
-                        case FLT: code.op(DCMPL, -3); break;
-                        case PTR: code.invokestatic(RT, "ptrCmp", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
-                        case LABEL: code.invokestatic(RT, "labelCmp", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
-                        case JOBJ: bj("same", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
-                        case CPLX: code.invokestatic(RT, "cCmp", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
-                        case DEC: code.invokevirtual(BD, "compareTo", "(" + BDD + ")I"); break;
-                        case CHAR: code.invokestatic(RT, "cmpStr", "(" + S + S + ")I"); break;
-                        case BIT: code.invokestatic(RT, "cmpBit", "(" + S + S + ")I"); break;
-                        default: code.op(ISUB, -1);
-                    }
-                    int br;
-                    switch (x.op) {
-                        case "=": br = IFEQ; break;
-                        case "^=": br = IFNE; break;
-                        case "<": br = IFLT; break;
-                        case ">": br = IFGT; break;
-                        case "<=": br = IFLE; break;
-                        default: br = IFGE;
-                    }
-                    Label t = code.label(), end = code.label();
-                    code.jump(br, t);
-                    code.iconst(0);
-                    code.jump(GOTO, end);
-                    code.place(t);
-                    code.iconst(1);
-                    code.place(end);
+                    compareOp(ot, x.op);
                     return;
                 }
                 case "&":
@@ -1582,6 +1555,102 @@ final class CodeGen {
                 default:
                     throw err(x.line, "internal: operator " + x.op);
             }
+        }
+
+
+        /** ASSERT: if it fails, RT.assertFail raises ASSERTION (ONCODE 431-436); after its ON-unit, the next statement */
+        void genAssert(AssertStmt a) {
+            Label ok = code.label();
+            int sa = -1, sb = -1;
+            Type ot = null;
+            switch (a.kind) {
+                case "TRUE": cond(a.test); code.jump(IFNE, ok); break;
+                case "FALSE": cond(a.test); code.jump(IFEQ, ok); break;
+                case "COMPARE": {
+                    // each value is found once: kept for the comparison and for ONACTUAL and ONEXPECTED
+                    ot = a.cmp.operandType;
+                    genAs(a.cmp.l, ot);
+                    sa = keep(ot);
+                    genAs(a.cmp.r, ot);
+                    sb = keep(ot);
+                    reload(ot, sa);
+                    reload(ot, sb);
+                    compareOp(ot, a.cmp.op);
+                    code.jump(IFNE, ok);
+                    break;
+                }
+                default: // UNREACHABLE
+            }
+            int base = a.kind.equals("COMPARE") ? 435 : a.kind.equals("UNREACHABLE") ? 433 : 431;
+            code.iconst(base + (a.text != null ? 1 : 0));
+            code.sconst("ASSERT " + a.kind);
+            if (a.text != null) genAs(a.text, Type.CHARVAR);
+            else code.op(ACONST_NULL, 1);
+            boolean text = ot != null && !(ot.kind == Kind.CHAR && ot.wide());
+            for (int k : new int[] {sa, sb}) {
+                if (text) {
+                    reload(ot, k);
+                    convert(ot, Type.CHARVAR);
+                } else {
+                    code.op(ACONST_NULL, 1);
+                }
+            }
+            if (ot != null) code.sconst(a.op);
+            else code.op(ACONST_NULL, 1);
+            code.sconst(a.pkg);
+            bi("assertFail", "(I" + S + S + S + S + S + S + ")V");
+            code.place(ok);
+        }
+
+        /** the value of type t on the stack, kept in a new local: its slot */
+        private int keep(Type t) {
+            switch (t.kind) {
+                case BIN: { int k = code.allocLocal(2); code.lstore(k); return k; }
+                case FLT: { int k = code.allocLocal(2); code.dstore(k); return k; }
+                case BOOL: { int k = code.allocLocal(1); code.istore(k); return k; }
+                default: { int k = code.allocLocal(1); code.astore(k); return k; }
+            }
+        }
+
+        private void reload(Type t, int k) {
+            switch (t.kind) {
+                case BIN: code.lload(k); break;
+                case FLT: code.dload(k); break;
+                case BOOL: code.iload(k); break;
+                default: code.aload(k);
+            }
+        }
+
+        /** the two values of type ot on the stack compared with op (= ^= < > <= >=): 1 if true, else 0 */
+        void compareOp(Type ot, String op) {
+            switch (ot.kind) {
+                case BIN: code.op(LCMP, -3); break;
+                case FLT: code.op(DCMPL, -3); break;
+                case PTR: code.invokestatic(RT, "ptrCmp", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
+                case LABEL: code.invokestatic(RT, "labelCmp", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
+                case JOBJ: bj("same", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
+                case CPLX: code.invokestatic(RT, "cCmp", "(Ljava/lang/Object;Ljava/lang/Object;)I"); break;
+                case DEC: code.invokevirtual(BD, "compareTo", "(" + BDD + ")I"); break;
+                case CHAR: code.invokestatic(RT, "cmpStr", "(" + S + S + ")I"); break;
+                case BIT: code.invokestatic(RT, "cmpBit", "(" + S + S + ")I"); break;
+                default: code.op(ISUB, -1);
+            }
+            int br;
+            switch (op) {
+                case "=": br = IFEQ; break;
+                case "^=": br = IFNE; break;
+                case "<": br = IFLT; break;
+                case ">": br = IFGT; break;
+                case "<=": br = IFLE; break;
+                default: br = IFGE;
+            }
+            Label t = code.label(), end = code.label();
+            code.jump(br, t);
+            code.iconst(0);
+            code.jump(GOTO, end);
+            code.place(t);
+            code.iconst(1);
+            code.place(end);
         }
 
         // ---------------------------------------------------------- calls
@@ -3912,6 +3981,7 @@ final class CodeGen {
                 }
             } else if (s instanceof LeaveStmt) genLeave((LeaveStmt) s);
             else if (s instanceof StopStmt) bi("stop", "()V");
+            else if (s instanceof AssertStmt) genAssert((AssertStmt) s);
             else if (s instanceof SignalStmt) {
                 SignalStmt g = (SignalStmt) s;
                 code.sconst(g.condition);

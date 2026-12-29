@@ -358,7 +358,11 @@ ONCONDCOND|ONCONDCOND()|in an ON CONDITION(name) unit: the name
 ONAREA|ONAREA()|in an AREA ON-unit: the name of the AREA that was full
 ONGSOURCE|ONGSOURCE()|in a CONVERSION ON-unit: the string that could not be converted, as GRAPHIC (also a pseudovariable)
 ONSUBCODE2|ONSUBCODE2()|the second subcode of an I/O condition: always 0 here (there are no VSAM codes)
-ONPACKAGE|ONPACKAGE()|the package of the ASSERT that raised ASSERTION: always '' here (there is no ASSERT)
+ONPACKAGE|ONPACKAGE()|in an ON ASSERTION unit, the package (or outermost procedure) of the ASSERT that failed
+ONTEXT|ONTEXT()|in an ON ASSERTION unit, the TEXT of the ASSERT that failed ('' if none)|ONTEXT() = 'bad total', in ON ASSERTION, for ASSERT TRUE(T > 0) TEXT('bad total')
+ONACTUAL|ONACTUAL()|in an ON ASSERTION unit, the actual value of the ASSERT COMPARE that failed, as CHARACTER|ONACTUAL() = '3', in ON ASSERTION, for ASSERT COMPARE(N, 4) with N = 3
+ONEXPECTED|ONEXPECTED()|in an ON ASSERTION unit, the expected value of the ASSERT COMPARE that failed, as CHARACTER
+ONOPERATOR|ONOPERATOR()|in an ON ASSERTION unit, the operator of the ASSERT COMPARE that failed: 'EQ', 'LT' ...|ONOPERATOR() = 'LT', in ON ASSERTION, for ASSERT COMPARE(X, Y, 'LT')
 ONFILE|ONFILE()|the file of the I/O condition being handled
 ONKEY|ONKEY()|the key of the I/O condition being handled
 ONCOUNT|ONCOUNT()|the number of conditions still to be handled (always 0 here)

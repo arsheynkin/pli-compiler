@@ -1835,6 +1835,8 @@ final class Resolver {
             resolveGoto((GotoStmt) s, b, ctx);
         } else if (s instanceof LeaveStmt) {
             // checked by the code generator
+        } else if (s instanceof AssertStmt) {
+            resolveAssert((AssertStmt) s, b, ctx);
         } else if (s instanceof SignalStmt) {
             SignalStmt g = (SignalStmt) s;
             if (g.file != null) resolveFile(g.file, b, ctx, "SIGNAL " + g.condition);
@@ -3547,6 +3549,39 @@ final class Resolver {
             else sb.append(Math.max(hi - lo + 1, 0));
         }
         return sb.append(']').toString();
+    }
+
+    private void resolveAssert(AssertStmt a, Block b, Ctx ctx) {
+        String what = "ASSERT " + a.kind;
+        if (a.test != null) {
+            Type t = resolveExpr(a.test, b, ctx, false);
+            if (!t.isData() || t.kind == Kind.CPLX)
+                throw new CompileError(a.line, what + " needs a scalar computational value, converted to BIT");
+        }
+        if (a.actual != null) {
+            for (Expr x : new Expr[] {a.actual, a.expected}) {
+                Type t = resolveExpr(x, b, ctx, false);
+                if (!t.isData())
+                    throw new CompileError(a.line, "ASSERT COMPARE needs scalar computational values");
+            }
+            Binary c = new Binary(Parser.ASSERT_OPS.get(a.op), a.actual, a.expected);
+            c.line = a.line;
+            resolveExpr(c, b, ctx, false);
+            if (c.operandType == null) throw new CompileError(a.line, "ASSERT COMPARE cannot compare these values");
+            a.cmp = c;
+        }
+        if (a.text != null) {
+            Type t = resolveExpr(a.text, b, ctx, false);
+            if (!t.isString() && !t.isNumeric())
+                throw new CompileError(a.line, what + ": TEXT needs a scalar CHARACTER value");
+        }
+        String name = packageName;
+        if (name == null) {
+            Symbols.Proc p = ctx.proc();
+            while (p != null && p.parentProc != null) p = p.parentProc;
+            name = p == null ? "" : p.name;
+        }
+        a.pkg = name.toUpperCase(java.util.Locale.ROOT);
     }
 
     /** the record layout item of a value of type t (see pli.runtime.PFile.encode) */

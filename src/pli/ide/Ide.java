@@ -2049,7 +2049,7 @@ public final class Ide extends JFrame {
         {"Computational", "CONVERSION", "FIXEDOVERFLOW", "OVERFLOW", "UNDERFLOW", "ZERODIVIDE", "SIZE", "SUBSCRIPTRANGE",
             "STRINGRANGE", "STRINGSIZE"},
         {"Input and output", "ENDFILE", "ENDPAGE", "KEY", "RECORD", "TRANSMIT", "UNDEFINEDFILE", "NAME"},
-        {"Other", "ERROR", "STORAGE", "AREA", "CHECK", "CONDITION"},
+        {"Other", "ERROR", "STORAGE", "AREA", "CHECK", "CONDITION", "ASSERTION"},
     };
 
     private java.util.Set<String> chosenConditions() {

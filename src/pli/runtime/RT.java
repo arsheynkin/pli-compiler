@@ -459,6 +459,8 @@ public final class RT {
         String onarea = "";
         /** ONCONDID: the condition of the ON-unit running (ERROR, for the implicit action of another) */
         String handling;
+        /** ASSERTION: ONTEXT, ONACTUAL, ONEXPECTED, ONOPERATOR and ONPACKAGE */
+        String ontext = "", onactual = "", onexpected = "", onoperator = "", onpackage = "";
 
         CondInfo(String cond, int code) {
             this.cond = cond;
@@ -495,6 +497,7 @@ public final class RT {
             case "STORAGE": return 454;
             case "SUBSCRIPTRANGE": return 520;
             case "CONVERSION": return signalled ? 600 : 612;
+            case "ASSERTION": return 430;
             default:
                 if (base.startsWith("CONDITION")) return 500;
                 if (base.startsWith("CHECK")) return 510;
@@ -661,7 +664,7 @@ public final class RT {
     static boolean resumable(String base) {
         switch (base) {
             case "ENDFILE": case "ENDPAGE": case "KEY": case "RECORD": case "TRANSMIT": case "UNDEFINEDFILE": case "NAME":
-            case "CHECK": case "STRINGSIZE":
+            case "CHECK": case "STRINGSIZE": case "ASSERTION":
                 return true;
             default:
                 return base.startsWith("CONDITION");
@@ -685,6 +688,27 @@ public final class RT {
     }
 
     /** SIGNAL statement. */
+    /**
+     * A failed ASSERT: ASSERTION, with the ONCODE code (431-436). If its ON-unit returns, the program goes on
+     * after the ASSERT; with none, a message and ERROR. actual, expected and op are null except for COMPARE.
+     */
+    public static void assertFail(int code, String what, String text, String actual, String expected, String op, String pkg) {
+        CondInfo ci = new CondInfo("ASSERTION", code);
+        ci.ontext = text == null ? "" : text;
+        ci.onactual = actual == null ? "" : actual;
+        ci.onexpected = expected == null ? "" : expected;
+        ci.onoperator = op == null ? "" : op;
+        ci.onpackage = pkg;
+        if (invokeUnit("ASSERTION", ci)) return;
+        StringBuilder msg = new StringBuilder(what).append(" failed");
+        if (op != null)
+            msg.append(": actual ").append(actual == null ? "?" : actual.trim()).append(", expected ")
+                    .append(op.equals("EQ") ? "" : op + " ").append(expected == null ? "?" : expected.trim());
+        if (text != null) msg.append(op != null ? "; " : ": ").append(text);
+        invokeUnit("ERROR", ci);
+        throw new PLIError("ASSERTION", msg.toString());
+    }
+
     public static void signalStmt(String cond) {
         String base = baseCond(cond);
         PFile f = fileOfKey(cond);

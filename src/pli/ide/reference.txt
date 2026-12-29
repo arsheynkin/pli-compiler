@@ -251,6 +251,9 @@ CONDITIONS
    ONCODE()  ONLOC()  ONSOURCE()  ONCHAR()   in an ON-unit: what happened
    ONLINE()  ONPROC()  ONCONDID()  ONCONDCOND()  ONAREA()   where, and which condition
    ON CONVERSION ONCHAR() = '0';         fix the bad character: tried again
+   ASSERT TRUE(N > 0);  ASSERT FALSE(DONE) TEXT('done too soon');  ASSERT UNREACHABLE;
+   ASSERT COMPARE(TOTAL, 100, 'LE');     fails: ASSERTION (then ERROR, with no ON-unit)
+   ON ASSERTION ...;  ONTEXT()  ONACTUAL()  ONEXPECTED()  ONOPERATOR()  ONPACKAGE()
    (CHECK(X)): P: PROC;  ...             show X after each assignment to it
    ON CHECK(X) ...;   (NOCHECK): X = 1;
    CALL PLIRETC(4);   PLIRETV()          the program's exit code

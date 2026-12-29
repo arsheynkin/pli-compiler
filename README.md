@@ -1267,7 +1267,7 @@ pseudovariable. Also `IF/THEN/ELSE`, and `DO` in all these forms: plain, `WHILE`
 lists of specifications (`DO I = 1, 3, 5 TO 9, 20`, also in data lists), `DO I = e;` (runs
 once), `FOREVER`, and labelled loops. Then
 `LEAVE`/`ITERATE` with or without a label, `SELECT/WHEN/OTHERWISE` with or without a
-subject, `CALL`, `RETURN`, `GO TO`, `STOP`, `EXIT`, `ON` / `REVERT` / `SIGNAL`,
+subject, `CALL`, `RETURN`, `GO TO`, `STOP`, `EXIT`, `ON` / `REVERT` / `SIGNAL`, `ASSERT`,
 `PUT`, `GET`, `OPEN`, `CLOSE`, `READ`, `WRITE`, `REWRITE`, `DELETE`, `LOCATE`,
 `DISPLAY`, `ENTRY`, `FORMAT`, `DEFAULT`, `DEFINE`, `FETCH` and `RELEASE`.
 * `name: ENTRY(params) [RETURNS(...)];` is a secondary entry point. It is one of its
@@ -1404,6 +1404,14 @@ precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Compa
   again with the corrected text. An ON-unit that returns without correcting anything
   raises `ERROR`.
 * `CALL PLIRETC(n)` sets the program's exit code, and `PLIRETV()` returns it.
+* **ASSERT:** `ASSERT TRUE(x)`, `ASSERT FALSE(x)`, `ASSERT COMPARE(actual, expected [,
+  'LT'])` (also `'EQ'`, `'NE'`, `'LE'`, `'GT'` and `'GE'`) and `ASSERT UNREACHABLE`, each
+  with an optional `TEXT(message)`, raise `ASSERTION` when they fail. In its ON-unit,
+  `ONTEXT()` is the message, `ONACTUAL()`, `ONEXPECTED()` and `ONOPERATOR()` give the
+  comparison, and `ONPACKAGE()` the package (or the outermost procedure). When the
+  ON-unit returns, the program goes on after the `ASSERT`; with no ON-unit, `ERROR` is
+  raised and the program ends with a message such as `ASSERT COMPARE failed: actual 3,
+  expected 4`.
 * `GETENV(name)` returns an environment variable, or the null string.
   `PUTENV('NAME=value')` sets one for the rest of the program and returns `'1'B`. The
   variables it sets are seen by `$DD_NAME` file names, by `EXEC SQL`'s `PLISQL_URL`
@@ -1430,6 +1438,7 @@ precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Compa
 | CHECK | 510 |
 | SUBSCRIPTRANGE | 520 |
 | CONVERSION (signalled, bad character) | 600, 612 |
+| ASSERTION (`SIGNAL`; `TRUE`/`FALSE`, `UNREACHABLE`, `COMPARE` without and with `TEXT`) | 430; 431, 432; 433, 434; 435, 436 |
 
 **Built-ins:** `ABS MOD REM MAX MIN SIGN SQRT SIN COS TAN ASIN ACOS ATAN SINH COSH
 TANH ATANH EXP LOG LOG2 LOG10 FLOOR CEIL TRUNC ROUND FIXED FLOAT BINARY DECIMAL CHAR BIT
@@ -1474,7 +1483,8 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   `ONLINE()` (the line that raised the condition), `ONPROCEDURE()` (`ONPROC()`),
   `ONCONDID()` (IBM's number for the condition: 23 for `ZERODIVIDE`),
   `ONCONDCOND()` (the name of a `CONDITION`) and `ONAREA()` (the full `AREA`).
-  `ONSUBCODE2` is 0 and `ONPACKAGE` is `''`. `ONCOUNT` is always 0, since
+  `ONSUBCODE2` is 0. `ONTEXT`, `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR` and `ONPACKAGE`
+  tell about a failed `ASSERT`. `ONCOUNT` is always 0, since
   conditions are handled one at a time. `ONSUBCODE` is 0, except after the JSON
   built-ins find invalid text, where it is the index of the bad byte.
   `CALL PLIDUMP(options, title)` writes the title and the active procedures, with

@@ -458,6 +458,18 @@ final class Ast {
 
     static final class NullStmt extends Stmt {}
 
+    /** ASSERT TRUE(x) | FALSE(x) | COMPARE(actual, expected [, op]) | UNREACHABLE [TEXT(t)] */
+    static final class AssertStmt extends Stmt {
+        String kind;
+        Expr test, actual, expected, text;
+        /** COMPARE: EQ, NE, LT, LE, GT or GE */
+        String op = "EQ";
+        /** COMPARE: actual op expected, resolved */
+        Binary cmp;
+        /** for ONPACKAGE */
+        String pkg = "";
+    }
+
     static final class SignalStmt extends Stmt {
         String condition;
         Expr file;          // ENDFILE(f) etc.

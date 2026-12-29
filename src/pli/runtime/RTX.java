@@ -1658,8 +1658,25 @@ public final class RTX {
         return ci == null || !"AREA".equals(ci.cond) ? "" : ci.onarea;
     }
 
-    /** ONPACKAGE: the package of the ASSERT that raised ASSERTION: there is no ASSERT statement here */
-    public static String onPackage() { return ""; }
+    /** the ASSERTION being handled (also in the ERROR or FINISH ON-unit it leads to), or null */
+    private static RT.CondInfo assertion() {
+        RT.CondInfo ci = RT.currentInfo();
+        return ci != null && ci.cond.equals("ASSERTION") ? ci : null;
+    }
+
+    /** ONPACKAGE: the package (or outermost procedure) of the ASSERT that raised ASSERTION */
+    public static String onPackage() { RT.CondInfo ci = assertion(); return ci == null ? "" : ci.onpackage; }
+
+    /** ONTEXT: the TEXT of the failed ASSERT */
+    public static String onText() { RT.CondInfo ci = assertion(); return ci == null ? "" : ci.ontext; }
+
+    /** ONACTUAL and ONEXPECTED: the values of a failed ASSERT COMPARE, as CHARACTER */
+    public static String onActual() { RT.CondInfo ci = assertion(); return ci == null ? "" : ci.onactual; }
+
+    public static String onExpected() { RT.CondInfo ci = assertion(); return ci == null ? "" : ci.onexpected; }
+
+    /** ONOPERATOR: the operator of a failed ASSERT COMPARE ('EQ' if it named none) */
+    public static String onOperator() { RT.CondInfo ci = assertion(); return ci == null ? "" : ci.onoperator; }
 
     // ----------------------------------------------- SYSTEM
 

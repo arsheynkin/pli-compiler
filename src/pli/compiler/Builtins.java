@@ -228,6 +228,10 @@ final class Builtins {
         simple("ONSUBCODE2", "onSubcode2", 0, "", 'J');
         simple("ONAREA", "onArea", 0, "", 'S');
         simple("ONPACKAGE", "onPackage", 0, "", 'S');
+        simple("ONTEXT", "onText", 0, "", 'S');
+        simple("ONACTUAL", "onActual", 0, "", 'S');
+        simple("ONEXPECTED", "onExpected", 0, "", 'S');
+        simple("ONOPERATOR", "onOperator", 0, "", 'S');
         simple("ONGSOURCE", "onGsource", 0, "", 'G');
         simple("SYSTEM", "system", 1, "S", 'J');
         simple("ALLOCSIZE", "allocSize", 1, "P", 'J');

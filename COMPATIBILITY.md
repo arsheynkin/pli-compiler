@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 159 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 160 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -59,7 +59,8 @@ The [README](README.md#supported-language) lists everything in detail. In summar
   `EXIT`, compound assignment (`+=`).
 * **Conditions:** the standard conditions with `ON`, `REVERT` and `SIGNAL`,
   programmer-named `CONDITION`s, `CHECK`, condition prefixes, `ONCODE`, `ONSOURCE`
-  and `ONCHAR` (also as pseudovariables), `PLIRETC`.
+  and `ONCHAR` (also as pseudovariables), `PLIRETC`. The `ASSERT` statement (`TRUE`,
+  `FALSE`, `COMPARE`, `UNREACHABLE`, with `TEXT`) and the `ASSERTION` condition.
 * **Files:** stream and record files, `PRINT` files with pages, `KEYED` and `DIRECT`
   access, `TITLE`, and `$DD_name` environment variables in place of DD statements.
 * **Preprocessor:** `%INCLUDE` and `%XINCLUDE`, `%DECLARE`, `%IF`, `%DO`, `%GO TO`,
@@ -187,10 +188,9 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.
 * **Built-in functions missing.** IBM's current Language Reference names about 400
-  built-in functions, subroutines and pseudovariables; about 30 of them are not here yet:
-  * Conditions: `ONACTUAL`, `ONEXPECTED`, `ONOPERATOR` and `ONTEXT` (of the `ASSERT`
-    statement, which is not here either).
-    `ONOFFSET` (the machine offset of the failing instruction) has no meaning on the JVM.
+  built-in functions, subroutines and pseudovariables; about 25 of them are not here, all
+  of them for z/OS alone:
+  * `ONOFFSET` (the machine offset of the failing instruction) has no meaning on the JVM.
   * z/OS only, with nothing to stand for here: `STACKADDR`, `REG12`, `GETJCLSYMBOL`,
     `ISJCLSYMBOL`, `GETSYSINT`, `GETSYSWORD`, `PLISTCK...` (store clock),
     `STCKETODATE`, `PLICKPT`, `PLIREST`, `PLICANC`, `PLIATTN`, `PLIDELETE`,
@@ -236,8 +236,13 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
     taken as UTF-8 when it is valid UTF-8.
   * `CHECKSTG` is always `'1'B` (storage cannot be overwritten here), and `ALLOC31` is
     `ALLOCATE(n)`. `CS` and `CDS` are atomic only among themselves.
-  * `ONSUBCODE2` is always 0 (there are no VSAM codes), and `ONPACKAGE` is always `''`
-    (there is no `ASSERT` statement, so `ASSERTION` is never raised).
+  * `ONSUBCODE2` is always 0 (there are no VSAM codes). `ONPACKAGE` is the name of the
+    outermost procedure when the `ASSERT` is not in a `PACKAGE`.
+  * `ASSERT` always works as IBM's does under `ASSERT(CONDITION)`: a failure raises
+    `ASSERTION`. IBM's default, `ASSERT(ENTRY)`, calls the routines `IBMPAST`, `IBMPASC`
+    and `IBMPASU` instead; plic does not call them. `ONACTUAL` and `ONEXPECTED` are the
+    two values converted to `CHARACTER` (after they are converted to a common type
+    for the comparison).
   * `EDIT` raises `SIZE` when the value does not fit the picture, as plic's assignment
     to a `PICTURE` variable does; IBM drops the high-order digits unless `SIZE` is
     enabled (so IBM's `EDIT(123456789, 'ZZ9V.99')` is `'789.00'`).

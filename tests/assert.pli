@@ -1,0 +1,53 @@
+ /* The ASSERT statement, the ASSERTION condition and its ON functions (IBM built-ins, batch 7) */
+asrt: proc options(main);
+  dcl (i, n) fixed bin(31) init(0);
+  dcl s char(5) init('abc');
+  dcl assert(3) fixed bin init(1, 2, 3);   /* ASSERT is not reserved */
+
+  on assertion begin;
+    put skip list(oncode(), '[' || ontext() || ']', '[' || onactual() || ']',
+      '[' || onexpected() || ']', '[' || onoperator() || ']', onpackage());
+  end;
+  assert true(1 = 1);
+  assert false(i = 1);
+  assert compare(i + 2, 2);
+  put skip list('passing asserts raise nothing');
+  assert true(i > 0);
+  assert false('1'b) text('bit was on');
+  assert compare(next(), 4);
+  put skip list('next() called', n, 'time');
+  assert compare(s, 'abd', 'lt');
+  assert compare(s, 'abd', 'Gt') text('order');
+  assert compare(2.5e0, 3);
+  assert compare('101'b, '11'b, 'NE');
+  assert unreachable;
+  assert unreachable text('should not get here');
+  assert(2) = 7;
+  put skip list(assert(2), '[' || ontext() || ']', '[' || onoperator() || ']');
+  signal assertion;
+  put skip list('after SIGNAL ASSERTION');
+  call inner;
+  revert assertion;
+
+  on error begin;
+    put skip list('ERROR', oncode(), ontext(), onactual(), onexpected());
+  end;
+  assert compare(n, 2) text('no ON-unit');
+  put skip list('not reached');
+
+next: proc returns(fixed bin(31));
+  n = n + 1;
+  return(n * 3);
+end;
+
+inner: proc;
+  on assertion begin;
+    put skip list('inner', ontext());
+    goto out;
+  end;
+  assert true(0) text('in inner');
+  put skip list('not reached');
+out:
+  put skip list('left the ON-unit with GO TO');
+end;
+end;

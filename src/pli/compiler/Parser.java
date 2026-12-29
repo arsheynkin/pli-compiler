@@ -324,6 +324,9 @@ final class Parser {
                 case "GET": return parseGet();
                 case "ON": return parseOn();
                 case "SIGNAL": return parseSignal();
+                case "ASSERT":
+                    if (peek(1).type == T.IDENT && ASSERT_KINDS.contains(peek(1).text)) return parseAssert();
+                    break;
                 case "REVERT": return parseRevert();
                 case "OPEN": return parseOpen();
                 case "CLOSE": return parseClose();
@@ -1963,7 +1966,7 @@ final class Parser {
             "OVERFLOW", "UNDERFLOW", "FIXEDOVERFLOW", "FINISH", "STORAGE", "SIZE", "CONDITION", "AREA",
             "ENDPAGE", "UNDEFINEDFILE", "KEY", "RECORD", "TRANSMIT", "NAME", "CHECK", "STRINGSIZE",
             // ATTENTION (an interrupt from the terminal) is accepted but never raised
-            "ATTENTION"));
+            "ATTENTION", "ASSERTION"));
     static final Set<String> FILE_CONDITIONS = new HashSet<>(Arrays.asList(
             "ENDFILE", "ENDPAGE", "UNDEFINEDFILE", "KEY", "RECORD", "TRANSMIT", "NAME"));
 
@@ -2027,6 +2030,41 @@ final class Parser {
         expect(";");
         o.system = true;
         return o;
+    }
+
+    private static final Set<String> ASSERT_KINDS = new HashSet<>(Arrays.asList("TRUE", "FALSE", "COMPARE", "UNREACHABLE"));
+    static final java.util.Map<String, String> ASSERT_OPS = java.util.Map.of("EQ", "=", "NE", "^=", "LT", "<", "LE", "<=", "GT", ">", "GE", ">=");
+
+    private AssertStmt parseAssert() {
+        AssertStmt s = new AssertStmt();
+        s.line = next().line;
+        s.kind = next().text;
+        if (s.kind.equals("TRUE") || s.kind.equals("FALSE")) {
+            expect("(");
+            s.test = parseExpr();
+            expect(")");
+        } else if (s.kind.equals("COMPARE")) {
+            expect("(");
+            s.actual = parseExpr();
+            expect(",");
+            s.expected = parseExpr();
+            if (accept(",")) {
+                Token o = next();
+                if (o.type != T.STRING) throw err("the ASSERT COMPARE operator must be a CHAR(2) constant, such as 'LT'");
+                s.op = o.text.toUpperCase(java.util.Locale.ROOT);
+                if (!ASSERT_OPS.containsKey(s.op))
+                    throw err("the ASSERT COMPARE operator must be 'EQ', 'NE', 'LT', 'LE', 'GT' or 'GE', not '" + o.text + "'");
+            }
+            expect(")");
+        }
+        if (peek().type == T.IDENT && peek().text.equals("TEXT") && peek(1).is("(")) {
+            next();
+            expect("(");
+            s.text = parseExpr();
+            expect(")");
+        }
+        expect(";");
+        return s;
     }
 
     private SignalStmt parseSignal() {
