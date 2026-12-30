@@ -931,7 +931,6 @@ final class CodeGen {
         /** the record layout item of a value of type t, or null if it has none (it cannot be overlaid) */
         String itemOf(Type t) {
             if ((t.kind == Kind.CHAR || t.kind == Kind.BIT) && t.len < 0) return null;
-            if (t.kind == Kind.CHAR && t.uchar()) return null;
             try {
                 return Resolver.layoutItem(t, "", 0);
             } catch (CompileError e) {
@@ -2379,9 +2378,10 @@ final class CodeGen {
                 case CPLX: bx("unspecC", "(" + OBJ + ")" + S); return;
                 case CHAR:
                     if (t.uchar()) {
-                        // UCHAR: its UTF-8 bytes (after a 2-byte count of characters, if VARYING)
+                        // UCHAR: its UTF-8 bytes (after a 2-byte count of characters, if VARYING); UCHAR(n): its 4n bytes
                         code.iconst((t.flags & Type.VARZ) != 0 ? 2 : t.varying ? 1 : 0);
-                        bx("unspecU", "(" + S + "I)" + S);
+                        code.iconst(t.len);
+                        bx("unspecU", "(" + S + "II)" + S);
                         return;
                     }
                     code.iconst(t.wide() ? 1 : 0);
@@ -2398,7 +2398,13 @@ final class CodeGen {
 
         /** the bit string on the stack: the value of type t it represents */
         void fromBits(Type t, int line) {
-            if (t.uchar()) throw err(line, "UNSPEC cannot be assigned to a UCHAR value");
+            if (t.uchar()) {
+                // UTF-8 bytes (see unspecOf), as a UCHAR value
+                code.iconst((t.flags & Type.VARZ) != 0 ? 2 : t.varying ? 1 : 0);
+                code.iconst(Math.max(t.len, 0));
+                bx("bitsToUchar", "(" + S + "II)" + S);
+                return;
+            }
             if (t.numericPic()) {
                 int n = pli.runtime.Pic.of(t.pic).len;
                 code.iconst(0);

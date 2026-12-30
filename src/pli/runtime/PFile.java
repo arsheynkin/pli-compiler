@@ -1785,6 +1785,11 @@ public final class PFile {
                 o.write(b, 0, b.length);
                 break;
             }
+            case 'R': case 'D': case 'N': {
+                byte[] b = ucharBytes((String) v, k, Integer.parseInt(spec));
+                o.write(b, 0, b.length);
+                break;
+            }
             case 'T': {
                 int n = Integer.parseInt(spec);
                 String s = RT.fitBit((String) v, n);
@@ -1797,6 +1802,78 @@ public final class PFile {
             }
             default: throw new IllegalStateException("layout " + it);
         }
+    }
+
+    // ------------------------------------------------------------------ UCHAR: UTF-8, in 4 bytes a character
+
+    /**
+     * The bytes of UCHAR value s, as IBM stores them: its UTF-8 (1 to 4 bytes a character) in 4n bytes. kind 'R':
+     * UCHAR(n), s fitted to n characters, the rest blanks; 'D': VARYING, a 2-byte count of characters first, the
+     * rest blanks; 'N': VARYINGZ, then a '00'x, the rest '00'x too (4n + 1 bytes in all).
+     */
+    public static byte[] ucharBytes(String s, char kind, int n) {
+        int c = s.codePointCount(0, s.length());
+        if (c > n) {
+            s = s.substring(0, s.offsetByCodePoints(0, n));
+            c = n;
+        }
+        if (kind == 'N') {
+            int z = s.indexOf('\0');
+            if (z >= 0) {
+                s = s.substring(0, z);
+                c = s.codePointCount(0, s.length());
+            }
+        }
+        if (kind == 'R' && c < n) s = s + " ".repeat(n - c);
+        byte[] u = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int pre = kind == 'D' ? 2 : 0;
+        byte[] b = new byte[size(kind + String.valueOf(n))];
+        java.util.Arrays.fill(b, kind == 'N' ? (byte) 0 : (byte) ' ');
+        if (pre == 2) {
+            b[0] = (byte) (c >> 8);
+            b[1] = (byte) c;
+        }
+        System.arraycopy(u, 0, b, pre, u.length);
+        return b;
+    }
+
+    /** the UCHAR value of kind 'R', 'D' or 'N' (see ucharBytes), of n characters at most, in the bytes at r[at] */
+    public static String ucharString(byte[] r, int at, char kind, int n) {
+        int max = n;
+        int end = Math.min(r.length, at + size(kind + String.valueOf(n)));
+        if (kind == 'D') {
+            max = Math.min(n, at + 1 < r.length ? byteAt(r, at) << 8 | byteAt(r, at + 1) : 0);
+            at += 2;
+        }
+        return utf8(r, at, end, max, kind == 'N');
+    }
+
+    /** at most max characters of the UTF-8 in r[at..end) (to a '00'x if nul); a byte that starts no character: U+FFFD */
+    static String utf8(byte[] r, int at, int end, int max, boolean nul) {
+        StringBuilder sb = new StringBuilder();
+        int i = at;
+        for (int c = 0; c < max && i < end; c++) {
+            int b = r[i] & 0xFF;
+            if (nul && b == 0) break;
+            int len = b < 0x80 ? 1 : b >= 0xC2 && b < 0xE0 ? 2 : b >= 0xE0 && b < 0xF0 ? 3 : b >= 0xF0 && b < 0xF5 ? 4 : 0;
+            int cp = len == 1 ? b : len == 2 ? b & 0x1F : len == 3 ? b & 0x0F : b & 0x07;
+            boolean ok = len > 0 && i + len <= end;
+            for (int k = 1; ok && k < len; k++) {
+                int x = r[i + k] & 0xFF;
+                if ((x & 0xC0) != 0x80) ok = false;
+                else cp = cp << 6 | (x & 0x3F);
+            }
+            if (ok && (len == 3 && (cp < 0x800 || cp >= 0xD800 && cp < 0xE000) || len == 4 && (cp < 0x10000 || cp > 0x10FFFF)))
+                ok = false;
+            if (ok) {
+                sb.appendCodePoint(cp);
+                i += len;
+            } else {
+                sb.append('\uFFFD');
+                i++;
+            }
+        }
+        return sb.toString();
     }
 
     public static int size(String it) {
@@ -1813,6 +1890,9 @@ public final class PFile {
             case 'U': return (Integer.parseInt(spec) + 7) / 8 + 2;
             case 'K': return Integer.parseInt(spec.split("\\.")[0]);
             case 'L': return -1;
+            case 'R': return 4 * Integer.parseInt(spec);
+            case 'D': return 4 * Integer.parseInt(spec) + 2;
+            case 'N': return 4 * Integer.parseInt(spec) + 1;
             default: return Integer.parseInt(spec);
         }
     }
@@ -2021,6 +2101,12 @@ public final class PFile {
                 if (len > n) len = n;
                 store(p, j, cm.chars(r, at + 2, len));
                 pos[0] += n + 2;
+                break;
+            }
+            case 'R': case 'D': case 'N': {
+                int n = Integer.parseInt(spec);
+                store(p, j, ucharString(r, at, k, n));
+                pos[0] += size(it);
                 break;
             }
             case 'L': {

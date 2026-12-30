@@ -159,7 +159,7 @@ public final class Mapping {
                 return n >= 8 ? 64 : n >= 4 ? 32 : n >= 2 ? 16 : 8;
             }
             case 'E': case 'H': return PFile.size(item) >= 8 ? 64 : 32;
-            case 'V': case 'U': case 'G': case 'J': case 'Y': return 16;
+            case 'V': case 'U': case 'G': case 'J': case 'Y': case 'D': return 16;
             default: return 8;
         }
     }

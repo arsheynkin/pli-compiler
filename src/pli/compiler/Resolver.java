@@ -3611,7 +3611,8 @@ final class Resolver {
             case DEC: return "P" + t.prec + "." + t.scale;
             case FLT: return "E" + (MAP_IBM.get() && (t.flags & Type.SHORT) != 0 ? 4 : t.bytes());
             case CHAR:
-                if (t.uchar()) throw new CompileError(line, name + " is UCHAR, which has no byte layout here");
+                // UCHAR: UTF-8 in 4 bytes a character (see pli.runtime.PFile.ucharBytes)
+                if (t.uchar()) return ((t.flags & Type.VARZ) != 0 ? "N" : t.varying ? "D" : "R") + t.len;
                 if (t.wide()) {
                     return ((t.flags & Type.VARZ) != 0 ? "Y" : t.varying ? "J" : "G") + t.len;
                 }

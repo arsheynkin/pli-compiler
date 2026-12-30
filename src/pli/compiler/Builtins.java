@@ -1434,7 +1434,8 @@ final class Builtins {
             case FLT: return t.prec <= 6 ? 32 : 64;
             case CPLX: return 128;
             case CHAR: {
-                if (t.len < 0 || t.uchar()) return -1; // UCHAR: as many bytes as its UTF-8 takes
+                if (t.len < 0 || t.uchar() && t.varying) return -1; // UCHAR VARYING: as many bytes as its UTF-8 takes
+                if (t.uchar()) return 32 * t.len; // UCHAR(n): its storage, UTF-8 in 4n bytes
                 int w = t.wide() ? 16 : 8;
                 return t.len * w + ((t.flags & Type.VARZ) != 0 ? w : t.varying ? 16 : 0);
             }
@@ -1707,7 +1708,7 @@ final class Builtins {
                 if (unspecBits(t) < 0 && !starLen && !(t.kind == Kind.CHAR && t.uchar()))
                     throw new CompileError(line, raw + " of a " + t + " is not supported");
                 if (!n.equals("UNSPEC")) return hexArgs(res, r, b, ctx);
-                return Type.bit(t.varying || starLen || t.kind == Kind.CHAR && t.uchar() ? -1 : unspecBits(t));
+                return Type.bit(t.varying || starLen ? -1 : unspecBits(t));
             }
             case "STRING": {
                 Ref x = a.get(0) instanceof Ref ? (Ref) a.get(0) : null;

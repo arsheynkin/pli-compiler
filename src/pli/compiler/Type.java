@@ -263,8 +263,8 @@ final class Type {
             case FLT: return prec <= 6 ? 4 : prec <= 16 ? 8 : 16;
             case CPLX: return 16;
             case CHAR: {
-                int w = wide() ? 2 : uchar() ? 4 : 1; // VARYINGZ: then a null character
-                return Math.max(len, 0) * w + ((flags & VARZ) != 0 ? w : varying ? 2 : 0);
+                int w = wide() ? 2 : uchar() ? 4 : 1; // VARYINGZ: then a null character (UCHAR: a '00'x)
+                return Math.max(len, 0) * w + ((flags & VARZ) != 0 ? (uchar() ? 1 : w) : varying ? 2 : 0);
             }
             case BIT: return (Math.max(len, 0) + 7) / 8 + (varying ? 2 : 0);
             case BOOL: return 1;

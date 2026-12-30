@@ -1,0 +1,16 @@
+storage:                12                      49                      16
+heximage of u:          C384E282AC78202020202020
+as CHAR:                C384E282AC78
+CHAR as UCHAR:          [xyz]                   3
+stored through it:      E282AC2020
+rec:                    7                       Größ                    日本                      2
+ü
+00074772 C3B6C39F 20202020 20202020 20200002 E697A5E6 9CAC2020 20202020 20202020 20202020 C3BC0000 00000000 00
+back:                   7                       Größ                    日本                      2
+ü                       1
+plimove:                Größ                    日本                      ü
+names:                  é😀                     2                       C3A9F09F98802020
+unspec:                 96                      C384E282AC78202020202020
+unspec =:               AéB                     3
+41C3A9422020202020202020
+[exit 0]

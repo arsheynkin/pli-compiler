@@ -1,0 +1,44 @@
+/* UCHAR in storage: UTF-8 in 4 bytes a character, as IBM stores it */
+uchar_bytes: proc options(main);
+  dcl u uchar(3) init('Ä€x');
+  dcl 1 rec, 2 id fixed bin(15), 2 name uchar(4), 2 note uchar(5) varying, 2 z uchar(2) varyingz;
+  dcl 1 back like rec;
+  dcl f file record sequential;
+  dcl buf char(12), c12 char(12) based, w uchar(3) based;
+  dcl names(2) uchar(2) init('ab', 'é😀');
+  dcl b bit(96), c6 char(6), c5 char(5);
+
+  put skip list('storage:', storage(u), storage(rec), storage(names));
+  put skip list('heximage of u:', heximage(addr(u), storage(u)));
+
+  /* UTF-8 bytes seen as CHAR, and CHAR bytes seen as UCHAR */
+  buf = addr(u)->c12;
+  c6 = buf;
+  put skip list('as CHAR:', hex(c6));
+  buf = 'xyz';
+  put skip list('CHAR as UCHAR:', '[' || addr(buf)->w || ']', length(addr(buf)->w));
+  addr(buf)->w = '€';
+  c5 = buf;
+  put skip list('stored through it:', hex(c5));
+
+  /* records */
+  rec.id = 7; rec.name = 'Größe'; rec.note = '日本'; rec.z = 'ü';
+  put skip list('rec:', rec.id, rec.name, rec.note, length(rec.note), rec.z);
+  put skip list(heximage(addr(rec), storage(rec), ' '));
+  open file(f) title('uchar_bytes.tmp') output; write file(f) from(rec); close file(f);
+  open file(f) title('uchar_bytes.tmp') input; read file(f) into(back); close file(f);
+  put skip list('back:', back.id, back.name, back.note, length(back.note), back.z, length(back.z));
+  back = '';
+  call plimove(addr(back), addr(rec), storage(rec));
+  put skip list('plimove:', back.name, back.note, back.z);
+
+  /* a character outside the BMP: 4 bytes of UTF-8 */
+  put skip list('names:', names(2), length(names(2)), heximage(addr(names(2)), 8));
+
+  /* UNSPEC: the 4n bytes; and as a pseudovariable */
+  b = unspec(u);
+  put skip list('unspec:', length(unspec(u)), hex(b));
+  unspec(u) = '41C3A942'bx || (64)'0'b;
+  put skip list('unspec =:', u, length(u));
+  put skip list(heximage(addr(u), 12));
+end uchar_bytes;

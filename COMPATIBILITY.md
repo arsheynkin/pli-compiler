@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 176 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 177 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -125,8 +125,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   2 A CHAR(1), 2 C FIXED BIN(15);` is 7 bytes by default and 8 with `--map=ibm`.
   * Not checked against IBM's compiler: the length of an array of structures counts
     the padding after its last element (each element is padded to its alignment).
-  * `UNION`s, and structures with `REFER` lengths or `UCHAR` or `WIDECHAR VARYINGZ`
-    members, keep the default layout. `WIDECHAR` members are on halfword boundaries
+  * `UNION`s, and structures with `REFER` lengths or `WIDECHAR VARYINGZ` members, keep
+    the default layout. `WIDECHAR` members are on halfword boundaries
     when `ALIGNED`, as on z/OS.
 * **Variable-length records** from z/OS are read with `TYPE(LLZZ)` (a 4-byte record
   descriptor word), as in IBM's workstation PL/I; `TYPE(LL)`, `TYPE(VARMS)` and
@@ -230,10 +230,11 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   bytes a character, as on z/OS; `WIDECHAR VARYINGZ` is its characters and a 2-byte
   null.
 * **UCHAR:** a `UCHAR` string is Unicode text whose length counts characters, and its
-  `STORAGE` is 4 bytes a character, as IBM's is. But it has no byte layout: a `UCHAR`
-  variable cannot be in a `BASED` overlay or a record, and `UNSPEC` cannot be assigned to
-  one. `UNSPEC` and `HEX` of it give its UTF-8 bytes (after a 2-byte count of characters,
-  if `VARYING`), not padded to 4 bytes a character. Only `LENGTH`, `SUBSTR`, `INDEX` and
+  `STORAGE` is 4 bytes a character, as IBM's is (4n + 1 for `VARYINGZ`). Its bytes are
+  UTF-8, as on z/OS, in records, `BASED` overlays, `UNSPEC` and `HEX`. IBM does not say
+  what fills the bytes after the UTF-8 of a `UCHAR(n)`: here it is blanks (`'20'x`), and
+  `'00'x` after a `VARYINGZ`. `UNSPEC` and `HEX` of a `UCHAR VARYING` give its count and
+  its UTF-8, not the unused bytes after it. Only `LENGTH`, `SUBSTR`, `INDEX` and
   `VERIFY` count its characters; the other string built-ins treat it as `CHARACTER` text
   (the same for all but characters outside the Basic Multilingual Plane). `'...'U` and
   `'...'UX` are its constants.

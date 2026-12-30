@@ -2285,6 +2285,22 @@ public final class RTX {
         return sb.toString();
     }
 
+    /** UNSPEC of a UCHAR value; with prefix 0 (nonvarying) and n >= 0, the 4n bytes of a UCHAR(n) (see PFile.ucharBytes) */
+    public static String unspecU(String s, int prefix, int n) {
+        if (prefix != 0 || n < 0) return unspecU(s, prefix);
+        StringBuilder sb = new StringBuilder();
+        for (byte x : PFile.ucharBytes(s, 'R', n)) sb.append(bits(x & 0xFF, 8));
+        return sb.toString();
+    }
+
+    /** the UCHAR value of n characters at most whose bytes are bits (prefix as for unspecU) */
+    public static String bitsToUchar(String b, int prefix, int n) {
+        if (prefix == 0) b = RT.fitBit(b, 32 * n);
+        byte[] r = new byte[b.length() / 8];
+        for (int i = 0; i < r.length; i++) r[i] = (byte) longOf(b.substring(8 * i, 8 * i + 8));
+        return PFile.ucharString(r, 0, prefix == 2 ? 'N' : prefix == 1 ? 'D' : 'R', n);
+    }
+
     /** BYTELENGTH(x): the bytes x takes as UTF-8 */
     public static long bytelength(String x) {
         return x.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;

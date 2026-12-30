@@ -160,7 +160,7 @@ TYPES
    DCL 1 S TYPE NODE;                    a structure of that type
    DCL 1 W UNION, 2 I FIXED BIN(31), 2 C CHAR(4);  members share storage
    DCL W WIDECHAR(10);  'Abc'W  '0041'WX DCL G GRAPHIC(5);  CHAR(9) VARYINGZ
-   DCL U UCHAR(10);  'Ä€'U  'C384'UX     UTF-8 text; LENGTH counts characters
+   DCL U UCHAR(10);  'Ä€'U  'C384'UX     UTF-8, 4 bytes a character; LENGTH counts characters
    DEFAULT RANGE(I:N) FIXED BIN(31), RANGE(*) FLOAT BIN(53);
    DCL SHOW GENERIC (SHOWN WHEN (FIXED BIN), SHOWC WHEN (CHAR), SHOWX OTHERWISE);
 

@@ -1521,8 +1521,8 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   `HEXIMAGE(p, n [, sep])`, `COMPARE(p, q, n)`, and the subroutines
   `CALL PLIMOVE(to, from, n)` (also `PLIOVER`) and `CALL PLIFILL(to, c, n)`.
   `UNALLOCATED(p)` is `'1'B` unless `p` is storage from `ALLOCATE` or `NEW` that has
-  not been freed. Storage holding strings whose length is not fixed, `UCHAR`, or
-  items such as files and entries has no byte layout, so these raise `ERROR` for it.
+  not been freed. Storage holding strings whose length is not fixed, or items such as
+  files and entries, has no byte layout, so these raise `ERROR` for it.
 * **Pointers in bytes:** a `POINTER`, `OFFSET` or `HANDLE` is stored as an address of
   8 bytes, or 4 with `--map=ibm`, as on 31-bit z/OS (`STORAGE(P)` says which).
   * So structures with pointers can be written and read as records, laid over other
@@ -1659,7 +1659,10 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   `ULENGTH8`, `ULENGTH16`, `UPOS`, `USUBSTR`, `UVALID`, `UWIDTH`, `USUPPLEMENTARY`,
   `UTF8STG`, `UTF8TOCHAR` and `UTF8TOWCHAR`.
 * **UCHAR:** `DCL U UCHAR(10)` holds Unicode text, 4 bytes of storage a character;
-  `LENGTH`, `SUBSTR`, `INDEX` and `VERIFY` count its characters. Its constants are
+  `LENGTH`, `SUBSTR`, `INDEX` and `VERIFY` count its characters. In storage it is UTF-8,
+  as on z/OS: `UCHAR(n)` is the UTF-8 of its n characters in 4n bytes, the rest blanks;
+  `VARYING` has a 2-byte count of characters first, and `VARYINGZ` ends with `'00'x`
+  (4n + 1 bytes). So it can be in records, `BASED` overlays and `PLIMOVE`. Its constants are
   `'Ä€'U` and `'C3_84E2_82AC'UX` (UTF-8 in hexadecimal). `BYTELENGTH(u)` is the number of
   bytes of its UTF-8; `UHIGH(n)`, `ULOW(n)`, `WHIGH(n)` and `WLOW(n)` give the highest or
   lowest characters; `ONUSOURCE` and `ONUCHAR` (also pseudovariables) are `ONSOURCE` and
@@ -1684,7 +1687,7 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
 
 `UNSPEC` uses the IBM representation: `FIXED BIN` is two's complement in 8, 16, 32 or
 64 bits, `FIXED DEC` is packed decimal, and `FLOAT` is IEEE (hexadecimal with
-`DEFAULT(HEXADEC)`). `CHAR` is one byte per character (EBCDIC with `DEFAULT(EBCDIC)`) and `WIDECHAR` is UTF-16, with a 2-byte length prefix for `VARYING`. `UCHAR` is its UTF-8.
+`DEFAULT(HEXADEC)`). `CHAR` is one byte per character (EBCDIC with `DEFAULT(EBCDIC)`) and `WIDECHAR` is UTF-16, with a 2-byte length prefix for `VARYING`. `UCHAR(n)` is its 4n bytes of storage (UTF-8, then blanks); a `UCHAR VARYING` is its count of characters and its UTF-8.
 
 **Structure parameters:** `P: PROC(S); DCL 1 S, 2 X FIXED BIN, 2 Y CHAR(4);` takes a
 structure, an element of an array of structures, or a `BASED` structure. The argument's
