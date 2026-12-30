@@ -1,0 +1,12 @@
+/* a source as CP/M and DOS keep it: CR LF line ends, Ctrl-Z after the last line, and
+   an include file named in another case (%include 'cpmdecl.dcl' finds CPMDECL.DCL) */
+cpm_style: proc options(main);
+  %include 'cpmdecl.dcl';
+  %include 'Cpmdecl2';
+  put skip list(greeting, n);
+  /* a file without TITLE: 'cpmdata', or else 'CPMDATA', its name as written */
+  dcl cpmdata file stream input, k fixed bin, what char(20) var;
+  get file(cpmdata) list(k, what);
+  put skip list(k, what);
+end cpm_style;
+garbage after the end of file

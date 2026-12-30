@@ -791,6 +791,7 @@ final class Resolver {
             a.handleType = r.handleType;
             if (r.isFile) a.isFile = true;
         } else if (!a.isChar && !a.isBit && a.pic == null && !a.isPtr && (a.scale != null || a.base != null)) {
+            if (a.scale == null && a.frac != null) a.scale = "FIXED"; // DEC(7,2): a scale factor means FIXED, before defaults
             boolean arith = r.scale != null || r.base != null;
             if (arith && a.scale == null && (a.base == null || r.base == null || r.base.equals(a.base))) a.scale = r.scale;
             if (arith && a.base == null && (r.scale == null || r.scale.equals(a.scale))) a.base = r.base;
@@ -1465,6 +1466,17 @@ final class Resolver {
             for (ParamDesc d : a.entryParams) {
                 Var pv = new Var();
                 pv.name = pv.qual = name + "#" + (++i);
+                if (d.any) {
+                    // no descriptor: each call passes the argument as it is (its type is the argument's)
+                    pv.noDesc = true;
+                    pv.type = Type.PTR;
+                    pv.param = true;
+                    pv.line = d.line;
+                    pv.root = pv;
+                    pv.leaves = new ArrayList<>(List.of(pv));
+                    e.params.add(pv);
+                    continue;
+                }
                 if (d.struct != null) {
                     pv.type = Type.PTR;
                     pv.structLeaves = new ArrayList<>();
@@ -1632,7 +1644,8 @@ final class Resolver {
             if (a.prec != null) throw new CompileError(line, "precision given without FIXED/FLOAT/BINARY/DECIMAL");
             return name == null ? Type.FLT6 : defaultType(name);
         }
-        String scale = a.scale != null ? a.scale : "FLOAT";
+        // a scale factor means FIXED: DEC(12,2) is FIXED DEC(12,2) (otherwise FLOAT is the default)
+        String scale = a.scale != null ? a.scale : a.frac != null ? "FIXED" : "FLOAT";
         String base = a.base != null ? a.base : "DECIMAL";
         if (scale.equals("FIXED")) {
             if (base.equals("BINARY")) {
@@ -2695,6 +2708,7 @@ final class Resolver {
 
     private void resolveAssign(AssignStmt a, Block b, Ctx ctx) {
         complexPseudo(a, b);
+        if (stringPseudo(a, b, ctx)) return;
         if (a.byName) {
             resolveByName(a, b, ctx);
             return;
@@ -2735,6 +2749,69 @@ final class Resolver {
             for (Expr t : a.targets) checkAssignable(vt, t.type, a.line, false);
         }
         if (a.targets.size() > 1) a.temp = temp(vt, ctx);
+    }
+
+    /**
+     * STRING(s) = v, s a structure of CHARACTER and PICTURE members (or of BIT members): v becomes a string as long as
+     * all of them together, and each member gets its piece of it. (STRING(x) = v of a string x is x = v.)
+     */
+    private boolean stringPseudo(AssignStmt a, Block b, Ctx ctx) {
+        if (a.targets.size() != 1 || !(a.targets.get(0) instanceof Ref)) return false;
+        Ref t = (Ref) a.targets.get(0);
+        if (t.names.size() != 1 || t.qualifier != null || t.args == null || !t.names.get(0).equals("STRING")) return false;
+        Object found = lookup(t, b);
+        if (found instanceof Var || found instanceof Proc) return false; // a variable or procedure of that name
+        if (t.args.size() != 1 || !(t.args.get(0) instanceof Ref))
+            throw new CompileError(a.line, "the STRING pseudovariable needs a structure or a string variable");
+        Ref x = (Ref) t.args.get(0);
+        if (!isStructRef(x, b)) {
+            a.targets.set(0, x);
+            return false;
+        }
+        Ref probe = (Ref) copyExpr(x);
+        resolveRef(probe, b, ctx, true, false, true);
+        if (probe.var.dims != null && probe.args == null)
+            throw new CompileError(a.line, "the STRING pseudovariable needs a structure, not an array of structures");
+        boolean bits = true, chars = true;
+        int total = 0;
+        List<Integer> lens = new ArrayList<>();
+        for (Var leaf : probe.var.leaves) {
+            Type lt = leaf.type;
+            if (probe.args == null ? leaf.isArray() : extraDims(probe, leaf) != 0)
+                throw new CompileError(a.line, "STRING(" + probe.var.qual + ") = ...: member " + leaf.qual + " is an array,"
+                        + " which the STRING pseudovariable does not support");
+            if (lt.kind != Kind.BIT || lt.varying) bits = false;
+            if (!(lt.kind == Kind.CHAR && !lt.varying && !lt.wide() && !lt.uchar()) && !lt.numericPic()) chars = false;
+            int n = lt.numericPic() ? pli.runtime.Pic.of(lt.pic).len : lt.len;
+            if (n < 0) chars = bits = false;
+            lens.add(n);
+            total += n;
+        }
+        if (!bits && !chars || total == 0)
+            throw new CompileError(a.line, "STRING(" + probe.var.qual + ") = ...: the members must all be CHARACTER (or"
+                    + " PICTURE), or all BIT, with fixed lengths");
+        Var tmp = hiddenVar("PLI$STR" + nextId, bits ? Type.bit(total) : Type.chr(total, false), null, ctx, a.line);
+        a.expanded = new ArrayList<>();
+        Ref tr = new Ref(new ArrayList<>(List.of(tmp.name)), null);
+        tr.line = a.line;
+        AssignStmt first = new AssignStmt(new ArrayList<>(List.of(tr)), a.value);
+        first.line = a.line;
+        resolveStmt(first, b, ctx);
+        a.expanded.add(first);
+        int at = 1;
+        for (int i = 0; i < probe.var.leaves.size(); i++) {
+            Var leaf = probe.var.leaves.get(i);
+            Ref piece = new Ref(new ArrayList<>(List.of(tmp.name)), null);
+            piece.line = a.line;
+            Ref sub = new Ref(new ArrayList<>(List.of("SUBSTR")), new ArrayList<>(List.of(piece, num(at, a.line), num(lens.get(i), a.line))));
+            sub.line = a.line;
+            at += lens.get(i);
+            AssignStmt x2 = new AssignStmt(new ArrayList<>(List.of(leafRef(x, leaf, new ArrayList<>(), a.line))), sub);
+            x2.line = a.line;
+            resolveStmt(x2, b, ctx);
+            a.expanded.add(x2);
+        }
+        return true;
     }
 
     /** REAL(z) = v becomes z = COMPLEX(v, IMAG(z)); IMAG(z) = v becomes z = COMPLEX(REAL(z), v) */
@@ -3631,11 +3708,17 @@ final class Resolver {
         Proc actual = r.kind == RefKind.ENTRYVAL ? r.proc : r.var != null ? r.var.sig : null;
         if (r.kind != RefKind.ENTRYVAL && (r.type == null || r.type.kind != Kind.ENTRY))
             throw new CompileError(line, "only an ENTRY can be " + where);
-        if (sig == null || actual == null || !sig.checked || !actual.checked) return;
+        if (sig == null || actual == null || !sig.checked || !actual.checked || noDesc(sig) || noDesc(actual)) return;
         String want = linkSig(sig.params, sig.ret), got = linkSig(actual.params, actual.ret);
         if (!sigMatches(want, got))
             throw new CompileError(line, r.fullName() + " has parameters " + pretty(actual.params, actual.ret)
                     + ", which do not match the ENTRY" + pretty(sig.params, sig.ret) + " it is " + where);
+    }
+
+    /** does an ENTRY have a parameter without a descriptor ('*')? */
+    private static boolean noDesc(Proc p) {
+        for (Var v : p.params) if (v.noDesc) return true;
+        return false;
     }
 
     /** does a call described by 'call' fit a procedure whose parameters are 'def'? ('*' lengths match any) */
@@ -3840,6 +3923,12 @@ final class Resolver {
                         throw new CompileError(x.line, "'" + x.op + "' cannot be applied to a " + (l.isData() && l.kind != Kind.CPLX ? r : l));
                     if (l.kind == Kind.BIT && r.kind == Kind.BIT) {
                         x.operandType = Type.bit(Math.max(l.len, r.len));
+                    } else if (!l.isBitLike() || !r.isBitLike()) {
+                        // a number or a character string: each operand becomes a bit string (as BIT(x) gives), and the
+                        // operation is on their bits: 3241 & 2048 is '0000100000000000'B
+                        x.lBits = bitsOf(l);
+                        x.rBits = bitsOf(r);
+                        x.operandType = x.lBits.len < 0 || x.rBits.len < 0 ? Type.bit(-1) : Type.bit(Math.max(x.lBits.len, x.rBits.len));
                     } else {
                         x.operandType = Type.BOOL;
                     }
@@ -3857,6 +3946,15 @@ final class Resolver {
             }
         }
         throw new CompileError(e.line, "internal: unknown expression");
+    }
+
+    /** the bit string a value of type t becomes, as BIT(x) with no length gives (length -1: as long as needed) */
+    static Type bitsOf(Type t) {
+        if (t.kind == Kind.BIN) return Type.bit(t.decimalBase ? Math.min(63, (int) Math.ceil(t.prec * 3.32)) : t.prec);
+        if (t.kind == Kind.DEC) return Type.bit(Math.min(63, (int) Math.ceil(Math.max(1, t.prec - Math.max(0, t.scale)) * 3.32)));
+        if (t.kind == Kind.BOOL) return Type.bit(1);
+        if (t.kind == Kind.BIT) return t;
+        return Type.bit(-1);
     }
 
     static Type literalType(String text, int line) {
@@ -4470,9 +4568,25 @@ final class Resolver {
         Ref probe = (Ref) copyExpr(baseExpr);
         probe.line = line;
         resolveRef(probe, b, ctx, true, false, true);
-        if (probe.kind == RefKind.STRUCT)
-            throw new CompileError(d.line, d.qual + " is DEFINED on structure " + probe.var.qual + "; only a structure can be"
-                    + " DEFINED on a structure");
+        if (probe.kind == RefKind.STRUCT) {
+            Type dt = d.type;
+            if (dt.kind != Kind.CHAR || dt.varying || dt.len < 0 || dt.wide() || dt.uchar())
+                throw new CompileError(d.line, d.qual + " is DEFINED on structure " + probe.var.qual + "; only a structure, or a"
+                        + " CHARACTER string that is not VARYING (to overlay its characters), can be DEFINED on a structure");
+            // string overlay defining on a structure: its storage, as BASED(ADDR(base) + POSITION - 1)
+            Ref addr = new Ref(new ArrayList<>(List.of("ADDR")), new ArrayList<>(List.of(copyExpr(baseExpr))));
+            addr.line = d.line;
+            Expr ptr = addr;
+            if (d.position != null) {
+                ptr = new Ref(new ArrayList<>(List.of("PTRADD")), new ArrayList<>(List.of(addr, bin("-", copyExpr(d.position), num(1, d.line)))));
+                ptr.line = d.line;
+            }
+            d.based = true;
+            d.basedPtr = ptr;
+            d.definedBase = null;
+            d.position = null;
+            return; // resolved again, as BASED
+        }
         if (probe.kind != RefKind.SCALAR && probe.kind != RefKind.ELEMENT && probe.kind != RefKind.ARRAY)
             throw new CompileError(d.line, "the base of DEFINED " + d.qual + " must be a variable");
         Type dt = d.type, bt = probe.type;
@@ -4566,7 +4680,7 @@ final class Resolver {
         for (int i = 0; i < args.size(); i++) {
             Expr a = args.get(i);
             if (a instanceof Star) throw new CompileError(r.line, "an argument of the OPTIONS(JAVA) entry " + p.name + " cannot be omitted");
-            Var param = p.checked ? p.params.get(i) : null;
+            Var param = p.checked && !p.params.get(i).noDesc ? p.params.get(i) : null;
             boolean wantArray = param != null ? param.isArray() : plainArray(a, b);
             // a procedure named without an argument list is the procedure itself (for a callback)
             entryCtx = true;
@@ -4687,6 +4801,58 @@ final class Resolver {
         return new CompileError(ce.line, ce.getMessage().replaceFirst("^\\S+:\\d+: error: ", "") + "\n  (" + String.join(";\n   ", why) + ")");
     }
 
+    /**
+     * Argument ai of a call that has no parameter descriptor for it: passed as it is (a structure as a pointer to its
+     * storage). The result describes the parameter that receives it.
+     */
+    private Var asIs(Ref r, int ai, String pname, Block b, Ctx ctx) {
+        List<Expr> args = r.args;
+        Expr a = args.get(ai);
+        if (a instanceof Star)
+            throw new CompileError(r.line, "argument " + (ai + 1) + " of " + pname + " is omitted (*), which needs an ENTRY"
+                    + " declaration with parameter descriptors that make it OPTIONAL");
+        if (rankOf(a, b) > 0 && !plainArray(a, b)) args.set(ai, a = arrayArg(a, null, b, ctx));
+        if (a instanceof Ref && !((Ref) a).parenthesized) {
+            Object o = lookup((Ref) copyExpr(a), b);
+            if (o instanceof Var && ((Var) o).structure) {
+                // a structure: passed as a pointer to its storage
+                Ref probe = (Ref) copyExpr(a);
+                resolveRef(probe, b, ctx, false, false, true);
+                Ref addr = new Ref(new ArrayList<>(List.of("ADDR")), new ArrayList<>(List.of(a)));
+                addr.line = a.line;
+                addr.parenthesized = true;
+                args.set(ai, addr);
+                resolveExpr(addr, b, ctx, false);
+                Var pv = new Var();
+                pv.param = true;
+                pv.name = pv.qual = pname + " argument";
+                pv.type = Type.PTR;
+                pv.structLeaves = new ArrayList<>(probe.var.leaves);
+                pv.root = pv;
+                return pv;
+            }
+        }
+        entryCtx = true;
+        Type at = resolveExpr(a, b, ctx, true);
+        entryCtx = false;
+        if (at.kind == Kind.VOID) throw new CompileError(r.line, "an argument of " + pname + " has no value");
+        Var pv = new Var();
+        pv.param = true;
+        pv.name = pv.qual = pname + " argument";
+        Ref ar = a instanceof Ref ? (Ref) a : null;
+        if (ar != null && ar.kind == RefKind.ARRAY) {
+            pv.type = ar.var.type;
+            pv.dims = ar.var.dims;
+        } else if (ar != null && (ar.kind == RefKind.SCALAR || ar.kind == RefKind.ELEMENT) && !ar.parenthesized) {
+            pv.type = ar.var.type;
+        } else {
+            pv.type = at.kind == Kind.BOOL ? Type.bit(1) : at.kind == Kind.CHAR && !at.varying ? Type.chr(at.len, false) : at;
+            if (pv.type.kind == Kind.CHAR && pv.type.varying) pv.type = Type.CHARVAR;
+        }
+        pv.root = pv;
+        return pv;
+    }
+
     private void resolveCall(Ref r, Proc p, Var via, Block b, Ctx ctx, boolean allowVoid) {
         if (p.javaClass != null) {
             if (via != null) throw new CompileError(r.line, "an OPTIONS(JAVA) entry cannot be called through an ENTRY variable");
@@ -4702,53 +4868,7 @@ final class Resolver {
         if (!p.checked) {
             // no parameter descriptors: each argument is passed as it is
             r.argParams = new ArrayList<>();
-            for (int ai = 0; ai < args.size(); ai++) {
-                Expr a = args.get(ai);
-                if (a instanceof Star)
-                    throw new CompileError(r.line, "argument " + (ai + 1) + " of " + pname + " is omitted (*), which needs an ENTRY"
-                            + " declaration with parameter descriptors that make it OPTIONAL");
-                if (rankOf(a, b) > 0 && !plainArray(a, b)) args.set(ai, a = arrayArg(a, null, b, ctx));
-                if (a instanceof Ref && !((Ref) a).parenthesized) {
-                    Object o = lookup((Ref) copyExpr(a), b);
-                    if (o instanceof Var && ((Var) o).structure) {
-                        // a structure: passed as a pointer to its storage
-                        Ref probe = (Ref) copyExpr(a);
-                        resolveRef(probe, b, ctx, false, false, true);
-                        Ref addr = new Ref(new ArrayList<>(List.of("ADDR")), new ArrayList<>(List.of(a)));
-                        addr.line = a.line;
-                        addr.parenthesized = true;
-                        args.set(ai, addr);
-                        resolveExpr(addr, b, ctx, false);
-                        Var pv = new Var();
-                        pv.param = true;
-                        pv.name = pv.qual = pname + " argument";
-                        pv.type = Type.PTR;
-                        pv.structLeaves = new ArrayList<>(probe.var.leaves);
-                        pv.root = pv;
-                        r.argParams.add(pv);
-                        continue;
-                    }
-                }
-                entryCtx = true;
-                Type at = resolveExpr(a, b, ctx, true);
-                entryCtx = false;
-                if (at.kind == Kind.VOID) throw new CompileError(r.line, "an argument of " + pname + " has no value");
-                Var pv = new Var();
-                pv.param = true;
-                pv.name = pv.qual = pname + " argument";
-                Ref ar = a instanceof Ref ? (Ref) a : null;
-                if (ar != null && ar.kind == RefKind.ARRAY) {
-                    pv.type = ar.var.type;
-                    pv.dims = ar.var.dims;
-                } else if (ar != null && (ar.kind == RefKind.SCALAR || ar.kind == RefKind.ELEMENT) && !ar.parenthesized) {
-                    pv.type = ar.var.type;
-                } else {
-                    pv.type = at.kind == Kind.BOOL ? Type.bit(1) : at.kind == Kind.CHAR && !at.varying ? Type.chr(at.len, false) : at;
-                    if (pv.type.kind == Kind.CHAR && pv.type.varying) pv.type = Type.CHARVAR;
-                }
-                pv.root = pv;
-                r.argParams.add(pv);
-            }
+            for (int ai = 0; ai < args.size(); ai++) r.argParams.add(asIs(r, ai, pname, b, ctx));
         } else {
             if (!p.params.isEmpty() && p.params.get(p.params.size() - 1).list) {
                 // LIST: the arguments after the parameters are passed by value, as storage VARGLIST points to
@@ -4789,6 +4909,12 @@ final class Resolver {
             for (int i = 0; i < args.size(); i++) {
                 Var param = p.params.get(i);
                 Expr a = args.get(i);
+                if (param.noDesc) {
+                    // ENTRY(..., *, ...): this argument is passed as it is, the others as their descriptors say
+                    if (r.argParams == null) r.argParams = new ArrayList<>(p.params);
+                    r.argParams.set(i, asIs(r, i, pname, b, ctx));
+                    continue;
+                }
                 if (a instanceof Star) {
                     if (!param.optional)
                         throw new CompileError(r.line, "argument " + (i + 1) + " of " + pname + " is omitted (*), but its"
@@ -4861,7 +4987,7 @@ final class Resolver {
                 }
             }
         }
-        if (p.external && !fetchNames.contains(p.name)) noteImport(p, p.checked ? p.params : r.argParams, r.line);
+        if (p.external && !fetchNames.contains(p.name)) noteImport(p, r.argParams != null ? r.argParams : p.params, r.line);
         if (p.external && fetchNames.contains(p.name)) p.fetchable = true;
         else if (via == null) addCallee(ctx, p);
         if (p.ret.kind == Kind.VOID && !allowVoid)

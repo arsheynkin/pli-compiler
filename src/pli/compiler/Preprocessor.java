@@ -1458,7 +1458,8 @@ final class Preprocessor {
         if (literal || member.contains(".")) {
             names.add(member);
         }
-        if (!literal) {
+        // a name without an extension, quoted or not: with the extensions include files have
+        if (!literal || !member.contains(".") && !member.contains("/") && !member.contains("\\")) {
             for (String base : new String[] {member, member.toLowerCase(Locale.ROOT), member.toUpperCase(Locale.ROOT)})
                 for (String ext : new String[] {".inc", ".cpy", ".mac", ".pli", ".pl1", ".INC", ".CPY", ".PLI"})
                     if (!names.contains(base + ext)) names.add(base + ext);
@@ -1478,6 +1479,8 @@ final class Preprocessor {
                     }
                 }
             }
+            // as on Windows, DOS and z/OS: a file whose name differs only in case ('diomod.dcl' for DIOMOD.DCL)
+            if (found == null) found = ignoringCase(dirs, names);
         }
         String what = (dd != null ? dd + "(" + member + ")" : literal ? "'" + member + "'" : member);
         // the include files that come with plic (such as PLIDB), when no directory has one of that name
@@ -1539,6 +1542,25 @@ final class Preprocessor {
         } finally {
             includeStack.remove(includeStack.size() - 1);
         }
+    }
+
+    /** the first file in dirs whose name is one of names, ignoring case (names in a subdirectory: its last part) */
+    private static Path ignoringCase(List<Path> dirs, List<String> names) {
+        for (Path d : dirs) {
+            for (String n : names) {
+                Path rel = Paths.get(n);
+                Path dir = rel.getParent() == null ? d : d.resolve(rel.getParent());
+                String last = rel.getFileName().toString();
+                try (java.util.stream.Stream<Path> files = Files.list(dir)) {
+                    java.util.Optional<Path> m = files.filter(f -> f.getFileName().toString().equalsIgnoreCase(last)
+                            && Files.isRegularFile(f)).sorted().findFirst();
+                    if (m.isPresent()) return m.get();
+                } catch (IOException | RuntimeException e) {
+                    // not a directory, or not readable: the next one
+                }
+            }
+        }
+        return null;
     }
 
     /** the text of an include file that comes with plic (in plic.jar, pli/include/), or null */

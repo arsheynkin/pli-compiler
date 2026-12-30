@@ -105,6 +105,8 @@ final class Ast {
         final String op;
         final Expr l, r;
         Type operandType; // resolved: common type operands are converted to
+        /** resolved, for & | ^ with an operand that is not a bit string: the bit string each operand becomes */
+        Type lBits, rBits;
         /** made by the compiler (a DO loop's step): ORDINAL operands are taken as their values */
         boolean internal;
 
@@ -226,7 +228,7 @@ final class Ast {
         int line;
         /** a structure descriptor ENTRY(1, 2 FIXED, 2 CHAR(5)): the structure, as a declaration */
         DeclItem struct;
-        /** '*' in a GENERIC descriptor: any argument */
+        /** '*' in a GENERIC descriptor: any argument; '*' or nothing in an ENTRY: no descriptor for the parameter */
         boolean any;
     }
 

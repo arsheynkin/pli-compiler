@@ -72,12 +72,21 @@ final class Linker {
     static String readSource(Path p) throws IOException {
         byte[] b = Files.readAllBytes(p);
         try {
-            return StandardCharsets.UTF_8.newDecoder()
+            return endAtSub(StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
-                    .decode(java.nio.ByteBuffer.wrap(b)).toString();
+                    .decode(java.nio.ByteBuffer.wrap(b)).toString());
         } catch (CharacterCodingException e) {
-            return new String(b, StandardCharsets.ISO_8859_1);
+            return endAtSub(new String(b, StandardCharsets.ISO_8859_1));
         }
+    }
+
+    /**
+     * The text before its first Ctrl-Z ('1A'x): CP/M and DOS end a text file there, and fill the rest of its last
+     * record with more of them.
+     */
+    static String endAtSub(String text) {
+        int z = text.indexOf('\u001A');
+        return z < 0 ? text : text.substring(0, z);
     }
 
     /** Compile one source file. separate: part of a program of several units (MAIN optional). */
@@ -87,6 +96,7 @@ final class Linker {
 
     /** Compile one source file; dir: its directory (where %INCLUDE looks first), or null */
     Unit compileSource(String text, String fileName, Path dir, boolean separate) {
+        text = endAtSub(text);
         if (!(charset48 || Charset48.requested(text))) return compileSource(text, fileName, dir, separate, false);
         try {
             return compileSource(Charset48.convert(text), fileName, dir, separate, true);

@@ -108,6 +108,9 @@ final class Parser {
 
     // --------------------------------------------------------------- program
 
+    /** the warnings found while parsing (they go to the program) */
+    private final List<String> warnings = new ArrayList<>();
+
     Program parseProgram() {
         Program prog = new Program();
         while (peek().type != T.EOF) {
@@ -122,6 +125,7 @@ final class Parser {
             if (sqlUsed) ((ProcStmt) s).body.addAll(0, sqlDecls(s.line));
         }
         if (prog.procs.isEmpty()) throw new CompileError(1, "no procedure found");
+        prog.warnings.addAll(warnings);
         return prog;
     }
 
@@ -289,7 +293,36 @@ final class Parser {
         return s;
     }
 
+    /** the open DO groups, SELECT groups, BEGIN blocks and procedures, innermost last: for END label */
+    private final List<Group> groups = new ArrayList<>();
+    /** the labels of the statement being parsed */
+    private List<String> stmtLabels = List.of();
+
+    private record Group(List<String> labels, String kind, int line) {}
+
+    /**
+     * At END [label];, in the group g: does the END belong to a group around g instead? (END label ends every
+     * group up to the one with that label: g is ended too, and the END is left for the enclosing groups.)
+     */
+    private boolean endsOuter(Group g) {
+        int k = at("END") ? 1 : 0;
+        if (peek(k).type != T.IDENT || !peek(k + 1).is(";")) return false;
+        String l = peek(k).text;
+        if (g.labels.contains(l)) return false;
+        for (int i = groups.size() - 1; i >= 0; i--) {
+            Group o = groups.get(i);
+            if (o == g) continue;
+            if (o.labels.contains(l)) {
+                warnings.add("line " + peek().line + ": END " + l + " also ends the " + g.kind + " at line " + g.line
+                        + ", which has no END of its own");
+                return true;
+            }
+        }
+        return false;
+    }
+
     private Stmt parseUnlabeled(List<String> labels) {
+        stmtLabels = labels;
         Token t = peek();
         if (t.is(";")) {
             next();
@@ -367,8 +400,18 @@ final class Parser {
         return parseAssignment();
     }
 
-    /** Statements up to and including the matching END. */
-    private List<Stmt> parseBody() {
+    /** Statements up to and including the matching END (an END label of an enclosing group: not including it). */
+    private List<Stmt> parseBody(List<String> labels, String kind, int line) {
+        Group g = new Group(labels, kind, line);
+        groups.add(g);
+        try {
+            return parseBody(g);
+        } finally {
+            groups.remove(groups.size() - 1);
+        }
+    }
+
+    private List<Stmt> parseBody(Group g) {
         List<Stmt> body = new ArrayList<>();
         while (true) {
             Token t = peek();
@@ -387,6 +430,7 @@ final class Parser {
                 t = peek();
             }
             if (t.is("END") && (peek(1).is(";") || (peek(1).type == T.IDENT && peek(2).is(";")))) {
+                if (endsOuter(g)) return body;
                 next();
                 if (peek().type == T.IDENT) next();
                 expect(";");
@@ -442,7 +486,7 @@ final class Parser {
             }
         }
         expect(";");
-        ps.body = parseBody();
+        ps.body = parseBody(labels, "procedure " + ps.name, ps.line);
         ps.endLine = toks.get(p - 1).line;
         return ps;
     }
@@ -1148,8 +1192,13 @@ final class Parser {
                 l.add(d);
                 continue;
             }
-            if (at(",") || at(")")) throw err("empty parameter descriptors are not supported; give the parameter's attributes");
-            if (at("*")) throw err("'*' parameter descriptors are not supported; give the parameter's attributes, e.g. CHAR(8) OPTIONAL");
+            if (at("*") && (peek(1).is(",") || peek(1).is(")"))) next();
+            if (at(",") || at(")")) {
+                // ENTRY(CHAR(8), *) or ENTRY(CHAR(8), ): no descriptor, so the argument is passed as it is
+                d.any = true;
+                l.add(d);
+                continue;
+            }
             if (at("(")) d.dims = parseBounds();
             d.attrs = new Attrs();
             d.attrs.line = d.line;
@@ -1258,9 +1307,10 @@ final class Parser {
 
     private DoStmt parseDo() {
         DoStmt d = new DoStmt();
+        List<String> labels = stmtLabels;
         d.line = next().line;
         if (accept(";")) {
-            d.body = parseBody();
+            d.body = parseBody(labels, "DO group", d.line);
             return d;
         }
         d.iterative = true;
@@ -1274,7 +1324,7 @@ final class Parser {
             parseSpecs(d, ";");
         }
         expect(";");
-        d.body = parseBody();
+        d.body = parseBody(labels, "DO group", d.line);
         return d;
     }
 
@@ -1340,6 +1390,16 @@ final class Parser {
 
     private SelectStmt parseSelect() {
         SelectStmt s = new SelectStmt();
+        Group g = new Group(stmtLabels, "SELECT group", peek().line);
+        groups.add(g);
+        try {
+            return parseSelect(s, g);
+        } finally {
+            groups.remove(groups.size() - 1);
+        }
+    }
+
+    private SelectStmt parseSelect(SelectStmt s, Group g) {
         s.line = next().line;
         if (accept("(")) {
             s.subject = parseExpr();
@@ -1363,6 +1423,7 @@ final class Parser {
                 s.hasOtherwise = true;
                 s.otherwise = parseStatement();
             } else if (atKw("END")) {
+                if (endsOuter(g)) return s;
                 next();
                 if (peek().type == T.IDENT) next();
                 expect(";");
@@ -1374,11 +1435,12 @@ final class Parser {
     }
 
     private BeginStmt parseBegin() {
+        List<String> labels = stmtLabels;
         BeginStmt b = new BeginStmt();
         b.line = next().line;
         while (!at(";")) next(); // OPTIONS etc. ignored
         expect(";");
-        b.body = parseBody();
+        b.body = parseBody(labels, "BEGIN block", b.line);
         return b;
     }
 

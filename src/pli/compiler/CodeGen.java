@@ -1632,8 +1632,8 @@ final class CodeGen {
                 case "|":
                 case "^":
                     if (ot.kind == Kind.BIT) {
-                        genAs(x.l, ot);
-                        genAs(x.r, ot);
+                        genAs(x.l, x.lBits != null ? x.lBits : ot);
+                        genAs(x.r, x.rBits != null ? x.rBits : ot);
                         code.invokestatic(RT, x.op.equals("&") ? "bitAnd" : x.op.equals("|") ? "bitOr" : "bitXor", "(" + S + S + ")" + S);
                     } else {
                         cond(x.l);
@@ -1863,7 +1863,7 @@ final class CodeGen {
                     code.checkcast(JavaLink.internalName(c));
                     continue;
                 }
-                Type decl = p.checked ? p.params.get(first + i).type : a.type;
+                Type decl = p.checked && !p.params.get(first + i).noDesc ? p.params.get(first + i).type : a.type;
                 genAs(a, decl);
                 javaArg(decl, c);
             }
@@ -1914,7 +1914,7 @@ final class CodeGen {
         /** the object an instance method is called on, or whose field is used: of the member's class, and not null */
         private void genReceiver(Ref r, String what) {
             Expr a = r.args.get(0);
-            Type decl = r.proc.checked ? r.proc.params.get(0).type : a.type;
+            Type decl = r.proc.checked && !r.proc.params.get(0).noDesc ? r.proc.params.get(0).type : a.type;
             genAs(a, decl);
             String owner = r.jowner.replace('/', '.');
             if (!JavaLink.fits(owner, decl.javaClass())) castCheck(owner, what);

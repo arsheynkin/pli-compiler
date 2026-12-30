@@ -1,0 +1,14 @@
+/* END label ends every group up to the one with that label (IBM: "The END statement ends one or more blocks or groups") */
+MULTIPLE_CLOSURE: PROC OPTIONS(MAIN);
+  DCL (I, J) FIXED BIN;
+  OUTER: DO I = 1 TO 2;
+    DO J = 1 TO 2;
+      PUT SKIP LIST(I, J);
+  END OUTER;
+  S: SELECT (I);
+    WHEN (3) DO;
+       PUT SKIP LIST('three');
+  END S;
+  BEGIN;
+    PUT SKIP LIST('done');
+END MULTIPLE_CLOSURE;

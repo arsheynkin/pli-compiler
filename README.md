@@ -1050,7 +1050,8 @@ statements and rewrites the source text:
 * `%INCLUDE member;`, `%INCLUDE 'path/file.inc';`, `%INCLUDE SYSLIB(member);` and
   several at once separated by commas. `%XINCLUDE` includes a file only once.
 * **Where included files are found:** a member `NAME` is looked for as
-  `NAME.inc`, `.cpy`, `.mac`, `.pli` or `.pl1`, in lower case or as written. The
+  `NAME.inc`, `.cpy`, `.mac`, `.pli` or `.pl1`, in lower case or as written, and
+  then in any case (`%INCLUDE 'diomod.dcl'` finds `DIOMOD.DCL`). The
   search covers the including file's directory, then the `-I` directories. For
   `SYSLIB(NAME)`, a directory named by the environment variable `DD_SYSLIB` is
   searched first.
@@ -1174,7 +1175,8 @@ variables are set up before the main procedure starts.
 procedures. `M: PROC(PARM) OPTIONS(MAIN); DCL PARM CHAR(100) VARYING;` gets the
 command line (`plic -r m.pli -- a b` gives `'a b'`). Also `RECURSIVE`, `RETURNS(...)`, parameters including `(*)` array bounds and
 `CHAR(*)`, `BEGIN` blocks, and labels. A parenthesized argument, as in `CALL P((X))`, is
-passed as a dummy (a copy).
+passed as a dummy (a copy). A source file can have CR LF line ends, and a Ctrl-Z
+(`'1A'x`) ends it, as in CP/M and DOS files.
 
 **Data:** `FIXED BINARY(p)`, `FIXED DECIMAL(p,q)` (exact, using BigDecimal), `FLOAT
 DECIMAL/BINARY(p)`, `CHARACTER(n) [VARYING | VARYINGZ]`, `WIDECHAR(n)`, `UCHAR(n)`, `GRAPHIC(n)`,
@@ -1183,7 +1185,8 @@ dimensions and bounds `(lo:hi)`. Bounds can be expressions for automatic arrays.
 Structures can be nested (`DCL 1 A, 2 B, 3 C ...`) and members can be named with full
 or partial qualification. Also supported: `INITIAL` with repetition factors (`(5)0`,
 `(*)'1'B`, `(N-1)0` with a constant expression), `STATIC`, `CONTROLLED`, `BASED`, factored declarations `DCL (A,B) FIXED`, the PL/I default
-attributes (`FIXED` alone means `FIXED DEC(5)`), and implicit declaration (names
+attributes (`FIXED` alone means `FIXED DEC(5)`, and a scale factor means `FIXED`:
+`DEC(7,2)` is `FIXED DEC(7,2)`), and implicit declaration (names
 starting I–N are `FIXED BIN(15)`, others `FLOAT DEC(6)`, with a warning).
 
 **More declarations and statements:**
@@ -1252,6 +1255,8 @@ variable.
 * String overlay: a `CHAR` or `BIT` item, or an array of them, on a `CHAR` or `BIT`
   string that is not `VARYING`, from `POSITION(n)`:
   `DCL MONTH CHAR(2) DEFINED DATE POSITION(5);` or `DCL DIGITS(8) CHAR(1) DEFINED DATE;`.
+  A `CHAR` item (not `VARYING`) can also overlay the storage of a structure:
+  `DCL WHOLE CHAR(80) DEFINED RECORD;`.
 * A structure `DEFINED` on a structure, with matching members, which are paired by
   position.
 
@@ -1315,13 +1320,19 @@ expression.
 * `GENERIC`: `DCL SHOW GENERIC (SHOWN WHEN (FIXED BIN), SHOWC WHEN (CHAR), SHOWX
   OTHERWISE);`. The older `ENTRY(...)` form also works. The first alternative whose
   descriptors match the arguments is called. `*` matches any argument.
+* In an `ENTRY` declaration, a parameter can be given no descriptor, with `*` or
+  nothing: `DCL P ENTRY(FIXED BIN(31), *, , CHAR(8));`. That argument is passed as it
+  is, so it must match the parameter.
 
 **Statements:** assignment, including multiple targets `A, B = 0`, compound forms
 `+= -= *= /= ||=`, whole-array assignment `A = 0` and `A = B`, and the `SUBSTR`
-pseudovariable. Also `IF/THEN/ELSE`, and `DO` in all these forms: plain, `WHILE`,
+pseudovariable. `STRING(S) = v` gives each member of a structure of `CHAR` and
+`PICTURE` members (or of `BIT` members) its piece of `v`; a `PICTURE` member's piece
+must fit its picture. Also `IF/THEN/ELSE`, and `DO` in all these forms: plain, `WHILE`,
 `UNTIL`, `TO/BY` with any sign of `BY`, `REPEAT` (`DO K = 1 REPEAT K*2 WHILE(K < 100)`),
 lists of specifications (`DO I = 1, 3, 5 TO 9, 20`, also in data lists), `DO I = e;` (runs
-once), `FOREVER`, and labelled loops. Then
+once), `FOREVER`, and labelled loops. `END label;` also ends the groups inside the one with
+that label that have no `END` of their own (with a warning). Then
 `LEAVE`/`ITERATE` with or without a label, `SELECT/WHEN/OTHERWISE` with or without a
 subject, `CALL`, `RETURN`, `GO TO`, `STOP`, `EXIT`, `ON` / `REVERT` / `SIGNAL`, `ASSERT`,
 `PUT`, `GET`, `OPEN`, `CLOSE`, `READ`, `WRITE`, `REWRITE`, `DELETE`, `LOCATE`,
@@ -1379,6 +1390,9 @@ subject, `CALL`, `RETURN`, `GO TO`, `STOP`, `EXIT`, `ON` / `REVERT` / `SIGNAL`, 
 
 **Operators:** `** prefix+ prefix- ^ * / + - || = ^= < > <= >= ^< ^> & | ^`, with PL/I
 precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Comparisons pad CHAR with blanks and BIT with zeros.
+`&`, `|` and `^` on a number or a `CHAR` string first convert it to a bit string, as
+`BIT(x)` does, so `A & M` with `A` and `M` `FIXED BIN(16)` works on their 16 bits. (A
+decimal constant becomes a short bit string: `'1'B & 1` is `'0'B`, as in IBM PL/I.)
 
 **Stream I/O:**
 * `PUT [SKIP[(n)]] [PAGE] LIST(...)`, using PL/I tab stops every 24 columns.
@@ -1413,7 +1427,8 @@ precedence. Infix `^` (or `¬`) is exclusive or, with the priority of `|`. Compa
 * File constants and `FILE VARIABLE`s with the attributes `STREAM RECORD INPUT
   OUTPUT UPDATE PRINT SEQUENTIAL DIRECT KEYED ENVIRONMENT(...)`.
 * `OPEN FILE(f) [attributes] TITLE('path') LINESIZE(n) PAGESIZE(n)`. With no
-  `TITLE`, the path is `$DD_NAME`, or else the file name in lower case. A file is
+  `TITLE`, the path is `$DD_NAME`, or else the file name in lower case (or, for
+  input, as written, if only `NAME` exists). A file is
   opened implicitly by its first `GET`, `PUT`, `READ` or `WRITE`. `CLOSE` closes it,
   and so does the end of the program.
 * Stream files: `PUT/GET FILE(f)` with every form above. `PUT LIST` to a file that is

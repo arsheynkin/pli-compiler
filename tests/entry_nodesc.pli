@@ -1,0 +1,21 @@
+/* parameter descriptors left out, with * or nothing: those arguments are passed as they are */
+ENTRY_NODESC: PROC OPTIONS(MAIN);
+  DCL P ENTRY(FIXED BIN(31), *, , FLOAT BIN(53));
+  DCL Q ENTRY(*) VARIABLE;
+  DCL X CHAR(3) INIT('abc');
+  DCL 1 S, 2 A FIXED BIN(31) INIT(7), 2 B CHAR(2) INIT('st');
+  DCL SQRTJ ENTRY(*) RETURNS(FLOAT BIN(53)) OPTIONS(JAVA) EXTERNAL('java.lang.Math.sqrt');
+  CALL P(5, X, S, 2);
+  Q = R;
+  CALL Q(X);
+  PUT SKIP LIST(SQRTJ(16e0));
+  R: PROC(C);
+    DCL C CHAR(3);
+    PUT SKIP LIST('R got', C);
+  END R;
+END ENTRY_NODESC;
+P: PROC(A, B, T, F);
+  DCL A FIXED BIN(31), B CHAR(3), F FLOAT BIN(53);
+  DCL 1 T, 2 A FIXED BIN(31), 2 B CHAR(2);
+  PUT SKIP LIST(A, B, T.A, T.B, F);
+END P;

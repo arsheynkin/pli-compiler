@@ -79,6 +79,8 @@ final class Symbols {
         boolean jsonOmit;
         /** OPTIONAL parameter: its argument may be omitted, and then its storage is null */
         boolean optional;
+        /** a parameter of an ENTRY declaration whose descriptor is '*' or empty: its argument is passed as it is */
+        boolean noDesc;
         /** DIMACROSS (a structure); LIST (the last parameter); OFFSET LOCATES: the hidden BASED variable, the area */
         boolean dimacross, list;
         String locatesName;

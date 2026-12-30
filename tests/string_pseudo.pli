@@ -1,0 +1,29 @@
+/* the STRING pseudovariable: STRING(s) = v gives each member of s its piece of v */
+STRING_PSEUDO: PROC OPTIONS(MAIN);
+  DCL 1 STAMP,
+        2 YEAR  PIC '9999',
+        2 MONTH CHAR(2),
+        2 DAY   PIC '99',
+        2 REST  CHAR(9);
+  DCL 1 FLAGS, 2 A BIT(3), 2 B BIT(5);
+  DCL 1 T(3), 2 K CHAR(2), 2 V PIC '999';
+  DCL S CHAR(6);
+  DCL I FIXED BIN;
+  STRING(STAMP) = '20261230114530123';
+  PUT SKIP LIST(YEAR, MONTH, DAY, REST);
+  PUT SKIP LIST(YEAR + 1);
+  STRING(STAMP) = '20270115';           /* padded with blanks */
+  PUT SKIP LIST('[' || STRING(STAMP) || ']');
+  STRING(STAMP) = REVERSE('19991231');  /* any CHARACTER expression */
+  PUT SKIP LIST(MONTH, REST);
+  STRING(FLAGS) = '10110001'B;
+  PUT SKIP LIST(A, B);
+  DO I = 1 TO 3;
+    STRING(T(I)) = 'k' || TRIM(I) || '00' || TRIM(I);
+  END;
+  PUT SKIP LIST(K(2), V(2), V(1) + V(3));
+  STRING(S) = 'abcdefgh';               /* a string: plain assignment */
+  PUT SKIP LIST(S);
+  STRING(STAMP) = STRING(STAMP);
+  PUT SKIP LIST(STRING(STAMP));
+END STRING_PSEUDO;

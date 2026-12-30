@@ -250,6 +250,9 @@ public final class PFile {
                 openNet(t);
             } else {
                 path = Paths.get(t);
+                if (titleOpt == null && !(RTX.env("DD_" + name) != null && !RTX.env("DD_" + name).isEmpty())
+                        && !is(OUTPUT) && !Files.exists(path) && Files.exists(Paths.get(name)))
+                    path = Paths.get(name); // no TITLE: the file named as the file is ('CUSTFILE'), when there is no 'custfile'
                 if (is(STREAM)) openStream();
                 else openRecord();
             }

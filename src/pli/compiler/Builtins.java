@@ -1088,12 +1088,7 @@ final class Builtins {
                 return Type.CHARVAR;
             case "BIT": {
                 if (a.size() > 1) return Type.bit(needConst(r, 1));
-                Type x = t.get(0);
-                if (x.kind == Kind.BIN) return Type.bit(x.decimalBase ? Math.min(63, (int) Math.ceil(x.prec * 3.32)) : x.prec);
-                if (x.kind == Kind.DEC) return Type.bit(Math.min(63, (int) Math.ceil(Math.max(1, x.prec - Math.max(0, x.scale)) * 3.32)));
-                if (x.kind == Kind.BOOL) return Type.bit(1);
-                if (x.kind == Kind.BIT) return x;
-                return Type.bit(-1);
+                return Resolver.bitsOf(t.get(0));
             }
             case "LENGTH":
                 if (!t.get(0).isString() && t.get(0).kind != Kind.BOOL)

@@ -1,0 +1,13 @@
+/* a CHARACTER string DEFINED on a structure: it overlays the characters of the structure (from POSITION) */
+DEFINED_STRUCT: PROC OPTIONS(MAIN);
+  DCL 1 R, 2 C CHAR(2), 2 P PIC '999', 2 F CHAR(3);
+  DCL ALL CHAR(8) DEFINED R;
+  DCL ONE CHAR(1) DEFINED R;
+  DCL MID CHAR(3) DEFINED R POSITION(3);
+  DCL CH(8) CHAR(1) DEFINED R;
+  ALL = 'ab123xyz';
+  PUT SKIP LIST(C, P + 1, F, ONE, MID, CH(8));
+  MID = '987';
+  CH(1) = 'Q';
+  PUT SKIP LIST(ALL, P);
+END DEFINED_STRUCT;
