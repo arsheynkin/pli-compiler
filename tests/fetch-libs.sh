@@ -3,10 +3,12 @@
 # Without them, tests/run.sh skips those tests.
 cd "$(dirname "$0")"
 set -e
+# the SHA-1 of a file (macOS has shasum, not sha1sum)
+sha1() { if command -v sha1sum >/dev/null 2>&1; then sha1sum "$1"; else shasum -a 1 "$1"; fi | cut -d' ' -f1; }
 fetch() { # fetch FILE URL SHA1
-    if [ -f "$1" ] && [ "$(sha1sum "$1" | cut -d' ' -f1)" = "$3" ]; then return; fi
+    if [ -f "$1" ] && [ "$(sha1 "$1")" = "$3" ]; then return; fi
     curl -sfL -o "$1.part" "$2"
-    if [ "$(sha1sum "$1.part" | cut -d' ' -f1)" != "$3" ]; then
+    if [ "$(sha1 "$1.part")" != "$3" ]; then
         rm -f "$1.part"
         echo "fetch-libs: $1 from $2 does not have the expected SHA-1" >&2
         exit 1

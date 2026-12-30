@@ -30,6 +30,8 @@ for src in *.pli; do
     [ -f "$name.in" ] && input="$name.in"
     extra=""
     [ -f "$name.args" ] && extra=$(cat "$name.args")
+    # a class path is written with ':' in NAME.args; Windows separates its parts with ';'
+    case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) extra=$(printf '%s' "$extra" | sed 's/:/;/g') ;; esac
     # shellcheck disable=SC2086
     actual=$($PLIC -r "$src" $extra < "$input" 2>&1; echo "[exit $?]")
     rm -f ./*.tmp
