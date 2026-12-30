@@ -88,6 +88,7 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        pli.runtime.LfStream.install(false); // messages end lines with '\n' on Windows too
         String out = null, classDir = null;
         boolean run = false, quiet = false, objOnly = false;
         List<String> inputs = new ArrayList<>();

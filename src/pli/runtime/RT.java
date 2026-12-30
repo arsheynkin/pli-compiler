@@ -83,7 +83,8 @@ public final class RT {
         mainArgs = args == null ? new String[0] : args;
         prog = cls;
         mainName = name;
-        out = new PrintStream(new BufferedOutputStream(new FileOutputStream(FileDescriptor.out), 1 << 16),
+        LfStream.install(true); // messages end lines with '\n' on Windows too
+        out = new LfStream(new BufferedOutputStream(new FileOutputStream(FileDescriptor.out), 1 << 16),
                 false, StandardCharsets.UTF_8);
         // Java methods the program calls (OPTIONS(JAVA)) print through the same buffer, so in order
         System.setOut(out);

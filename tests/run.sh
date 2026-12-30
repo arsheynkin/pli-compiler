@@ -12,6 +12,9 @@ cd "$(dirname "$0")"
 unset DISPLAY WAYLAND_DISPLAY
 PLIC="${PLIC:-../plic}"   # PLIC=... runs the tests with another launcher
 pass=0; fail=0; skip=0
+# a test that hangs fails after 2 minutes (where there is a timeout command: not on macOS)
+LIMIT=""
+command -v timeout >/dev/null 2>&1 && LIMIT="timeout 120"
 # the Java classes that tests call through OPTIONS(JAVA) (javacall.args: -cp java)
 if command -v javac >/dev/null 2>&1; then javac -cp ../plic.jar -d java java/*/*.java
 else java -m jdk.compiler/com.sun.tools.javac.Main -cp ../plic.jar -d java java/*/*.java; fi || exit 2
@@ -33,7 +36,7 @@ for src in *.pli; do
     # a class path is written with ':' in NAME.args; Windows separates its parts with ';'
     case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) extra=$(printf '%s' "$extra" | sed 's/:/;/g') ;; esac
     # shellcheck disable=SC2086
-    actual=$($PLIC -r "$src" $extra < "$input" 2>&1; echo "[exit $?]")
+    actual=$($LIMIT $PLIC -r "$src" $extra < "$input" 2>&1; echo "[exit $?]")
     rm -f ./*.tmp
     if [ "$1" = "--update" ]; then
         printf '%s\n' "$actual" > "$name.out"

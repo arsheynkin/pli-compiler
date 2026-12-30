@@ -73,7 +73,7 @@
    ev = nullentry();
    entryaddr(ev) = ep;
    call ev(42);
-   put skip list(system('echo from the shell; exit 3'), system('exit 0'));
+   put skip list(system('echo from the shell&& exit 3'), system('exit 0'));
    /* sorting with a compare function */
    dcl names(5) char(6) init('pear', 'Apple', 'fig', 'banana', 'Cherry');
    call quicksortx(names, cmpci);
