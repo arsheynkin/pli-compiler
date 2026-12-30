@@ -1,11 +1,17 @@
 name: playground
 
-# Publishes the browser playground (playground/) on GitHub Pages, built from a release tag,
-# so the page runs the released compiler. It can also be started by hand.
+# Publishes the browser playground (playground/) and the API documentation (javadoc.sh, at /api/)
+# on GitHub Pages, built from a release tag, so the page runs the released compiler. It can also be
+# started by hand, with the tag to publish.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      ref:
+        description: 'The release tag to publish (such as v0.8.1); empty: the commit the workflow runs on'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -21,16 +27,35 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check out the release to publish
+        if: inputs.ref != ''
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          path: release
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Build plic.jar
-        run: ./build.sh
-
-      - name: Build the playground
-        run: playground/build.sh _site
+      - name: Build plic.jar, the playground and the API documentation
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          site=$PWD/_site
+          dir=.
+          if [ -n "$REF" ]; then
+            # an older release may not have javadoc.sh: this commit's is used
+            dir=release
+            cp javadoc.sh release/
+            mkdir -p release/tools && cp tools/JavadocSource.java release/tools/
+          fi
+          cd "$dir"
+          ./build.sh
+          playground/build.sh "$site"
+          ./javadoc.sh
+          cp -r build/javadoc "$site/api"
 
       - uses: actions/configure-pages@v6
 

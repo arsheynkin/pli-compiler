@@ -10,6 +10,9 @@ ROSETTA=0 tests/run.sh          # the same, without the Rosetta Code programs
 ./javadoc.sh                    # the API documentation from the source comments: build/javadoc/index.html
 ```
 
+The API documentation of the latest release is published with the playground:
+[arsheynkin.github.io/pli-compiler/api](https://arsheynkin.github.io/pli-compiler/api/).
+
 Each `tests/NAME.pli` is compiled and run, and its output, messages and exit code are compared with
 `tests/NAME.out`. `tests/run.sh --update` records new expected output. The comments at the top of
 `tests/run.sh` list the other files a test can have (`NAME.in`, `NAME.args`, `NAME.needs`).
@@ -63,5 +66,5 @@ Code's (GNU FDL 1.3).
 The `release` workflow builds `plic.jar` and checks that the tag matches `plic --version`.
 It takes the release notes from the version's section of `CHANGELOG.md`, and stops if there
 is none. It then runs the tests, packages the release with `./dist.sh` and publishes it on GitHub.
-The `playground` workflow publishes the playground for the same tag.
+The `playground` workflow publishes the playground and the API documentation for the same tag.
 `./dist.sh` also works locally; it writes the packages to `dist/`.

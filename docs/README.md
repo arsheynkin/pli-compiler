@@ -15,5 +15,6 @@ The manual of [plic](../README.md), a PL/I compiler for the JVM.
 | [HTTP, JSON, XML and sorting](libraries.md) | PLIHTTP, the JSON and XML built-ins, PLISRTA to PLISRTD |
 | [Compatibility with IBM PL/I](../COMPATIBILITY.md) | what differs from IBM Enterprise PL/I for z/OS |
 | [Developing plic](development.md) | building, the tests, how the compiler works, making a release |
+| [API documentation](https://arsheynkin.github.io/pli-compiler/api/) | the Java packages of the compiler, runtime and IDE, from their comments |
 | [Changes in each version](../CHANGELOG.md) | the changelog |
 | [Contributing](../CONTRIBUTING.md) | reporting problems, and sending changes |
