@@ -51,7 +51,8 @@ Each [release](https://github.com/arsheynkin/pli-compiler/releases) has:
   `java -cp plic.jar pli.ide.Ide` starts the IDE.
 * `SHA256SUMS`, to check the downloads.
 
-All you need is Java 17 or later. The Windows launchers have not been tested yet.
+All you need is Java 17 or later. `plic.cmd` is tested on Windows in CI; `pli-ide.cmd`
+has not been tested on Windows yet.
 On Linux, `./install-desktop.sh` adds the IDE to the desktop's application menu.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
