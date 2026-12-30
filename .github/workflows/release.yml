@@ -32,6 +32,16 @@ jobs:
             exit 1
           fi
 
+      - name: Take the release notes from CHANGELOG.md
+        # the section "## <version> — <date>", up to the next "## "; a version without one is not released
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v h="## $v " 'index($0, h) == 1 { p = 1; next } /^## / { if (p) exit } p' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no section '## $v — date' for $GITHUB_REF_NAME"
+            exit 1
+          fi
+
       - name: Fetch the test libraries (H2 for the database tests)
         run: tests/fetch-libs.sh
 
@@ -50,5 +60,6 @@ jobs:
           pre=; case "$v" in 0.*) pre=--prerelease;; esac
           gh release create "$GITHUB_REF_NAME" $pre \
             --title "plic $v" \
+            --notes-file notes.md \
             --generate-notes \
             dist/plic-$v.zip dist/plic-$v.tar.gz dist/plic.jar dist/SHA256SUMS
