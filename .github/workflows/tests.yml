@@ -50,7 +50,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # macOS on Intel: in December 2026 jobs for the arm64 runners (macos-latest) were often cancelled
+        # for lack of runners. GitHub keeps the macos-15-intel image until fall 2027.
+        os: [windows-latest, macos-15-intel]
     defaults:
       run:
         # the build and the tests are sh scripts; on Windows, Git Bash runs them
