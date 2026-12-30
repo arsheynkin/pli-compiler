@@ -83,3 +83,36 @@ jobs:
 
       - name: Run the regression tests
         run: tests/run.sh
+
+      # The tests run plic with java -jar; this runs it the way Windows users do, through
+      # plic.cmd in cmd.exe, from a folder with a space in its name.
+      - name: Test the Windows launcher (plic.cmd)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set "D=%RUNNER_TEMP%\plic dir"
+          mkdir "%D%"
+          copy plic.cmd "%D%" >nul
+          copy plic.jar "%D%" >nul
+          call "%D%\plic.cmd" --version > out.txt
+          if errorlevel 1 exit /b 1
+          findstr /L /C:"0." out.txt || exit /b 1
+          rem compile to a jar in the folder with the space, and run it with java
+          call "%D%\plic.cmd" -o "%D%\hello.jar" examples\hello.pli
+          if errorlevel 1 exit /b 1
+          java -jar "%D%\hello.jar" > out.txt
+          findstr /L /C:"Hello, World!" out.txt || exit /b 1
+          rem program arguments, one of them quoted with a space
+          call "%D%\plic.cmd" -r tests\mainparm.pli -- "two words" three > out.txt
+          if errorlevel 1 exit /b 1
+          type out.txt
+          findstr /L /C:"[two words three]" out.txt || exit /b 1
+          rem standard input, and the program's exit code (3: an error condition)
+          call "%D%\plic.cmd" -r tests\average.pli < tests\average.in > out.txt 2>&1
+          if not "%ERRORLEVEL%"=="3" (echo expected exit code 3, got %ERRORLEVEL% & exit /b 1)
+          findstr /L /C:"cannot convert 'Rainfall'" out.txt || exit /b 1
+          rem a compile error gives exit code 1
+          call "%D%\plic.cmd" tests\err_based.pli > out.txt 2>&1
+          if not "%ERRORLEVEL%"=="1" (echo expected exit code 1, got %ERRORLEVEL% & exit /b 1)
+          findstr /L /C:"error:" out.txt || exit /b 1
+          echo plic.cmd works
