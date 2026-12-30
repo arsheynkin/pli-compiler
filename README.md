@@ -270,7 +270,7 @@ The IDE has these features:
   the program and shows where each external procedure was found. The list is saved
   next to the program as `NAME.deps`, so `plic` uses it too (see below). An error in a
   dependency can be clicked to open that file at the line.
-* **Examples** opens 44 bundled programs (see `examples/`), and **Help ▸ Quick
+* **Examples** opens 49 bundled programs (see `examples/`), and **Help ▸ Quick
   Reference** (F1) summarises the language.
 * **Help ▸ Built-in Functions** (Shift+F1) describes all 323 built-in functions,
   subroutines and pseudovariables by category, with their arguments and, for about
@@ -398,6 +398,13 @@ plic -cp classes:lib/util.jar -r prog.pli
   a `HANDLE JAVA` (see [Java objects](#java-objects)), or taken as its `toString()`
   by a `CHARACTER` result (`null` gives the null string). Without `RETURNS`, the
   entry can only be `CALL`ed, and a result is ignored.
+* **Pointers.** A `POINTER` is passed to a parameter of class `Object` as it is, and
+  `NULL()` as `null`. Java can keep it, in a map or a list say, and give it back:
+  `RETURNS(POINTER)` takes an `Object` result, and a PL/I procedure given to Java as a
+  callback can have a `POINTER` parameter. Java cannot look into the storage it points
+  to, and the pointer is no machine address, so it means nothing outside the program.
+  A result that is not a pointer the program gave Java (a `String` Java made, say)
+  raises `ERROR`. `examples/javaptr.pli` indexes PL/I structures in a `TreeMap`.
 * **Arrays** are passed by reference, so changes the method makes are seen by the
   program. A `FIXED BINARY` array is a `long[]`, `FLOAT` is `double[]`,
   `FIXED DECIMAL` is `BigDecimal[]`, and `CHARACTER` is `String[]` (or `Object[]`).
@@ -410,7 +417,7 @@ plic -cp classes:lib/util.jar -r prog.pli
 * **Running a jar.** A jar that `plic` writes lists the `-cp` entries in its
   manifest's `Class-Path`, as absolute locations. `java -jar prog.jar` finds them
   there.
-* **Not supported:** passing structures, entries, pointers or areas; varargs methods
+* **Not supported:** passing structures, entries or areas; varargs methods
   (unless the varargs array is passed whole); static methods of interfaces (such as
   `List.of`: wrap them in a static method of a class); using the entry as an
   `ENTRY` value.
@@ -657,8 +664,10 @@ EXEC SQL COMMIT;
     and `FETCH BEFORE` or `AFTER` to move without reading a row.
   * Positioned changes: `UPDATE t SET col = value, ... WHERE CURRENT OF c` and `DELETE
     FROM t WHERE CURRENT OF c`, for a cursor whose `SELECT` ends `FOR UPDATE [OF ...]`.
-    The row is changed through the cursor (a JDBC updatable result set), so a value is a
-    host variable, a constant or `NULL`, not an SQL expression.
+    The row is changed through the cursor (a JDBC updatable result set). A value is a
+    host variable, a constant, `NULL` or an SQL expression, such as `n * 2 + :x` or
+    `UPPER(name)`. The database works out an expression (as `VALUES`), with the row's
+    values for the names of the cursor's columns.
   * `CALL proc(...)`: the host variables that the database says are `OUT` or `INOUT`
     parameters get their values back, with indicators for `NULL`.
   * `COMMIT` and `ROLLBACK`.
@@ -669,7 +678,19 @@ EXEC SQL COMMIT;
     * `DESCRIBE s INTO :sqlda` and `PREPARE s INTO :sqlda FROM :text` set `SQLD` and each
       column's `SQLTYPE`, `SQLLEN` and `SQLNAME`, with DB2's codes (496 `INTEGER`, 449 a
       `VARCHAR` that can be `NULL`, 484 `DECIMAL` with `SQLLEN` = precision * 256 +
-      scale, ...). If `SQLN` is too small, only `SQLD` is set and SQLCODE is +236.
+      scale, 404, 408 and 412 `BLOB`, `CLOB` and `DBCLOB`, 996 `DECFLOAT`, ...). If `SQLN`
+      is too small, only `SQLD` is set and SQLCODE is +236.
+    * **The extended SQLDA** (`SQLVAR2`) is for LOBs. The program asks for it with
+      `SQLN` at least twice the number of columns and `SQLDOUBLED` ('2') in byte 7 of
+      `SQLDAID`. Then `SQLVAR2(SQLD + k)`, in `SQLDA2` (declared by `INCLUDE SQLDA`), has
+      `SQLLONGL`, the length of LOB column `k`. Without it, a statement with LOB columns
+      gets only `SQLD`, and SQLCODE +238.
+    * **A LOB's `SQLDATA`** points to DB2's LOB structure: a `FIXED BIN(31)` length, then
+      the data (`CHAR` for `BLOB` and `CLOB`, `WIDECHAR` for `DBCLOB`). `SQLLONGL` is how
+      much it holds, in bytes (characters for `DBCLOB`): `FETCH` cuts a longer value to it,
+      and on input a longer length is SQLCODE -311.
+    * **A `DECFLOAT`'s `SQLDATA`** (`SQLLEN` 8 or 16) points to a `FLOAT DEC(16)` or
+      `FLOAT DEC(34)`, which are binary floating point here, so about 16 digits are kept.
     * `DESCRIBE INPUT s INTO :sqlda` describes the `?` parameters.
     * `FETCH c USING DESCRIPTOR :sqlda` stores each column, in DB2's form for its
       `SQLTYPE`, where `SQLDATA` points, and its indicator where `SQLIND` points.
@@ -695,7 +716,9 @@ EXEC SQL COMMIT;
     -501 and -502 (a cursor that is not open, or already open), -508 and -510 (`WHERE
     CURRENT OF` a cursor that is not on a row, or not `FOR UPDATE`), -518 (a statement
     that is not prepared), -804 (an SQLDA with no `SQLDATA` or an `SQLTYPE` that is not
-    supported), +236 (an SQLDA too small), and -842, -843 and -900 for connections.
+    supported, or a LOB without the extended SQLDA), -311 (a LOB longer than its
+    `SQLLONGL`), +236 and +238 (an SQLDA too small, or not doubled for LOBs), and -842,
+    -843 and -900 for connections.
   * Other errors give the database's error code, made negative.
   * SQLSTATE, SQLERRM and SQLERRD(3), the rows changed, are set too.
 * **The connection** is made by `CONNECT TO :url [USER :u USING :p]`. Without one, it is
@@ -709,10 +732,13 @@ EXEC SQL COMMIT;
     one. `DISCONNECT` or `RELEASE` with `name`, `CURRENT` or `ALL` ends one or all.
     `COMMIT` and `ROLLBACK` apply to every connection. A `CONNECT` without `AS`
     replaces the current connection, as before.
-* **Not supported:** LOB types (`BLOB`, `CLOB`, `DBCLOB`) and `DECFLOAT` in an SQLDA.
+* **Not supported:** LOB host variables (`SQL TYPE IS CLOB(n)`) and LOB locators; use an
+  SQLDA, or a `CHAR` or `VARCHAR` host variable for a `CLOB` that fits.
 
-`tests/sql_h2.pli`, `tests/sql_more.pli`, `tests/sql_cursors.pli` and
-`tests/sql_sqlda.pli` run against H2, and
+`examples/embeddedsql.pli` (host variables, cursors, `WHERE CURRENT OF`, `ROLLBACK`) and
+`examples/dynsql.pli` (an SQLDA that prints any query) are longer examples.
+`tests/sql_h2.pli`, `tests/sql_more.pli`, `tests/sql_cursors.pli`, `tests/sql_sqlda.pli`
+and `tests/sql_lob.pli` run against H2, and
 `tests/sql_derby.pli` against Apache Derby, for stored procedures with `OUT` parameters.
 
 ### HTTP and REST (PLIHTTP)
@@ -1505,6 +1531,9 @@ pseudovariable works on `CHAR` and `BIT` strings. Also:
   * The addresses are numbers that `plic` gives the storage, not machine addresses.
     They are valid only while the program runs. As on IBM, a pointer in a record from
     another run cannot be used, and `ERROR` is raised if it is.
+  * `examples/pointers.pli` walks a buffer with `P + n`, keeps a linked list inside a
+    `CHAR` buffer, and has a printf-like `LIST` procedure. `examples/builtins.pli` tours
+    the date, bit, search and editing built-ins.
 * **Strings:** `STRING`, `SEARCH`, `SEARCHR`, `TALLY`, `HIGH`, `LOW`, `COLLATE`,
   `RANK`, `BYTE` (also `CHARVAL`), `BOOL`, `WIDECHAR`, `GRAPHIC`, `SCRUBOUT(s, chars
   [, n])` (removes `chars` from position `n` on), `REPLACEBY2(s, pairs, chars)`,

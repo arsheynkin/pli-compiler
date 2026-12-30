@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 169 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 176 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -183,9 +183,10 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 * Host variables are found by name, as IBM's preprocessor finds them, so a host
   structure must be declared before the statement that uses it.
 * **Positioned `UPDATE` changes the row through the cursor** (a JDBC updatable result
-  set), not by sending the statement: a column can be set to a host variable, a
-  constant or `NULL`, but not to an SQL expression such as `n + 1`. The cursor must be
-  declared `FOR UPDATE`, and the database must allow the query to be updatable (for
+  set), not by sending the statement. An SQL expression such as `n + 1` is worked out
+  first, as `VALUES (...)`, with the cursor's row giving the values of its columns, so
+  an expression can name only the columns the cursor's `SELECT` gives. The cursor must
+  be declared `FOR UPDATE`, and the database must allow the query to be updatable (for
   most, one table and its key).
 * **A scrollable cursor is insensitive**: `SENSITIVE` is accepted, but the cursor does not
   see changes made after it was opened.
@@ -197,6 +198,11 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
   parameter can be `NULL` gives an odd `SQLTYPE` for it.
 * **The SQLDA is 16 + 52 bytes per `SQLVAR`**, as `SQLDABC` says, because a pointer is 8
   bytes here. With `--map=ibm` it is 16 + 44, as on z/OS.
+* **`SQLDA2` is laid over the SQLDA member by member**, not byte by byte, so its
+  `SQLVAR2(i)` holds what `SQLVAR(i)` does in the same order. It has one more member than
+  IBM's, `SQLRSVDP POINTER` after `SQLDATAL`, and is 4 or 8 bytes longer per entry.
+* **`DECFLOAT` is binary floating point here**: an SQLDA's `DECFLOAT` (`SQLTYPE` 996) is
+  stored as a `FLOAT DEC(16)` or `FLOAT DEC(34)`, which keep about 16 digits.
 * **Several connections** follow DB2's type 2 rules, with ANSI's `CONNECT TO ... AS name`
   to name them (a DB2 location name is a URL here). `RELEASE` ends a connection at once,
   after committing it, not at the next `COMMIT`.
@@ -204,8 +210,8 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 ## Not supported
 
 * **Embedded statements:** `EXEC CICS` and `EXEC DLI`.
-* **In `EXEC SQL`:** LOB types (`BLOB`, `CLOB`, `DBCLOB`) and `DECFLOAT` in an SQLDA, and
-  the extended SQLDA (`SQLVAR2`, a doubled `SQLN`).
+* **In `EXEC SQL`:** LOB host variables (`SQL TYPE IS BLOB(n)`, ...) and LOB locators,
+  and distinct types (`SQLTNAME` is always empty).
 * **IBM services:** `PLITDLI` and `CEETDLI`, and
   Language Environment callable services (`CEE...`). `PLIDUMP` writes only a
   traceback of the active procedures.

@@ -1,0 +1,38 @@
+/* pointers in OPTIONS(JAVA) calls: Java keeps them as objects (Object) and gives them back; NULL is null */
+JAVAPTR: PROC OPTIONS(MAIN);
+  DCL PUT_ ENTRY(CHAR(*), POINTER) OPTIONS(JAVA) EXT('plitest.Keep.put');
+  DCL GET_ ENTRY(CHAR(*)) RETURNS(POINTER) OPTIONS(JAVA) EXT('plitest.Keep.get');
+  DCL ISNULL ENTRY(POINTER) RETURNS(BIT(1)) OPTIONS(JAVA) EXT('plitest.Keep.isNull');
+  DCL SAME ENTRY(POINTER) RETURNS(POINTER) OPTIONS(JAVA) EXT('plitest.Keep.same');
+  DCL ADD ENTRY(POINTER) OPTIONS(JAVA) EXT('plitest.Keep.add');
+  DCL EACH ENTRY(ENTRY(POINTER)) OPTIONS(JAVA) EXT('plitest.Keep.each');
+  DCL NOTPTR ENTRY RETURNS(POINTER) OPTIONS(JAVA) EXT('plitest.Keep.notPointer');
+  DCL 1 NODE BASED(P), 2 V FIXED BIN(31), 2 NAME CHAR(5);
+  DCL (P, Q, R) POINTER, I FIXED BIN;
+
+  ALLOCATE NODE; V = 7; NAME = 'SEVEN'; R = P;
+  CALL PUT_('a', P);
+  ALLOCATE NODE; V = 8; NAME = 'EIGHT';
+  CALL PUT_('b', P);
+  Q = GET_('a');
+  PUT SKIP LIST(Q->V, Q->NAME, Q = R, Q = P);
+  Q = GET_('b');
+  Q->V = 80;
+  PUT SKIP LIST(P->V, Q->NAME, Q = P);
+  PUT SKIP LIST(ISNULL(NULL()), ISNULL(P), SAME(P) = P, SAME(NULL()) = NULL(), GET_('none') = NULL());
+
+  /* a callback: Java gives each pointer back to a PL/I procedure */
+  DO I = 1 TO 3; ALLOCATE NODE; V = I * 10; NAME = 'N' || TRIM(I); CALL ADD(P); END;
+  CALL EACH(SHOW);
+
+  /* an object Java made itself is not a pointer */
+  ON ERROR BEGIN; PUT SKIP LIST('ERROR:', ONCODE()); GO TO DONE; END;
+  Q = NOTPTR();
+DONE:
+  PUT SKIP LIST('done');
+
+SHOW: PROC(X);
+  DCL X POINTER;
+  PUT SKIP LIST('each:', X->V, X->NAME);
+END SHOW;
+END JAVAPTR;

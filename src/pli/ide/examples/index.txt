@@ -7,6 +7,7 @@ guess.pli       | Input           | Guess the number (interactive GET LIST)
 average.pli     | Input           | Average of numbers until end of file
 wordstats.pli   | Input           | Word statistics of typed text
 strings.pli     | Strings         | String built-ins tour
+builtins.pli    | Strings         | More built-ins: dates, integer bits, searching, editing numbers
 palindrome.pli  | Strings         | Palindromes and string reversal
 caesar.pli      | Strings         | Caesar cipher (TRANSLATE)
 primes.pli      | Algorithms      | Sieve of Eratosthenes (BIT array)
@@ -24,6 +25,7 @@ conditions.pli  | Language        | Handling run-time conditions
 linkedlist.pli  | Storage         | Sorted linked list (BASED, POINTER, ALLOCATE, FREE)
 wordtree.pli    | Storage         | Word count with a binary tree in an AREA
 rpn.pli         | Storage         | RPN calculator with a CONTROLLED stack
+pointers.pli    | Storage         | Pointers into bytes: P + n, overlays, PLIMOVE, buffer built-ins, LIST arguments
 parallel.pli    | Tasking         | Counting primes with four parallel tasks
 pipeline.pli    | Tasking         | Producer and consumer tasks signalling with EVENTs
 inventory.pli   | Files           | Inventory: keyed (INDEXED) file and a paged report
@@ -41,6 +43,9 @@ vectors.pli     | Language        | Array expressions, cross sections, LABEL var
 network.pli     | Files           | Network files: a tcp:// key-value server and an http:// page
 rest.pli        | Files           | Calling a REST service (GitHub's API): PLIHTTP and the JSON built-ins
 javacall.pli    | Language        | Calling Java methods: OPTIONS(JAVA) entries
+javaptr.pli     | Language        | Java collections holding PL/I pointers (TreeMap, ArrayDeque)
 calculator.pli  | Language        | A Swing calculator in PL/I alone: Java objects and callbacks
 database.pli    | Files           | An SQL database through the PLIDB library (JDBC; needs a driver jar such as H2)
+embeddedsql.pli | Files           | Embedded SQL (EXEC SQL): host variables, cursors, WHERE CURRENT OF, ROLLBACK (needs H2)
+dynsql.pli      | Files           | Dynamic SQL with an SQLDA: printing any query, a CLOB through SQLVAR2 (needs H2)
 mainframe.pli   | Files           | Mainframe data: z/OS records with EBCDIC, packed and zoned decimal, RDWs

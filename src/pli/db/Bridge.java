@@ -29,13 +29,20 @@ public interface Bridge {
         public final String name;
         public final int type, precision, scale;
         public final boolean nullable;
+        /** the database's name for the type, such as DECFLOAT (empty if not known) */
+        public final String typeName;
 
         public Column(String name, int type, int precision, int scale, boolean nullable) {
+            this(name, type, precision, scale, nullable, "");
+        }
+
+        public Column(String name, int type, int precision, int scale, boolean nullable, String typeName) {
             this.name = name == null ? "" : name;
             this.type = type;
             this.precision = precision;
             this.scale = scale;
             this.nullable = nullable;
+            this.typeName = typeName == null ? "" : typeName;
         }
     }
 

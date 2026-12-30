@@ -1,0 +1,16 @@
+Staff, in the order of their names:
+Allen       IBM    7,600.00  reports to Backus
+Backus      IBM    8,800.00
+Hopper      NAVY   9,100.00
+Kernighan   BELL   6,900.00
+Sammet      IBM    8,200.00  reports to Backus
+
+Hopper is the first one hired:                  '1'B
+A raise, seen through the other pointer:        10010.00
+Nobody called Wirth:    '1'B
+
+Reviews, in the order queued:
+Sammet                  IBM     
+Allen                   IBM     
+Hopper                  NAVY    
+[exit 0]

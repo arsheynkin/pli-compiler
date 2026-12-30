@@ -167,7 +167,7 @@ public final class JdbcBridge implements Bridge {
                 Column[] c = new Column[m.getParameterCount()];
                 for (int i = 1; i <= c.length; i++)
                     c[i - 1] = new Column("", m.getParameterType(i), m.getPrecision(i), m.getScale(i),
-                            m.isNullable(i) != java.sql.ParameterMetaData.parameterNoNulls);
+                            m.isNullable(i) != java.sql.ParameterMetaData.parameterNoNulls, typeName(m, i));
                 return c;
             }
             ResultSetMetaData m = ps.getMetaData();
@@ -175,8 +175,16 @@ public final class JdbcBridge implements Bridge {
             Column[] c = new Column[m.getColumnCount()];
             for (int i = 1; i <= c.length; i++)
                 c[i - 1] = new Column(m.getColumnLabel(i), m.getColumnType(i), m.getPrecision(i), m.getScale(i),
-                        m.isNullable(i) != ResultSetMetaData.columnNoNulls);
+                        m.isNullable(i) != ResultSetMetaData.columnNoNulls, m.getColumnTypeName(i));
             return c;
+        }
+
+        private static String typeName(java.sql.ParameterMetaData m, int i) {
+            try {
+                return m.getParameterTypeName(i);
+            } catch (SQLException | RuntimeException e) {
+                return "";
+            }
         }
 
         @Override

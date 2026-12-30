@@ -21,7 +21,7 @@ cp icons/pli-ide.svg "$OUT/icon.svg"
 # Examples that need what a browser page cannot give: Java classes beyond the JDK, a
 # window, a database driver, network connections (network.pli, rest.pli). parallel.pli is left out because its
 # four CPU-bound tasks take about a minute here.
-SKIP="network.pli rest.pli javacall.pli calculator.pli database.pli parallel.pli"
+SKIP="network.pli rest.pli javacall.pli javaptr.pli calculator.pli database.pli embeddedsql.pli dynsql.pli parallel.pli"
 {
   printf '{"version": "%s", "examples": [' "$V"
   sep=""

@@ -1,0 +1,23 @@
+single:                 238                     01005                   4
+doubled:                0                       4                       SQLDA 2 
+ID         496     4       0
+DOC        409     0    1000
+PIC        405     0      64
+AMOUNT     997     8       0
+1                       0                       12                      a short text
+                        0                       3                       00FF10                  1.250000000000000E+01
+2                       -1                      12                      a short text
+                        0                       4                       41424344                -2.500000000000000E-01
+end:                    100
+dbclob:                 0                       5                       a sho
+single input:           -804                    07002
+input:                  0                       1
+too long:               -311                    22501
+stored:                 0                       5                       01fe                    7.75
+clob:                   hello
+update:                 0
+update:                 0
+1                       120                     ANN!x's                 102.50
+2                       240                     BOB!x's                 205.00
+unknown column:         '1'B
+[exit 0]

@@ -1,0 +1,16 @@
+Account 2:
+  2  Grace            85.50  (no e-mail)
+
+Interest paid on        3                       accounts
+
+Richest, poorest and second poorest:
+  3  Edsger       15,375.00  ewd@example.org
+  5  Niklaus           3.10  nw@example.org
+  2  Grace            85.50  (no e-mail)
+
+A second account 1: SQLCODE                     -23505                  SQLSTATE                23505
+During the transfer, accounts 3 and 5 hold      15378.10
+After ROLLBACK, account 5 has                   3.10
+
+The bank:               5                       accounts, total         17349.86
+[exit 0]

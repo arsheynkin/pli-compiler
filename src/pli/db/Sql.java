@@ -69,6 +69,8 @@ public final class Sql {
     private static final List<Object> params = new ArrayList<>();
     /** UPDATE ... WHERE CURRENT OF: the columns SET names, in order (params has their values) */
     private static final List<String> setColumns = new ArrayList<>();
+    /** and for each of them its SQL expression (null for a value, the next in params); an expression's ? are next in params */
+    private static final List<String> setExprs = new ArrayList<>();
     /** the values of the row that INTO assigns (null: none); for CALL, the parameters' (Bridge.IN: an input) */
     private static Object[] row;
 
@@ -343,6 +345,7 @@ public final class Sql {
         sql = text;
         params.clear();
         setColumns.clear();
+        setExprs.clear();
         row = null;
         rows = 0;
         ok();
@@ -477,7 +480,17 @@ public final class Sql {
 
     private static Object[] values(Bridge.Cursor r) throws Exception {
         Object[] v = new Object[r.columns()];
-        for (int i = 0; i < v.length; i++) v[i] = r.get(i + 1);
+        for (int i = 0; i < v.length; i++) {
+            Object x = r.get(i + 1);
+            // a LOB is read now, while the row is current
+            if (x instanceof java.sql.Blob) {
+                java.sql.Blob b = (java.sql.Blob) x;
+                x = b.getBytes(1, (int) Math.min(b.length(), Integer.MAX_VALUE));
+            } else if (x instanceof java.sql.Clob) {
+                x = Db.Values.str(x);
+            }
+            v[i] = x;
+        }
         return v;
     }
 
@@ -538,6 +551,17 @@ public final class Sql {
     /** UPDATE ... SET column = value WHERE CURRENT OF: the column, whose value is the next one bound */
     public static synchronized void setColumn(String column) {
         setColumns.add(column);
+        setExprs.add(null);
+    }
+
+    /**
+     * UPDATE ... SET column = expression WHERE CURRENT OF: the column, and its SQL expression (with ? for the host
+     * variables bound next). The database works it out (VALUES) with the values of the cursor's row for the names of
+     * its columns, just before the row is changed.
+     */
+    public static synchronized void setExpr(String column, String expr) {
+        setColumns.add(column);
+        setExprs.add(expr);
     }
 
     /** UPDATE ... WHERE CURRENT OF cursor */
@@ -545,10 +569,118 @@ public final class Sql {
         Open o = positioned(name);
         if (o == null) return;
         try {
-            o.rows.update(setColumns.toArray(new String[0]), params.toArray());
+            Object[] v = new Object[setColumns.size()];
+            StringBuilder q = new StringBuilder();
+            List<Object> qp = new ArrayList<>();
+            List<Integer> at = new ArrayList<>();
+            int p = 0;
+            for (int i = 0; i < v.length; i++) {
+                String e = setExprs.get(i);
+                if (e == null) {
+                    v[i] = params.get(p++);
+                    continue;
+                }
+                p = withRow(e, o.rows, p, q.append(q.length() == 0 ? "VALUES (" : ", "), qp);
+                at.add(i);
+            }
+            if (!at.isEmpty()) {
+                Bridge.Statement st = o.conn.session.prepare(q.append(")").toString());
+                try {
+                    Bridge.Cursor r = st.run(qp.toArray());
+                    if (r == null || !r.next()) throw new SQLException("VALUES of the SET expressions gave no row", "HY000");
+                    for (int j = 0; j < at.size(); j++) v[at.get(j)] = r.get(j + 1);
+                    r.close();
+                } finally {
+                    st.close();
+                }
+            }
+            o.rows.update(setColumns.toArray(new String[0]), v);
             rows = 1;
         } catch (Exception e) {
             fail(e);
+        }
+    }
+
+    /**
+     * expr with each name of a column of the cursor's rows (not followed by "(", so not a function) replaced by its
+     * value in the current row, appended to q; its ? markers take the values in params from p (returns the next p).
+     * A value is put in the text as a constant, so that the database knows its type; one that has no constant
+     * (a date, say) is a ? in q, with qp the values for q's ? markers.
+     */
+    private static int withRow(String expr, Bridge.Cursor rows, int p, StringBuilder q, List<Object> qp) throws Exception {
+        Map<String, Integer> cols = new HashMap<>();
+        Map<String, Integer> exact = new HashMap<>();
+        for (int c = rows.columns(); c >= 1; c--) {
+            cols.put(rows.columnName(c).toUpperCase(Locale.ROOT), c);
+            exact.put(rows.columnName(c), c);
+        }
+        int n = expr.length();
+        for (int i = 0; i < n; ) {
+            char c = expr.charAt(i);
+            if (c == '\'') {
+                int j = i + 1;
+                while (j < n && (expr.charAt(j) != '\'' || j + 1 < n && expr.charAt(j + 1) == '\'')) j += expr.charAt(j) == '\'' ? 2 : 1;
+                j = Math.min(j + 1, n);
+                q.append(expr, i, j);
+                i = j;
+            } else if (c == '?') {
+                // a host variable's value: a constant too (a ? would get its type from the other operand: in 1 + ?, INTEGER)
+                constant(q, qp, params.get(p++));
+                i++;
+            } else if (c == '"' || Character.isLetter(c) || c == '_' || c == '$' || c == '#' || c == '@') {
+                // a name, maybe qualified (T.N): its last part, quoted or not
+                int j = i;
+                String last;
+                boolean quoted;
+                while (true) {
+                    quoted = expr.charAt(j) == '"';
+                    int k = j;
+                    if (quoted) {
+                        k = expr.indexOf('"', j + 1);
+                        k = k < 0 ? n : k + 1;
+                        last = expr.substring(j + 1, Math.max(j + 1, k - 1));
+                    } else {
+                        while (k < n && (Character.isLetterOrDigit(expr.charAt(k)) || "_$#@".indexOf(expr.charAt(k)) >= 0)) k++;
+                        last = expr.substring(j, k);
+                    }
+                    j = k;
+                    if (j + 1 < n && expr.charAt(j) == '.' && (expr.charAt(j + 1) == '"' || Character.isLetter(expr.charAt(j + 1)))) j++;
+                    else break;
+                }
+                int k = j;
+                while (k < n && Character.isWhitespace(expr.charAt(k))) k++;
+                Integer col = k < n && expr.charAt(k) == '(' ? null : quoted ? exact.get(last) : cols.get(last.toUpperCase(Locale.ROOT));
+                if (col == null) q.append(expr, i, j);
+                else constant(q, qp, rows.get(col));
+                i = j;
+            } else if (Character.isDigit(c)) {
+                // a number: its digits and letters (1E5) are not names
+                int j = i;
+                while (j < n && (Character.isLetterOrDigit(expr.charAt(j)) || expr.charAt(j) == '.'
+                        || (expr.charAt(j) == '+' || expr.charAt(j) == '-') && (expr.charAt(j - 1) == 'E' || expr.charAt(j - 1) == 'e'))) j++;
+                q.append(expr, i, j);
+                i = j;
+            } else {
+                q.append(c);
+                i++;
+            }
+        }
+        return p;
+    }
+
+    /** v as an SQL constant in q, in parentheses (so that a sign does not join the operator before it); or a ? */
+    private static void constant(StringBuilder q, List<Object> qp, Object v) {
+        if (v == null) q.append("NULL");
+        else if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte || v instanceof java.math.BigInteger)
+            q.append('(').append(v).append(')');
+        else if (v instanceof BigDecimal) q.append('(').append(((BigDecimal) v).toPlainString()).append(')');
+        else if ((v instanceof Double || v instanceof Float) && Double.isFinite(((Number) v).doubleValue()))
+            q.append('(').append(Double.toString(((Number) v).doubleValue())).append(')');
+        else if (v instanceof String) q.append('\'').append(((String) v).replace("'", "''")).append('\'');
+        else if (v instanceof Boolean) q.append((Boolean) v ? "TRUE" : "FALSE");
+        else {
+            q.append('?');
+            qp.add(v);
         }
     }
 
@@ -645,16 +777,26 @@ public final class Sql {
         return described == null ? 0 : described.length;
     }
 
-    /** whether the SQLDA has room (SQLN) for them: if not, its SQLVARs are not set, and SQLCODE is +236 */
-    public static synchronized boolean dFits(int sqln) {
-        if (described == null || code < 0) return false;
-        if (sqln >= described.length) return true;
+    /**
+     * Whether the SQLDA has room (SQLN) for them: 0 no (its SQLVARs are not set), 1 for the SQLVARs, 2 for them and
+     * the extended SQLVARs too (doubled: the SQLDA asked for them with '2' or '3' in byte 7 of SQLDAID, and SQLN is at
+     * least twice SQLD). Without room, SQLCODE is +236; +238 if a column is a LOB, which needs the extended SQLVARs.
+     */
+    public static synchronized int dFits(int sqln, int doubled) {
+        if (described == null || code < 0) return 0;
+        int n = described.length;
+        if (doubled != 0 && sqln >= 2 * n) return 2;
+        boolean lob = false;
+        for (Bridge.Column c : described) lob |= lob(db2Type(c)[0]);
+        if (!lob && sqln >= n) return 1;
         if (code == 0) {
-            code = 236;
+            code = lob ? 238 : 236;
             state = "01005";
-            msg = "the SQLDA has room for " + sqln + " SQLVAR entries (SQLN), but the statement has " + described.length;
+            msg = lob ? "the statement has LOB columns, so the SQLDA needs the extended SQLVARs: SQLN at least "
+                    + 2 * n + " (2 * SQLD) and '2' in byte 7 of SQLDAID (it has SQLN " + sqln + ")"
+                    : "the SQLDA has room for " + sqln + " SQLVAR entries (SQLN), but the statement has " + n;
         }
-        return false;
+        return 0;
     }
 
     /** SQLTYPE of column k: DB2's code, odd if the column can be NULL */
@@ -662,9 +804,15 @@ public final class Sql {
         return db2Type(described[k - 1])[0];
     }
 
-    /** SQLLEN of column k: its length in bytes (characters for strings), or for DECIMAL precision * 256 + scale */
+    /** SQLLEN of column k: its length in bytes (characters for strings), or for DECIMAL precision * 256 + scale; 0 for a LOB */
     public static synchronized int dLen(int k) {
         return db2Type(described[k - 1])[1];
+    }
+
+    /** SQLLONGL of column k, in its extended SQLVAR: the length of a LOB (bytes, or characters for a DBCLOB), else 0 */
+    public static synchronized int dLong(int k) {
+        int[] t = db2Type(described[k - 1]);
+        return lob(t[0]) ? t[2] : 0;
     }
 
     /** SQLNAME of column k (at most 30 characters) */
@@ -673,14 +821,26 @@ public final class Sql {
         return n.length() > 30 ? n.substring(0, 30) : n;
     }
 
-    /** DB2's SQLTYPE and SQLLEN for a column of a JDBC type */
+    /** whether SQLTYPE type is a LOB's: BLOB, CLOB or DBCLOB */
+    static boolean lob(int type) {
+        int t = type & ~1;
+        return t == 404 || t == 408 || t == 412;
+    }
+
+    /** DB2's SQLTYPE and SQLLEN for a column of a JDBC type, and for a LOB its length (SQLLONGL) */
     static int[] db2Type(Bridge.Column c) {
-        int t, len;
+        int t, len, lobLen = 0;
         int p = c.precision;
-        switch (c.type) {
+        String tn = c.typeName.toUpperCase(Locale.ROOT);
+        switch (tn.startsWith("DECFLOAT") ? Integer.MIN_VALUE : c.type) {
+            case Integer.MIN_VALUE: t = 996; len = p > 0 && p <= 16 ? 8 : 16; break;
             case java.sql.Types.CHAR: case java.sql.Types.NCHAR: t = 452; len = p > 0 && p <= 32767 ? p : 254; break;
-            case java.sql.Types.LONGVARCHAR: case java.sql.Types.LONGNVARCHAR: case java.sql.Types.CLOB: case java.sql.Types.NCLOB:
-                t = 456; len = p > 0 && p <= 32767 ? p : 32767; break;
+            case java.sql.Types.LONGVARCHAR: case java.sql.Types.LONGNVARCHAR: t = 456; len = p > 0 && p <= 32767 ? p : 32767; break;
+            case java.sql.Types.BLOB: case java.sql.Types.CLOB: case java.sql.Types.NCLOB:
+                t = c.type == java.sql.Types.BLOB ? 404 : c.type == java.sql.Types.CLOB ? 408 : 412;
+                len = 0;
+                lobLen = p > 0 ? p : 1048576;
+                break;
             case java.sql.Types.INTEGER: t = 496; len = 4; break;
             case java.sql.Types.SMALLINT: case java.sql.Types.TINYINT: case java.sql.Types.BOOLEAN: case java.sql.Types.BIT:
                 t = 500; len = 2; break;
@@ -696,7 +856,7 @@ public final class Sql {
             case java.sql.Types.TIMESTAMP: case java.sql.Types.TIMESTAMP_WITH_TIMEZONE: t = 392; len = 26; break;
             default: t = 448; len = p > 0 && p <= 32767 ? p : 254; break;
         }
-        return new int[] {t + (c.nullable ? 1 : 0), len};
+        return new int[] {t + (c.nullable ? 1 : 0), len, lobLen};
     }
 
     /** the layout item (see pli.runtime.PFile) of the storage SQLDATA points to for SQLTYPE type and SQLLEN len; null if none */
@@ -710,6 +870,8 @@ public final class Sql {
             case 500: return "B2";
             case 492: return "B8";
             case 480: return len == 4 ? "E4" : "E8";
+            // DECFLOAT: a FLOAT DEC(16) or FLOAT DEC(34), which hold binary floating point here
+            case 996: return len == 8 ? "E8" : len == 16 ? "E16" : null;
             case 484: return "P" + (len >> 8) + "." + (len & 255);
             default: return null;
         }
@@ -717,7 +879,9 @@ public final class Sql {
 
     private static String itemOrError(int k, int type, int len, Object data) {
         String it = item(type, len);
-        if (it == null) error(-804, "07002", "SQLVAR " + k + " of the SQLDA has SQLTYPE " + type + ", which is not supported");
+        if (it == null && (type & ~1) == 996)
+            error(-804, "07002", "SQLVAR " + k + " of the SQLDA is a DECFLOAT with SQLLEN " + len + ", not 8 or 16");
+        else if (it == null) error(-804, "07002", "SQLVAR " + k + " of the SQLDA has SQLTYPE " + type + ", which is not supported");
         else if (data == null) error(-804, "07002", "SQLVAR " + k + " of the SQLDA has no SQLDATA (it is NULL)");
         else if ((type & ~1) == 484 && ((len >> 8) < 1 || (len >> 8) > 31 || (len & 255) > (len >> 8)))
             error(-804, "07002", "SQLVAR " + k + " of the SQLDA has SQLLEN " + len + ", which is no DECIMAL precision and scale");
@@ -725,14 +889,32 @@ public final class Sql {
         return null;
     }
 
+    /** a LOB's SQLVAR k: whether it can be used (it has SQLDATA, and SQLLONGL from its extended SQLVAR) */
+    private static boolean lobOk(int k, int type, long longl, Object data) {
+        if (data == null) error(-804, "07002", "SQLVAR " + k + " of the SQLDA has no SQLDATA (it is NULL)");
+        else if (longl <= 0)
+            error(-804, "07002", "SQLVAR " + k + " of the SQLDA is a LOB (SQLTYPE " + type + "), whose length is SQLLONGL in"
+                    + " its extended SQLVAR: the SQLDA must be doubled (SQLN at least 2 * SQLD, and '2' in byte 7 of SQLDAID)");
+        else return true;
+        return false;
+    }
+
+    /** a LOB's value as the bytes of its data: a BLOB's bytes, a CLOB's characters in the code page, a DBCLOB's in UTF-16 */
+    private static byte[] lobBytes(int type, Object v) {
+        if ((type & ~1) == 404) return v instanceof byte[] ? (byte[]) v : pli.runtime.CharMap.rep().bytes(Db.Values.str(v));
+        String s = Db.Values.str(v);
+        return (type & ~1) == 412 ? s.getBytes(java.nio.charset.StandardCharsets.UTF_16BE) : pli.runtime.CharMap.rep().bytes(s);
+    }
+
     /** FETCH ... USING DESCRIPTOR: column k of the row into the storage SQLDATA points to (the indicator SQLIND) */
-    public static synchronized void toVar(int k, int type, int len, Object data, Object ind) {
+    public static synchronized void toVar(int k, int type, int len, Object data, Object ind, int longl) {
         if (row == null || code < 0) return;
         if (k > row.length) {
             error(-804, "07002", "the SQLDA describes " + k + " or more columns, but the row has " + row.length);
             return;
         }
-        String it = itemOrError(k, type, len, data);
+        boolean lob = lob(type);
+        String it = lob ? (lobOk(k, type, longl, data) ? "" : null) : itemOrError(k, type, len, data);
         if (it == null) return;
         Object v = row[k - 1];
         if (v == null) {
@@ -743,9 +925,25 @@ public final class Sql {
             pli.runtime.Views.storeAs(ind, "B2", -1L);
             return;
         }
+        if (lob) {
+            // the LOB's structure: its length (FIXED BIN(31)), then its data, of at most SQLLONGL bytes (DBCLOB: characters)
+            byte[] b = lobBytes(type, v);
+            int unit = (type & ~1) == 412 ? 2 : 1;
+            int n = Math.min(b.length / unit, longl);
+            byte[] o = new byte[4 + n * unit];
+            o[0] = (byte) (n >>> 24);
+            o[1] = (byte) (n >>> 16);
+            o[2] = (byte) (n >>> 8);
+            o[3] = (byte) n;
+            System.arraycopy(b, 0, o, 4, n * unit);
+            pli.runtime.Views.storeBytes(data, o);
+            if (ind != null && (type & 1) != 0) pli.runtime.Views.storeAs(ind, "B2", 0L);
+            return;
+        }
         char c = it.charAt(0);
         Object x = c == 'C' || c == 'V' || c == 'G' || c == 'J' ? Db.Values.str(v)
                 : v instanceof Boolean ? (Object) ((Boolean) v ? 1L : 0L)
+                : c == 'E' && v instanceof BigDecimal ? (Object) ((BigDecimal) v).doubleValue()
                 : v instanceof BigDecimal || v instanceof Double || v instanceof Long ? v
                 : v instanceof Number ? (Object) ((Number) v).longValue() : Db.Values.str(v);
         try {
@@ -758,17 +956,39 @@ public final class Sql {
     }
 
     /** OPEN or EXECUTE ... USING DESCRIPTOR: the value SQLDATA points to, for the next ? (NULL if SQLIND says so) */
-    public static synchronized void fromVar(int type, int len, Object data, Object ind) {
+    public static synchronized void fromVar(int type, int len, Object data, Object ind, int longl) {
         if (code < 0) return;
         int k = params.size() + 1;
         if ((type & 1) != 0 && ind != null && ((Number) pli.runtime.Views.loadAs(ind, "B2")).longValue() < 0) {
             params.add(null);
             return;
         }
+        if (lob(type)) {
+            if (!lobOk(k, type, longl, data)) return;
+            long n = ((Number) pli.runtime.Views.loadAs(data, "B4")).longValue();
+            if (n < 0 || n > longl) {
+                error(-311, "22501", "the LOB SQLDATA of SQLVAR " + k + " points to has length " + n
+                        + ", which is negative or more than its SQLLONGL (" + longl + ")");
+                return;
+            }
+            int unit = (type & ~1) == 412 ? 2 : 1;
+            byte[] b = pli.runtime.Views.loadBytes(data, 4 + n * unit);
+            byte[] d = java.util.Arrays.copyOfRange(b, 4, b.length);
+            if ((type & ~1) == 404) params.add(d);
+            else if (unit == 2) params.add(new String(d, java.nio.charset.StandardCharsets.UTF_16BE));
+            else {
+                StringBuilder t = new StringBuilder(d.length);
+                pli.runtime.CharMap cm = pli.runtime.CharMap.rep();
+                for (byte x : d) t.append(cm.toChar(x & 0xFF));
+                params.add(t.toString());
+            }
+            return;
+        }
         String it = itemOrError(k, type, len, data);
         if (it == null) return;
         Object v = pli.runtime.Views.loadAs(data, it);
         if (v instanceof String) in((String) v);
+        else if ((type & ~1) == 996 && Double.isFinite((Double) v)) params.add(new BigDecimal(Double.toString((Double) v)));
         else params.add(v);
     }
 

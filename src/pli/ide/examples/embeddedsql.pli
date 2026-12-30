@@ -1,0 +1,95 @@
+/* Embedded SQL, as DB2 programs have it: EXEC SQL statements with host variables.
+   A small bank: accounts in a table, a cursor that pays interest by updating the
+   row it is on (WHERE CURRENT OF), a scrollable cursor, NULL with an indicator
+   variable, errors in the SQLCA, and a unit of work undone by ROLLBACK.
+
+   It uses H2, a database written in Java, in memory: download h2-*.jar
+   (https://h2database.com) and put it on the Java class path:
+   plic -r examples/embeddedsql.pli -cp h2.jar (or Dependencies... in the IDE). */
+EMBSQL: PROC OPTIONS(MAIN);
+   EXEC SQL INCLUDE SQLCA;
+   DCL URL CHAR(40) VAR INIT('jdbc:h2:mem:bank');
+   DCL 1 ACCOUNT,                      /* a host structure: one row */
+         2 ID      FIXED BIN(31),
+         2 OWNER   CHAR(12) VAR,
+         2 BALANCE FIXED DEC(11,2),
+         2 EMAIL   CHAR(24) VAR;
+   DCL IND(4) FIXED BIN(15);           /* indicators for ACCOUNT: IND(4) is -1 when EMAIL is NULL */
+   DCL EMAIL_IND FIXED BIN(15);
+   DCL 1 OPENING(5),
+         2 WHO    CHAR(12) VAR INIT('Ada', 'Grace', 'Edsger', 'Barbara', 'Niklaus'),
+         2 AMOUNT FIXED DEC(11,2) INIT(1200.00, 85.50, 15000.00, 640.25, 3.10),
+         2 MAIL   CHAR(24) VAR INIT('ada@example.org', '', 'ewd@example.org', '', 'nw@example.org');
+   DCL (I, N) FIXED BIN(31), RATE FIXED DEC(5,4) INIT(0.0250), TOTAL FIXED DEC(13,2);
+
+   EXEC SQL WHENEVER SQLERROR GO TO FAILED;
+   EXEC SQL CONNECT TO :URL;
+   EXEC SQL CREATE TABLE ACCOUNTS (ID INT PRIMARY KEY, OWNER VARCHAR(12) NOT NULL,
+                                   BALANCE DECIMAL(11,2) NOT NULL, EMAIL VARCHAR(24));
+   DO I = 1 TO 5;
+      EMAIL_IND = 0;
+      IF MAIL(I) = '' THEN EMAIL_IND = -1;   /* store NULL, not an empty string */
+      EXEC SQL INSERT INTO ACCOUNTS VALUES (:I, :WHO(I), :AMOUNT(I), :MAIL(I) :EMAIL_IND);
+   END;
+   EXEC SQL COMMIT;
+
+   /* one row into a host structure, with an indicator array: IND(4) says whether EMAIL is NULL */
+   PUT SKIP LIST('Account 2:');
+   EXEC SQL SELECT ID, OWNER, BALANCE, EMAIL INTO :ACCOUNT :IND FROM ACCOUNTS WHERE ID = 2;
+   CALL SHOW;
+
+   /* pay interest: the database works out the new balance on the row the cursor is on */
+   EXEC SQL DECLARE PAY CURSOR FOR
+            SELECT ID, OWNER, BALANCE FROM ACCOUNTS WHERE BALANCE >= 100 FOR UPDATE;
+   EXEC SQL OPEN PAY;
+   N = 0;
+   DO LOOP;
+      EXEC SQL FETCH PAY INTO :ACCOUNT.ID, :ACCOUNT.OWNER, :ACCOUNT.BALANCE;
+      IF SQLCODE = 100 THEN LEAVE;
+      EXEC SQL UPDATE ACCOUNTS SET BALANCE = ROUND(BALANCE * (1 + :RATE), 2) WHERE CURRENT OF PAY;
+      N = N + 1;
+   END;
+   EXEC SQL CLOSE PAY;
+   EXEC SQL COMMIT;
+   PUT SKIP(2) LIST('Interest paid on', N, 'accounts');
+
+   /* a scrollable cursor: read the rows in any order */
+   EXEC SQL DECLARE BY_BALANCE SCROLL CURSOR FOR
+            SELECT ID, OWNER, BALANCE, EMAIL FROM ACCOUNTS ORDER BY BALANCE DESC;
+   EXEC SQL OPEN BY_BALANCE;
+   PUT SKIP(2) LIST('Richest, poorest and second poorest:');
+   EXEC SQL FETCH FIRST FROM BY_BALANCE INTO :ACCOUNT :IND;
+   CALL SHOW;
+   EXEC SQL FETCH LAST FROM BY_BALANCE INTO :ACCOUNT :IND;
+   CALL SHOW;
+   EXEC SQL FETCH RELATIVE -1 FROM BY_BALANCE INTO :ACCOUNT :IND;
+   CALL SHOW;
+   EXEC SQL CLOSE BY_BALANCE;
+
+   /* errors set SQLCODE and SQLSTATE; with WHENEVER CONTINUE the program looks at them */
+   EXEC SQL WHENEVER SQLERROR CONTINUE;
+   EXEC SQL INSERT INTO ACCOUNTS VALUES (1, 'Copycat', 1, NULL);
+   PUT SKIP(2) LIST('A second account 1: SQLCODE', SQLCODE, 'SQLSTATE', SQLSTATE);
+
+   /* a unit of work: the transfer is undone by ROLLBACK */
+   EXEC SQL UPDATE ACCOUNTS SET BALANCE = BALANCE - 1000 WHERE ID = 3;
+   EXEC SQL UPDATE ACCOUNTS SET BALANCE = BALANCE + 1000 WHERE ID = 5;
+   EXEC SQL SELECT SUM(BALANCE) INTO :TOTAL FROM ACCOUNTS WHERE ID IN (3, 5);
+   PUT SKIP LIST('During the transfer, accounts 3 and 5 hold', TOTAL);
+   EXEC SQL ROLLBACK;
+   EXEC SQL SELECT BALANCE INTO :ACCOUNT.BALANCE FROM ACCOUNTS WHERE ID = 5;
+   PUT SKIP LIST('After ROLLBACK, account 5 has', ACCOUNT.BALANCE);
+
+   EXEC SQL SELECT COUNT(*), SUM(BALANCE) INTO :N, :TOTAL FROM ACCOUNTS;
+   PUT SKIP(2) LIST('The bank:', N, 'accounts, total', TOTAL);
+   RETURN;
+
+FAILED:
+   PUT SKIP LIST('SQL error', SQLCODE, SQLSTATE, SQLERRM);
+
+SHOW: PROC;
+   PUT SKIP EDIT(ACCOUNT.ID, ACCOUNT.OWNER, ACCOUNT.BALANCE)(F(3), X(2), A(12), P'ZZZ,ZZ9V.99');
+   IF IND(4) < 0 THEN PUT EDIT('  (no e-mail)')(A);
+   ELSE PUT EDIT('  ', ACCOUNT.EMAIL)(A, A);
+END SHOW;
+END EMBSQL;

@@ -78,6 +78,7 @@ public final class Callback implements InvocationHandler {
             case 'V': return new String[] {cut(v == null ? "" : v.toString(), Integer.parseInt(n))};
             case 'T': return new String[] {fit(bits(v), Integer.parseInt(n), '0')};
             case 'U': return new String[] {cut(bits(v), Integer.parseInt(n))};
+            case 'P': return new Object[] {JavaCall.ptr(v, "a Java argument for a POINTER parameter")};
             default: return new Object[] {v};
         }
     }

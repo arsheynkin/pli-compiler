@@ -1,0 +1,44 @@
+/* A tour of built-in functions beyond the string basics: dates, integer bits,
+   searching and tallying, editing numbers, and character sets. */
+BUILTINS: PROC OPTIONS(MAIN);
+   DCL D FIXED BIN(31), S CHAR(40) VAR, N FIXED BIN(31), X FIXED BIN(31);
+   DCL DAYNAME(7) CHAR(9) VAR INIT('Sunday', 'Monday', 'Tuesday', 'Wednesday',
+                                   'Thursday', 'Friday', 'Saturday');
+
+   PUT SKIP LIST('--- Dates: Lilian day numbers ---');
+   D = DAYS('19690720', 'YYYYMMDD');
+   PUT SKIP LIST('Moon landing, day', D, 'a', DAYNAME(WEEKDAY(D)));
+   PUT SKIP LIST('1000 days later:', DAYSTODATE(D + 1000, 'DD Mmm YYYY'));
+   PUT SKIP LIST('Days to 2000-01-01:', DAYS('2000-01-01', 'YYYY-MM-DD') - D);
+   PUT SKIP LIST('Reformatted:', REPATTERN('20261231', 'DD/MM/YYYY', 'YYYYMMDD'));
+   PUT SKIP LIST('Is 2027-02-29 valid?', VALIDDATE('20270229', 'YYYYMMDD'));
+   PUT SKIP LIST('Y4DATE (years 1950-2049):', Y4DATE('491231'), Y4DATE('501231'));
+
+   PUT SKIP(2) LIST('--- Integers and bits ---');
+   X = 181;
+   PUT SKIP LIST('X = 181, in bits:', SUBSTR(BIT(X), 24));
+   PUT SKIP LIST('IAND, IOR, IEOR:', IAND(X, 15), IOR(X, 64), IEOR(X, 255));
+   PUT SKIP LIST('ISLL 3, ISRL 2:', ISLL(X, 3), ISRL(X, 2));
+   PUT SKIP LIST('RAISE2(3, 4):', RAISE2(3, 4), 'HEX:', HEX(X));
+
+   PUT SKIP(2) LIST('--- Searching and counting ---');
+   S = 'the cat sat on the mat';
+   PUT SKIP LIST('"at" occurs', TALLY(S, 'at'), 'times');
+   PUT SKIP LIST('last "the" at', INDEXR(S, 'the'));
+   PUT SKIP LIST('vowels: first at', SEARCH(S, 'aeiou'), 'last at', SEARCHR(S, 'aeiou'));
+   PUT SKIP LIST('last non-letter at', VERIFYR(S, 'abcdefghijklmnopqrstuvwxyz'));
+   PUT SKIP LIST('replaced:', REPLACE(S, 'cat', 'dog'));
+   PUT SKIP LIST('collapsed:', COLLAPSE('  too    many   blanks  ', ' '));
+
+   PUT SKIP(2) LIST('--- Editing numbers ---');
+   PUT SKIP LIST('EDIT:', EDIT(1234567.891, '$$$,$$$,$$9V.99'));
+   PUT SKIP LIST('ROUND(2.675, 2):', ROUND(2.675, 2));
+   PUT SKIP LIST('TRUNC, CEIL, FLOOR of -2.7:', TRUNC(-2.7), CEIL(-2.7), FLOOR(-2.7));
+   PUT SKIP LIST('SIGN:', SIGN(-5), SIGN(0), SIGN(5));
+   PUT SKIP LIST('centred:', '[' || CENTER('PL/I', 10) || ']', '[' || LEFT('PL/I', 6, '.') || ']');
+
+   PUT SKIP(2) LIST('--- Character sets ---');
+   PUT SKIP LIST('HEX and UNHEX:', HEX('PL/I'), UNHEX('504C2F49'));
+   PUT SKIP LIST('UPPERLATIN1:', UPPERLATIN1('crème brûlée'));
+   PUT SKIP LIST('UTF-8 bytes of "naïve":', LENGTH(UTF8('naïve')));
+END BUILTINS;

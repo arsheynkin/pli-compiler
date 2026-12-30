@@ -1,0 +1,111 @@
+/* the extended SQLDA (SQLVAR2): LOBs and DECFLOAT with USING DESCRIPTOR; a positioned UPDATE with SQL expressions */
+sql_lob: proc options(main);
+  exec sql include sqlca;
+  exec sql include sqlda;
+  dcl url char(60) var init('jdbc:h2:mem:lob');
+  dcl stmt char(200) var;
+  dcl (k, n) fixed bin;
+  dcl id fixed bin(31), df float dec(16), ci fixed bin(15), bi fixed bin(15);
+  dcl 1 c, 2 len fixed bin(31), 2 data char(40);
+  dcl 1 b, 2 len fixed bin(31), 2 data char(8);
+  dcl 1 w, 2 len fixed bin(31), 2 data widechar(10);
+  dcl (cnt fixed bin(31), nm char(10) var, sfx char(3), b8 char(8), am char(10) var, rate fixed dec(5,4) init(0.025), amt fixed dec(9,2));
+
+  exec sql connect to :url;
+  exec sql create table t (id int not null, doc clob(1000), pic blob(64), amount decfloat(16));
+  exec sql insert into t values (1, 'a short text', X'00FF10', 12.5), (2, null, X'41424344', -0.25);
+
+  stmt = 'SELECT ID, DOC, PIC, AMOUNT FROM T ORDER BY ID';
+  exec sql prepare s1 from :stmt;
+
+  /* not doubled: a LOB column needs the extended SQLVARs */
+  sqlsize = 4;
+  allocate sqlda set(sqldaptr);
+  sqldaid = '';
+  exec sql describe s1 into :sqlda;
+  put skip list('single:', sqlcode, sqlstate, sqld);
+  free sqlda;
+
+  /* doubled: SQLN 2 * SQLD, and '2' in byte 7 of SQLDAID */
+  sqlsize = 8;
+  allocate sqlda set(sqldaptr);
+  sqldaid = 'SQLDA ' || sqldoubled;
+  exec sql describe s1 into :sqlda;
+  put skip list('doubled:', sqlcode, sqld, sqldaid);
+  do k = 1 to sqld;
+    put skip edit(sqlname(k), sqltype(k), sqllen(k), sqllongl(sqld + k))(a(8), f(6), f(6), f(8));
+  end;
+
+  /* the buffers are smaller than the columns: SQLLONGL says how much they hold */
+  sqldata(1) = addr(id);
+  sqldata(2) = addr(c); sqlind(2) = addr(ci); sqllongl(sqld + 2) = 40;
+  sqldata(3) = addr(b); sqlind(3) = addr(bi); sqllongl(sqld + 3) = 8;
+  sqldata(4) = addr(df);
+  exec sql declare c1 cursor for s1;
+  exec sql open c1;
+  do loop;
+    exec sql fetch c1 using descriptor :sqlda;
+    if sqlcode ^= 0 then leave;
+    put skip list(id, ci, c.len, substr(c.data, 1, max(c.len, 0)));
+    b8 = substr(b.data, 1, b.len);
+    put skip list('   ', bi, b.len, substr(hex(b8), 1, 2 * b.len), df);
+  end;
+  put skip list('end:', sqlcode);
+  exec sql close c1;
+
+  /* a CLOB as a DBCLOB: WIDECHAR, SQLLONGL in characters */
+  sqltype(2) = 413; sqldata(2) = addr(w); sqllongl(sqld + 2) = 5;
+  exec sql open c1;
+  exec sql fetch c1 using descriptor :sqlda;
+  put skip list('dbclob:', sqlcode, w.len, substr(w.data, 1, w.len));
+  exec sql close c1;
+
+  /* input: a LOB not doubled is -804; then EXECUTE USING DESCRIPTOR with the LOBs */
+  stmt = 'INSERT INTO T VALUES (?, ?, ?, ?)';
+  exec sql prepare s2 from :stmt;
+  sqltype(2) = 409; sqldata(2) = addr(c);
+  id = 3; c.len = 5; c.data = 'hello'; ci = 0; b.len = 2; substr(b.data, 1, 2) = '01'x || 'FE'x; bi = 0; df = 7.75;
+  substr(sqldaid, 7, 1) = sqlsingled;
+  exec sql execute s2 using descriptor :sqlda;
+  put skip list('single input:', sqlcode, sqlstate);
+  substr(sqldaid, 7, 1) = sqldoubled;
+  sqllongl(sqld + 2) = 40;
+  exec sql execute s2 using descriptor :sqlda;
+  put skip list('input:', sqlcode, sqlerrd(3));
+  c.len = 41;
+  exec sql execute s2 using descriptor :sqlda;
+  put skip list('too long:', sqlcode, sqlstate);
+  exec sql select length(doc), rawtohex(pic), cast(amount as varchar(10)) into :cnt, :nm, :am from t where id = 3;
+  put skip list('stored:', sqlcode, cnt, nm, am);
+  exec sql select doc into :nm from t where id = 3;
+  put skip list('clob:', nm);
+
+  /* a positioned UPDATE with SQL expressions, from the row's columns and host variables */
+  exec sql create table u (id int primary key, n int, name varchar(10), amt decimal(9,2));
+  exec sql insert into u values (1, 10, 'ann', 100), (2, 20, 'bob', 200);
+  exec sql declare c2 cursor for select id, n, name, amt from u order by id for update;
+  exec sql open c2;
+  sfx = '!';
+  do loop;
+    exec sql fetch c2 into :id, :cnt, :nm;
+    if sqlcode ^= 0 then leave;
+    n = id * 100;
+    exec sql update u set n = n * 2 + :n, name = upper(name) || trim(:sfx) || 'x''s',
+                    amt = amt * (1 + :rate) where current of c2;
+    put skip list('update:', sqlcode);
+  end;
+  exec sql close c2;
+  exec sql declare c3 cursor for select id, n, name, amt from u order by id;
+  exec sql open c3;
+  do loop;
+    exec sql fetch c3 into :id, :cnt, :nm, :amt;
+    if sqlcode ^= 0 then leave;
+    put skip list(id, cnt, nm, amt);
+  end;
+  exec sql close c3;
+  exec sql open c2;
+  exec sql fetch c2 into :id, :cnt, :nm;
+  exec sql update u set n = nosuch + 1 where current of c2;
+  put skip list('unknown column:', sqlcode < 0);
+  exec sql close c2;
+end sql_lob;

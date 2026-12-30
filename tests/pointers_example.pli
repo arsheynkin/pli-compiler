@@ -1,0 +1,94 @@
+/* Pointers into bytes: storage seen as bytes, as on a mainframe.
+   A buffer of messages is walked with pointer arithmetic (P + n) and read through
+   BASED overlays; a linked list keeps its links inside a CHAR buffer; a record with a
+   pointer in it is copied byte by byte; HEXIMAGE, CHECKSUM and BASE64ENCODE work on
+   the bytes a pointer refers to; and a procedure with a LIST parameter takes any
+   number of arguments, like C's printf. */
+POINTERS: PROC OPTIONS(MAIN);
+   DCL BUF CHAR(64), (P, Q, H, T) POINTER, (K, N) FIXED BIN(31);
+   DCL 1 MSG BASED,                    /* a message's header; its text follows it */
+         2 KIND CHAR(4),
+         2 LEN  FIXED BIN(31);
+   DCL CHARS CHAR(32) BASED, NUM FIXED BIN(31) BASED;
+   DCL 1 NODE BASED, 2 NEXT POINTER, 2 VALUE FIXED BIN(31);
+   DCL 1 REC, 2 NAME CHAR(6), 2 LINK POINTER;
+   DCL 1 COPY LIKE REC;
+   DCL TOTAL FIXED BIN(31) INIT(1729), OUT CHAR(40), M FIXED BIN(31);
+   DCL A FIXED BIN(31) INIT(1), B FIXED BIN(31) INIT(2), C FIXED BIN(31) INIT(3);
+
+   /* three messages, one after the other in BUF */
+   BUF = '';
+   P = ADDR(BUF);
+   CALL ADD('INFO', 'disk mounted');
+   CALL ADD('WARN', 'tape low');
+   CALL ADD('STOP', 'end');
+   PUT SKIP LIST('The buffer, as bytes:');
+   PUT SKIP LIST(HEXIMAGE(ADDR(BUF), 24, ' '));
+
+   PUT SKIP(2) LIST('The messages, walked with P + n:');
+   P = ADDR(BUF);
+   DO WHILE (P->KIND ^= ' ');
+      Q = P + STORAGE(P->MSG);         /* the text, just after the header */
+      PUT SKIP EDIT(P->KIND, ': ', SUBSTR(Q->CHARS, 1, P->LEN))(A, A, A);
+      P = Q + P->LEN;
+   END;
+
+   /* a linked list whose nodes and links are all in BUF */
+   BUF = '';
+   H = ADDR(BUF);
+   DO K = 1 TO 4;
+      T = H + (K - 1) * STORAGE(H->NODE);
+      T->VALUE = K * K;
+      IF K < 4 THEN T->NEXT = T + STORAGE(H->NODE); ELSE T->NEXT = NULL();
+   END;
+   PUT SKIP(2) EDIT('A linked list inside a CHAR buffer:')(A);
+   DO T = H REPEAT T->NEXT WHILE (T ^= NULL());
+      PUT EDIT(T->VALUE)(F(4));
+   END;
+
+   /* a record holding a pointer, copied as bytes: the copy points to the same place */
+   REC.NAME = 'TOTAL'; REC.LINK = ADDR(TOTAL);
+   CALL PLIMOVE(ADDR(COPY), ADDR(REC), STORAGE(REC));
+   PUT SKIP(2) LIST('Copied record:', COPY.NAME, 'points to', COPY.LINK->NUM);
+   PUT SKIP LIST('Distance between two pointers:', BINARYVALUE(ADDR(BUF) + 10) - BINARYVALUE(ADDR(BUF)));
+
+   /* built-ins that work on the bytes at a pointer */
+   BUF = 'Hello, mainframe';
+   PUT SKIP(2) LIST('CHECKSUM of 16 bytes:', CHECKSUM(ADDR(BUF), 16));
+   M = BASE64ENCODE(ADDR(OUT), LENGTH(OUT), ADDR(BUF), 16);
+   PUT SKIP LIST('BASE64ENCODE:', SUBSTR(OUT, 1, M));
+   PUT SKIP LIST('MEMINDEX of "main":', MEMINDEX(ADDR(BUF), 16, 'main'));
+
+   /* LIST: the arguments after the first are reached through VARGLIST() */
+   PUT SKIP;
+   CALL SHOW('%i items cost %i dollars', C, TOTAL);
+   CALL SHOW('%i + %i + %i = %i', A, B, C, A + B + C);
+
+/* append a message at P, and move P past it */
+ADD: PROC(KIND, TEXT);
+   DCL (KIND, TEXT) CHAR(*);
+   P->MSG.KIND = KIND;
+   P->MSG.LEN = LENGTH(TEXT);
+   Q = P + STORAGE(P->MSG);
+   SUBSTR(Q->CHARS, 1, LENGTH(TEXT)) = TEXT;
+   P = Q + LENGTH(TEXT);
+END ADD;
+
+/* a format and any number of FIXED BIN(31) values: each %i is the next one */
+SHOW: PROC(FORMAT) OPTIONS(NODESCRIPTOR);
+   DCL FORMAT LIST CHAR(*) VARZ NONASGN;
+   DCL (AP, VP) POINTER, VAL FIXED BIN(31) BASED, AT POINTER BASED;
+   DCL (I, FROM) FIXED BIN;
+   AP = VARGLIST();                    /* the addresses of the arguments, one after another */
+   FROM = 1;
+   PUT SKIP;
+   DO I = 1 TO LENGTH(FORMAT) - 1;
+      IF SUBSTR(FORMAT, I, 2) = '%i' THEN DO;
+         PUT EDIT(SUBSTR(FORMAT, FROM, I - FROM), TRIM(AP->AT->VAL))(A, A);
+         AP = AP + SIZE(AP);
+         FROM = I + 2;
+      END;
+   END;
+   PUT EDIT(SUBSTR(FORMAT, FROM))(A);
+END SHOW;
+END POINTERS;

@@ -1,0 +1,65 @@
+/* Java collections that hold PL/I pointers. A POINTER is passed to a Java parameter
+   of class Object as it is (NULL() as null), and RETURNS(POINTER) takes an Object
+   result back, so Java's TreeMap can index PL/I structures by name and its
+   ArrayDeque can queue them. Java keeps the pointers; only PL/I looks inside. */
+JAVAPTR: PROC OPTIONS(MAIN);
+   DCL TREEMAP  HANDLE JAVA('java.util.TreeMap');
+   DCL NEWMAP   ENTRY RETURNS(HANDLE JAVA('java.util.TreeMap')) OPTIONS(JAVA) EXT('java.util.TreeMap.new');
+   DCL PUT      ENTRY(HANDLE JAVA('java.util.TreeMap'), CHAR(*), POINTER) OPTIONS(JAVA) EXT('java.util.TreeMap.put');
+   DCL GET      ENTRY(HANDLE JAVA('java.util.TreeMap'), CHAR(*)) RETURNS(POINTER) OPTIONS(JAVA) EXT('java.util.TreeMap.get');
+   DCL FIRSTKEY ENTRY(HANDLE JAVA('java.util.TreeMap')) RETURNS(CHAR(20) VAR) OPTIONS(JAVA) EXT('java.util.TreeMap.firstKey');
+   DCL NEXTKEY  ENTRY(HANDLE JAVA('java.util.TreeMap'), CHAR(*)) RETURNS(CHAR(20) VAR) OPTIONS(JAVA) EXT('java.util.TreeMap.higherKey');
+   DCL QUEUE    HANDLE JAVA('java.util.ArrayDeque');
+   DCL NEWQUEUE ENTRY RETURNS(HANDLE JAVA('java.util.ArrayDeque')) OPTIONS(JAVA) EXT('java.util.ArrayDeque.new');
+   DCL ENQUEUE  ENTRY(HANDLE JAVA('java.util.ArrayDeque'), POINTER) OPTIONS(JAVA) EXT('java.util.ArrayDeque.addLast');
+   DCL DEQUEUE  ENTRY(HANDLE JAVA('java.util.ArrayDeque')) RETURNS(POINTER) OPTIONS(JAVA) EXT('java.util.ArrayDeque.pollFirst');
+
+   DCL 1 EMPLOYEE BASED(E),
+         2 NAME   CHAR(20) VAR,
+         2 DEPT   CHAR(8),
+         2 SALARY FIXED DEC(9,2),
+         2 BOSS   POINTER;             /* a PL/I pointer to another EMPLOYEE */
+   DCL (E, BIG) POINTER, KEY CHAR(20) VAR;
+
+   TREEMAP = NEWMAP();
+   CALL HIRE('Hopper', 'NAVY', 9100.00, NULL());
+   BIG = E;
+   CALL HIRE('Backus', 'IBM', 8800.00, NULL());
+   CALL HIRE('Allen', 'IBM', 7600.00, (E));   /* (E): a copy, as HIRE sets E */
+   CALL HIRE('Sammet', 'IBM', 8200.00, GET(TREEMAP, 'Backus'));
+   CALL HIRE('Kernighan', 'BELL', 6900.00, NULL());
+
+   /* the TreeMap keeps its keys in order: walk them, and follow each pointer */
+   PUT SKIP LIST('Staff, in the order of their names:');
+   KEY = FIRSTKEY(TREEMAP);
+   DO WHILE (KEY ^= '');
+      E = GET(TREEMAP, KEY);
+      PUT SKIP EDIT(NAME, DEPT, SALARY)(A(12), A(6), P'ZZ,ZZ9V.99');
+      IF BOSS ^= NULL() THEN PUT EDIT('  reports to ', BOSS->NAME)(A, A);
+      KEY = NEXTKEY(TREEMAP, KEY);      /* null after the last: the null string */
+   END;
+
+   /* a pointer back from Java is the same pointer: compare it, change through it */
+   E = GET(TREEMAP, 'Hopper');
+   PUT SKIP(2) LIST('Hopper is the first one hired:', E = BIG);
+   E->SALARY = E->SALARY * 1.10;
+   PUT SKIP LIST('A raise, seen through the other pointer:', BIG->SALARY);
+   PUT SKIP LIST('Nobody called Wirth:', GET(TREEMAP, 'Wirth') = NULL());
+
+   /* a work queue of pointers, first in, first out */
+   QUEUE = NEWQUEUE();
+   CALL ENQUEUE(QUEUE, GET(TREEMAP, 'Sammet'));
+   CALL ENQUEUE(QUEUE, GET(TREEMAP, 'Allen'));
+   CALL ENQUEUE(QUEUE, BIG);
+   PUT SKIP(2) LIST('Reviews, in the order queued:');
+   DO E = DEQUEUE(QUEUE) REPEAT DEQUEUE(QUEUE) WHILE (E ^= NULL());
+      PUT SKIP LIST(NAME, DEPT);
+   END;
+
+HIRE: PROC(WHO, WHERE, PAY, MANAGER);
+   DCL (WHO, WHERE) CHAR(*), PAY FIXED DEC(9,2), MANAGER POINTER;
+   ALLOCATE EMPLOYEE;
+   NAME = WHO; DEPT = WHERE; SALARY = PAY; BOSS = MANAGER;
+   CALL PUT(TREEMAP, WHO, E);
+END HIRE;
+END JAVAPTR;

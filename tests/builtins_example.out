@@ -1,0 +1,34 @@
+--- Dates: Lilian day numbers ---
+Moon landing, day       141263                  a                       Sunday
+1000 days later:        15 Apr 1972
+Days to 2000-01-01:     11122
+Reformatted:            31/12/2026
+Is 2027-02-29 valid?    '0'B
+Y4DATE (years 1950-2049):                       20491231                19501231
+
+--- Integers and bits ---
+X = 181, in bits:       '10110101'B
+IAND, IOR, IEOR:        5                       245                     74
+ISLL 3, ISRL 2:         1448                    45
+RAISE2(3, 4):           48                      HEX:                    000000B5
+
+--- Searching and counting ---
+"at" occurs             3                       times
+last "the" at           16
+vowels: first at        3                       last at                 21
+last non-letter at      19
+replaced:               the dog sat on the mat
+collapsed:              too many blanks
+
+--- Editing numbers ---
+EDIT:                    $1,234,567.89
+ROUND(2.675, 2):        2.68
+TRUNC, CEIL, FLOOR of -2.7:                     -2                      -2                      -3
+SIGN:                   -1                      0                       1
+centred:                [   PL/I   ]            [PL/I..]
+
+--- Character sets ---
+HEX and UNHEX:          504C2F49                PL/I
+UPPERLATIN1:            CRÈME BRÛLÉE
+UTF-8 bytes of "naïve": 6
+[exit 0]

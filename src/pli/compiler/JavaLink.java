@@ -275,6 +275,9 @@ final class JavaLink {
             case JOBJ:
                 if (c.isPrimitive()) return "declare it as a number or BIT";
                 return mayHold(t.javaClass(), c.getName()) ? null : "";
+            case PTR:
+                // a pointer the program gave Java, back (or null, NULL)
+                return t.handleOf() == null && c == Object.class ? null : "";
             default:
                 return "";
         }
@@ -288,6 +291,7 @@ final class JavaLink {
         if (c == char.class || c == Character.class) return t.kind == Kind.CHAR;
         if (c == String.class || c == CharSequence.class) return t.kind == Kind.CHAR || t.kind == Kind.JOBJ && mayHold(c.getName(), t.javaClass());
         if (t.kind == Kind.JOBJ) return mayHold(c.getName(), t.javaClass());
+        if (t.kind == Kind.PTR) return t.handleOf() == null && c == Object.class;
         if (t.kind == Kind.CHAR) return c.isAssignableFrom(String.class);
         if (t.kind == Kind.BIN) return c.isAssignableFrom(Long.class);
         if (t.kind == Kind.FLT) return c.isAssignableFrom(Double.class);
@@ -309,6 +313,7 @@ final class JavaLink {
                 case DEC: sb.append('B').append(Math.max(t.scale, 0)); break;
                 case CHAR: sb.append(t.varying || t.len < 0 ? 'V' : 'C').append(t.len); break;
                 case BIT: sb.append(t.varying || t.len < 0 ? 'U' : 'T').append(t.len); break;
+                case PTR: sb.append('P'); break;
                 default:
                     // an object: checked when the callback runs if Java's parameter type does not make it sure
                     sb.append('O');
@@ -450,7 +455,7 @@ final class JavaLink {
             return c.isAssignableFrom(o) ? 20 - Math.min(10, distance(o, c)) : -1;
         }
         if (!a.array && t.isNullPtr()) return c.isPrimitive() ? -1 : 1;
-        // a POINTER (only SQLDATA and SQLIND, for pli.db.Sql): for a parameter of class Object, as it is
+        // a POINTER: for a parameter of class Object, as it is (Java can keep it and give it back, not look into it)
         if (!a.array && k == Kind.PTR && t.handleOf() == null) return c == Object.class ? 10 : -1;
         boolean picNum = t.numericPic();
         if (a.array) {
@@ -589,6 +594,8 @@ final class JavaLink {
     static Type resultType(Class<?> r, Type ret) {
         // RETURNS(HANDLE JAVA(...)): any object result (a String, a Long, ...) is kept as the object it is
         if (ret.kind == Kind.JOBJ && !r.isPrimitive()) return Type.jobj(r.getName());
+        // RETURNS(POINTER) of a method that returns Object: a pointer the program gave Java, given back
+        if (ret.kind == Kind.PTR && ret.handleOf() == null && r == Object.class) return ret;
         return resultType(r);
     }
 

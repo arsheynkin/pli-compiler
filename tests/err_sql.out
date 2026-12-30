@@ -1,2 +1,2 @@
-err_sql.pli:7: error: EXEC SQL: in a positioned UPDATE, n can be set to a host variable, a constant or NULL (not an expression: n + 1)
+err_sql.pli:7: error: EXEC SQL: WHERE CURRENT OF C needs a cursor declared with FOR UPDATE (DECLARE C CURSOR FOR SELECT ... FOR UPDATE)
 [exit 1]

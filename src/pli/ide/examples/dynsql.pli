@@ -1,0 +1,103 @@
+/* Dynamic SQL with an SQLDA: a program that prints the rows of any query, whose
+   columns it learns only when it runs. DESCRIBE fills the SQLDA with each column's
+   name, type and length; the program points each SQLVAR's SQLDATA at a buffer, and
+   FETCH ... USING DESCRIPTOR puts the values there.
+
+   Every column is fetched as VARCHAR (SQLTYPE 449), a common way to print anything,
+   except a CLOB: a LOB needs the extended SQLDA (SQLVAR2, SQLN = 2 * SQLD and '2' in
+   byte 7 of SQLDAID), whose SQLLONGL says how much its buffer holds.
+
+   It uses H2 in memory: plic -r examples/dynsql.pli -cp h2.jar */
+DYNSQL: PROC OPTIONS(MAIN);
+   EXEC SQL INCLUDE SQLCA;
+   EXEC SQL INCLUDE SQLDA;
+   DCL URL CHAR(40) VAR INIT('jdbc:h2:mem:library');
+   DCL STMT CHAR(200) VAR;
+   DCL MAXCOLS FIXED BIN INIT(8);
+   DCL CELL(8) CHAR(40) VAR;            /* a buffer for each column */
+   DCL IND(8) FIXED BIN(15);            /* and its indicator */
+   DCL 1 NOTE,                          /* a CLOB's buffer: DB2's LOB structure */
+         2 LEN  FIXED BIN(31),
+         2 DATA CHAR(60);
+   DCL K FIXED BIN;
+
+   EXEC SQL WHENEVER SQLERROR GO TO FAILED;
+   EXEC SQL CONNECT TO :URL;
+   EXEC SQL CREATE TABLE BOOKS (ID INT PRIMARY KEY, TITLE VARCHAR(40) NOT NULL,
+            PUBLISHED SMALLINT, PRICE DECIMAL(7,2), NOTES CLOB);
+   EXEC SQL INSERT INTO BOOKS VALUES
+            (1, 'A Programming Language', 1962, 45.00, 'Iverson''s APL book'),
+            (2, 'The PL/I Primer', NULL, 12.50, NULL),
+            (3, 'Structured Programming', 1972, 30.00, 'Dahl, Dijkstra and Hoare');
+   EXEC SQL CREATE TABLE LOANS (BOOK INT, READER VARCHAR(12), DUE DATE);
+   EXEC SQL INSERT INTO LOANS VALUES (1, 'Ada', DATE '2027-01-15'), (3, 'Grace', DATE '2027-02-01');
+
+   SQLSIZE = 2 * MAXCOLS;               /* room for the extended SQLVARs too */
+   ALLOCATE SQLDA SET(SQLDAPTR);
+   CALL QUERY('SELECT ID, TITLE, PUBLISHED, PRICE, NOTES FROM BOOKS ORDER BY ID');
+   CALL QUERY('SELECT B.TITLE, L.READER, L.DUE FROM BOOKS B JOIN LOANS L ON L.BOOK = B.ID ORDER BY L.DUE');
+   CALL QUERY('SELECT COUNT(*) AS BOOKS, SUM(PRICE) AS TOTAL, MIN(PUBLISHED) AS OLDEST FROM BOOKS');
+   RETURN;
+
+FAILED:
+   PUT SKIP LIST('SQL error', SQLCODE, SQLERRM);
+
+QUERY: PROC(TEXT);
+   DCL TEXT CHAR(*);
+   STMT = TEXT;
+   PUT SKIP(2) LIST(TEXT);
+   SQLDAID = 'SQLDA ' || SQLDOUBLED;
+   EXEC SQL PREPARE Q FROM :STMT;
+   EXEC SQL DESCRIBE Q INTO :SQLDA;
+   IF SQLD > MAXCOLS THEN DO; PUT SKIP LIST('too many columns'); RETURN; END;
+
+   /* the columns, as DESCRIBE has them; then where each value goes */
+   PUT SKIP;
+   DO K = 1 TO SQLD;
+      PUT EDIT(SQLNAME(K), '(', TYPENAME(SQLTYPE(K)), ')  ')(A, A, A, A);
+      SQLIND(K) = ADDR(IND(K));
+      IF SQLTYPE(K) = 408 | SQLTYPE(K) = 409 THEN DO;
+         SQLDATA(K) = ADDR(NOTE);
+         SQLLONGL(SQLD + K) = LENGTH(NOTE.DATA);
+      END;
+      ELSE DO;
+         SQLTYPE(K) = 449;              /* VARCHAR, NULL allowed */
+         SQLLEN(K) = MAXLENGTH(CELL(K));
+         SQLDATA(K) = ADDR(CELL(K));
+      END;
+   END;
+
+   EXEC SQL DECLARE C CURSOR FOR Q;
+   EXEC SQL OPEN C;
+   DO LOOP;
+      EXEC SQL FETCH C USING DESCRIPTOR :SQLDA;
+      IF SQLCODE = 100 THEN LEAVE;
+      PUT SKIP;
+      DO K = 1 TO SQLD;
+         IF IND(K) < 0 THEN PUT EDIT('-')(A);
+         ELSE IF SQLDATA(K) = ADDR(NOTE) THEN PUT EDIT(SUBSTR(NOTE.DATA, 1, NOTE.LEN))(A);
+         ELSE PUT EDIT(CELL(K))(A);
+         IF K < SQLD THEN PUT EDIT(' | ')(A);
+      END;
+   END;
+   EXEC SQL CLOSE C;
+END QUERY;
+
+/* DB2's name for an SQLTYPE (an odd one: NULL allowed) */
+TYPENAME: PROC(T) RETURNS(CHAR(12) VAR);
+   DCL T FIXED BIN(15);
+   SELECT (T - MOD(T, 2));
+      WHEN (496) RETURN('INTEGER');
+      WHEN (500) RETURN('SMALLINT');
+      WHEN (492) RETURN('BIGINT');
+      WHEN (484) RETURN('DECIMAL');
+      WHEN (448) RETURN('VARCHAR');
+      WHEN (452) RETURN('CHAR');
+      WHEN (480) RETURN('FLOAT');
+      WHEN (384) RETURN('DATE');
+      WHEN (392) RETURN('TIMESTAMP');
+      WHEN (408) RETURN('CLOB');
+      OTHER      RETURN('type ' || TRIM(T));
+   END;
+END TYPENAME;
+END DYNSQL;

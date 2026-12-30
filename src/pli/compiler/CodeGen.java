@@ -1882,7 +1882,13 @@ final class CodeGen {
                 else if (JavaLink.cls(r.jowner.replace('/', '.')).isInterface()) code.invokeinterface(r.jowner, mem.getName(), d);
                 else code.invokevirtual(r.jowner, mem.getName(), d);
             }
-            Type from = p.ret.kind == Kind.JOBJ && !rc.isPrimitive() ? Type.jobj(rc.getName()) : javaResult(rc);
+            Type from;
+            if (p.ret.kind == Kind.PTR && p.ret.handleOf() == null && rc == Object.class) {
+                // a pointer Java was given, back (null: NULL)
+                code.sconst(p.name);
+                bj("ptr", "(" + OBJ + S + ")" + OBJ);
+                from = p.ret;
+            } else from = p.ret.kind == Kind.JOBJ && !rc.isPrimitive() ? Type.jobj(rc.getName()) : javaResult(rc);
             code.place(end);
             code.jump(GOTO, after);
             code.placeHandler(h);

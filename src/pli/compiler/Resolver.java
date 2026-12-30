@@ -4603,12 +4603,13 @@ final class Resolver {
                 usesTasks = true; // a callback may run on another thread: PUT statements are serialised
                 shapes.add(new JavaLink.ArgShape(at, false, cb));
             } else {
-                boolean sqldaPtr = at.kind == Kind.PTR && at.handleOf() == null
-                        && (p.name.equals("PLISQL$TOVAR") || p.name.equals("PLISQL$FROMVAR")); // SQLDATA and SQLIND
+                // a POINTER goes to Java as it is, for a parameter of class Object (and SQLDATA and SQLIND to pli.db.Sql)
+                boolean ptr = at.kind == Kind.PTR && at.handleOf() == null;
+                boolean sqldaPtr = ptr && (p.name.equals("PLISQL$TOVAR") || p.name.equals("PLISQL$FROMVAR"));
                 if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr() && !sqldaPtr && p.name.startsWith("PLISQL$"))
                     throw new CompileError(r.line, "EXEC SQL: a host variable is " + Type.an(at) + "; host variables are"
                             + " numbers, character strings and BIT(1) values");
-                if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr() && !sqldaPtr)
+                if (!at.isData() && at.kind != Kind.JOBJ && !at.isNullPtr() && !ptr)
                     throw new CompileError(r.line, "argument " + (i + 1) + " of " + p.name + " is " + Type.an(at)
                         + ", which cannot be passed to a Java method");
                 if (param != null) checkAssignable(at, param.type, r.line, true);

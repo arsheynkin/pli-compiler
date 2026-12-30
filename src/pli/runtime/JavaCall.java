@@ -150,6 +150,18 @@ public final class JavaCall {
      * An exception thrown by a Java method: PL/I's own signals pass through; anything else raises
      * ERROR (an ON ERROR unit runs; ONCODE is 1000), naming the entry and the Java exception.
      */
+    /**
+     * RETURNS(POINTER) from a Java method that returns Object: o must be a pointer the program gave Java (or null,
+     * NULL). An object Java made itself, such as a String or a number, is not one: ERROR.
+     */
+    public static Object ptr(Object o, String entry) {
+        if (o instanceof String || o instanceof Number || o instanceof Boolean || o instanceof Character
+                || o instanceof java.util.Collection || o instanceof java.util.Map)
+            throw RT.signal("ERROR", entry + " returned a " + o.getClass().getName() + ", which is not a pointer"
+                    + " (RETURNS(POINTER) takes back a pointer the program gave Java, or null for NULL)");
+        return o;
+    }
+
     public static Throwable error(Throwable t, String entry) {
         if (t instanceof PLIError || t instanceof GotoSignal || t instanceof VirtualMachineError) return t;
         String what = t.getClass().getName();

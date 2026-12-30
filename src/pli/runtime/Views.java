@@ -155,6 +155,16 @@ public final class Views {
         PFile.decode(image, parts, lay);
     }
 
+    /** the n bytes at p (an SQLDA's LOB, for OPEN or EXECUTE USING DESCRIPTOR) */
+    public static byte[] loadBytes(Object p, long n) {
+        return read(p, n, "the storage SQLDATA points to");
+    }
+
+    /** the bytes b stored at p (an SQLDA's LOB, for FETCH USING DESCRIPTOR) */
+    public static void storeBytes(Object p, byte[] b) {
+        write(p, b, "the storage SQLDATA points to");
+    }
+
     /**
      * Store v at p as a value of layout item (FETCH USING DESCRIPTOR): the bytes v has as such an item
      * replace those at p. v is a Long, Double, BigDecimal or String, converted to the item's type.
