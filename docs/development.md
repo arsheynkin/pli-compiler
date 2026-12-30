@@ -7,6 +7,7 @@
 tests/fetch-libs.sh             # the jars some tests need (H2, Derby); without them those tests are skipped
 tests/run.sh                    # regression tests
 ROSETTA=0 tests/run.sh          # the same, without the Rosetta Code programs
+./javadoc.sh                    # the API documentation from the source comments: build/javadoc/index.html
 ```
 
 Each `tests/NAME.pli` is compiled and run, and its output, messages and exit code are compared with
