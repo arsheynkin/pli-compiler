@@ -394,7 +394,11 @@ final class JavaLink {
         }
         if (best == null) {
             StringBuilder sb = new StringBuilder();
-            for (Executable m : named) sb.append("\n    ").append(signature(m));
+            // in a fixed order: getMethods() gives them in an order that differs between JVMs
+            List<String> sigs = new ArrayList<>();
+            for (Executable m : named) sigs.add(signature(m));
+            java.util.Collections.sort(sigs);
+            for (String sg : sigs) sb.append("\n    ").append(sg);
             throw new CompileError(line, entry + ": no " + (ctor ? "constructor of " + cls.getName() : "method " + cls.getName() + "." + name)
                     + " can take " + describe(args) + "; there are:" + sb
                     + (!ctor && (args.isEmpty() || args.get(0).type.kind != Kind.JOBJ) && hasInstance(named)
