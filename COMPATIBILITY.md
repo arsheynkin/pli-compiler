@@ -19,7 +19,7 @@ Code solutions.
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
 IMS or Language Environment services will need changes. EBCDIC data, hexadecimal
 floating point and IBM's structure mapping are available with `--mainframe`, so records
-written by z/OS programs can be read as they are ([details](README.md#mainframe-data)).
+written by z/OS programs can be read as they are ([details](docs/mainframe.md)).
 `EXEC SQL` works with any JDBC database, within the limits listed below.
 
 | Area | Status |
@@ -31,14 +31,14 @@ written by z/OS programs can be read as they are ([details](README.md#mainframe-
 | Preprocessor | Supported, with the common built-ins |
 | Built-in functions | The common ones; many newer Enterprise PL/I ones are missing |
 | Tasking (`TASK`, `EVENT`, `WAIT`, `ATTACH`) | Supported, on Java threads |
-| `EXEC SQL` | Supported, translated to JDBC calls: static and dynamic SQL, cursors, `WHENEVER`, the SQLCA ([details](README.md#embedded-sql-exec-sql)) |
+| `EXEC SQL` | Supported, translated to JDBC calls: static and dynamic SQL, cursors, `WHENEVER`, the SQLCA ([details](docs/databases.md#embedded-sql-exec-sql)) |
 | `EXEC CICS`, `EXEC DLI` | Not supported |
-| EBCDIC, hexadecimal floating point, IBM structure mapping | Options (`--mainframe` or `*PROCESS MAINFRAME`); the default is ASCII, IEEE and no padding ([details](README.md#mainframe-data)) |
+| EBCDIC, hexadecimal floating point, IBM structure mapping | Options (`--mainframe` or `*PROCESS MAINFRAME`); the default is ASCII, IEEE and no padding ([details](docs/mainframe.md)) |
 | Compiler options (`*PROCESS`) | Accepted; only `CHARSET(48)`, `JSON(...)`, `XML(...)`, `DEFAULT(EBCDIC\|ASCII, HEXADEC\|IEEE)` and `CODEPAGE` have an effect |
 
 ## Supported
 
-The [README](README.md#supported-language) lists everything in detail. In summary:
+[The language page](docs/language.md) lists everything in detail. In summary:
 
 * **Program structure:** `PROCEDURE`, `BEGIN`, nested and external procedures,
   `RECURSIVE`, secondary `ENTRY` points, `PACKAGE`, `FETCH` and `RELEASE`,
@@ -74,15 +74,15 @@ The [README](README.md#supported-language) lists everything in detail. In summar
 * **XML:** `XMLCHAR` with `XMLATTR`, `XMLCONTENT`, `XMLOMIT` and `XMLNAME`, and
   `XMLSCRUB`, and the `PLISAXA` and `PLISAXB` event parsers.
 * **Sorting:** `PLISRTA`–`PLISRTD`, with E15 and E35 exit procedures, done in memory
-  in place of DFSORT ([details](README.md#sorting-plisrta-to-plisrtd)).
+  in place of DFSORT ([details](docs/libraries.md#sorting-plisrta-to-plisrtd)).
 * **Environment:** `GETENV` and `PUTENV`.
 * **The 48-character set** of PL/I (F) (`GT`, `CAT`, `..`, `,.`), which Enterprise
-  PL/I no longer has: see [the README](README.md#the-48-character-set).
+  PL/I no longer has: see [the 48-character set](docs/preprocessor.md#the-48-character-set).
 
 ## Differences in behaviour
 
 These are the differences most likely to change what an existing program does. The
-README has [the full list](README.md#deliberate-differences-from-ibm-pli).
+language page has [the full list](docs/language.md#deliberate-differences-from-ibm-pli).
 
 ### Arithmetic
 
@@ -308,13 +308,13 @@ README has [the full list](README.md#deliberate-differences-from-ibm-pli).
 
 `plic` adds features that IBM PL/I does not have:
 
-* [Calling Java](README.md#calling-java-methods): static and instance methods,
+* [Calling Java](docs/java.md): static and instance methods,
   constructors and fields, Java objects (`HANDLE JAVA`), and PL/I procedures as
-  [callbacks](README.md#callbacks).
-* [PLIDB](README.md#databases-plidb): SQL through JDBC, with a replaceable bridge.
+  [callbacks](docs/java.md#callbacks).
+* [PLIDB](docs/databases.md#databases-plidb): SQL through JDBC, with a replaceable bridge.
 * `JSON(SKIP)` for the JSON built-ins: names that are not in the structure are read over,
-  in any order and without regard to case (see [JSON](README.md#json)).
-* [PLIHTTP](README.md#http-and-rest-plihttp): HTTP requests for REST services, with an
+  in any order and without regard to case (see [JSON](docs/libraries.md#json)).
+* [PLIHTTP](docs/libraries.md#http-and-rest-plihttp): HTTP requests for REST services, with an
   `HTTPERROR` condition. (IBM's programs do this through z/OS Client Web Enablement.)
 * Network files: `TITLE('tcp://host:port')` and `TITLE('https://...')`.
 * An IDE with a debugger, and program jars that run anywhere Java does.

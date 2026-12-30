@@ -562,7 +562,7 @@ public final class PFile {
         return false;
     }
 
-    /** ENDPAGE is raised when it has an ON-unit, or OPEN gave PAGESIZE (see the README) */
+    /** ENDPAGE is raised when it has an ON-unit, or OPEN gave PAGESIZE (see docs/language.md) */
     private boolean endPageEnabled() {
         return RT.hasUnit(condKey("ENDPAGE")) || pagesizeGiven;
     }
