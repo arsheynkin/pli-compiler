@@ -10,7 +10,9 @@
 cd "$(dirname "$0")"
 # no test may open a window (calculator_example reads its keys from SYSIN when there is no display)
 unset DISPLAY WAYLAND_DISPLAY
-PLIC="${PLIC:-../plic}"   # PLIC=... runs the tests with another launcher
+# PLIC=... runs the tests with another launcher. By default, Java is told there is no display (on
+# Windows and macOS there always is one)
+PLIC="${PLIC:-java -Djava.awt.headless=true -jar ../plic.jar}"
 pass=0; fail=0; skip=0
 # a test that hangs fails after 2 minutes (where there is a timeout command: not on macOS)
 LIMIT=""
