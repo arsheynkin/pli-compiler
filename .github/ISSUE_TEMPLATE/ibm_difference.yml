@@ -1,0 +1,53 @@
+name: Difference from IBM PL/I
+description: a program behaves differently under plic than under IBM's compiler
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Some differences are deliberate: please check
+        [COMPATIBILITY.md](https://github.com/arsheynkin/pli-compiler/blob/main/COMPATIBILITY.md) first.
+  - type: textarea
+    id: program
+    attributes:
+      label: The program
+      description: The smallest program that shows the difference. Please don't post code you may not share.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: ibm
+    attributes:
+      label: What IBM PL/I gives
+      description: The output or messages from IBM's compiler.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: ibm-version
+    attributes:
+      label: IBM compiler and options
+      description: Which IBM compiler and version, and the compiler options that matter.
+      placeholder: Enterprise PL/I for z/OS 6.1, RULES(IBM) DEFAULT(EBCDIC)
+    validations:
+      required: true
+  - type: textarea
+    id: plic
+    attributes:
+      label: What plic gives
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: plic version
+      description: The output of `plic --version` (or "playground").
+      placeholder: plic 0.8.1
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: IBM's documentation
+      description: If you know it, where IBM's Language Reference or Programming Guide describes the behaviour.

@@ -1,0 +1,22 @@
+name: Feature request
+description: a statement, built-in function, option or tool that plic doesn't have
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you would like
+      description: The feature, and where it is documented if it is IBM's.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: An example
+      description: A short program that uses it, and what it should do.
+      render: text
+  - type: textarea
+    id: why
+    attributes:
+      label: What you need it for
+      description: For example, existing code that uses it.

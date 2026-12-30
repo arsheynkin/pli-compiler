@@ -72,6 +72,11 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 | [Compatibility with IBM PL/I](COMPATIBILITY.md) | what differs from IBM Enterprise PL/I for z/OS |
 | [Developing plic](docs/development.md) | building, the tests, how the compiler works, making a release |
 
+## Contributing
+
+Reports of programs that plic gets wrong, or that behave differently under IBM PL/I, are
+very welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 This project is licensed under the [Apache License 2.0](LICENSE).

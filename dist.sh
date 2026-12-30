@@ -9,7 +9,7 @@ V=$(sed -n 's/.*static final String VERSION = "\(.*\)";.*/\1/p' src/pli/compiler
 N=plic-$V
 rm -rf dist
 mkdir -p "dist/$N"
-cp plic.jar plic pli-ide plic.cmd pli-ide.cmd install-desktop.sh LICENSE README.md COMPATIBILITY.md CHANGELOG.md "dist/$N/"
+cp plic.jar plic pli-ide plic.cmd pli-ide.cmd install-desktop.sh LICENSE README.md COMPATIBILITY.md CHANGELOG.md CONTRIBUTING.md "dist/$N/"
 cp -r icons "dist/$N/icons"
 cp -r docs "dist/$N/docs"
 cp -rL examples "dist/$N/examples"

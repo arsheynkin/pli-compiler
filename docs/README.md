@@ -16,3 +16,4 @@ The manual of [plic](../README.md), a PL/I compiler for the JVM.
 | [Compatibility with IBM PL/I](../COMPATIBILITY.md) | what differs from IBM Enterprise PL/I for z/OS |
 | [Developing plic](development.md) | building, the tests, how the compiler works, making a release |
 | [Changes in each version](../CHANGELOG.md) | the changelog |
+| [Contributing](../CONTRIBUTING.md) | reporting problems, and sending changes |

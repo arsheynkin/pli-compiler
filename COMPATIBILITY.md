@@ -322,7 +322,8 @@ language page has [the full list](docs/language.md#deliberate-differences-from-i
 ## Reporting a difference
 
 If a program behaves differently under `plic` than under IBM PL/I, please open an
-issue with:
+issue with the [Difference from IBM PL/I](https://github.com/arsheynkin/pli-compiler/issues/new?template=ibm_difference.yml)
+form. It asks for:
 
 * the smallest program that shows the difference;
 * what IBM PL/I gives, and which compiler version and options produced it;

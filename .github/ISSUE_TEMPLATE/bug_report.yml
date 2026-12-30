@@ -1,0 +1,51 @@
+name: Bug
+description: plic crashes, rejects a valid program, or gives a wrong result
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. If the program behaves differently under IBM PL/I, the
+        "Difference from IBM PL/I" form asks for what IBM's compiler gives.
+  - type: textarea
+    id: program
+    attributes:
+      label: The program
+      description: The smallest program that shows the problem. Please don't post code you may not share.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: How you ran it
+      description: The command, or what you did in the IDE or the playground.
+      placeholder: plic -r test.pli
+  - type: textarea
+    id: actual
+    attributes:
+      label: What plic gives
+      description: The output and messages, as they are.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: plic version
+      description: The output of `plic --version` (or "playground").
+      placeholder: plic 0.8.1
+    validations:
+      required: true
+  - type: input
+    id: java
+    attributes:
+      label: Java and operating system
+      description: The first line of `java -version`, and the operating system.
+      placeholder: openjdk 21.0.5, Windows 11
