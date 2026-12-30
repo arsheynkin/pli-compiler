@@ -1,0 +1,44 @@
+start_of_document, 281 bytes
+version_information <1.0>
+standalone_declaration <no>
+comment < two books, one of them lent out >
+start_of_element <catalog>
+  attribute_name <owner>
+  attribute_characters <Mo >
+  attribute_predefined_reference x26
+  attribute_characters < Lee>
+  processing_instruction <shelf> data <row=3 side=left>
+  start_of_element <book>
+    attribute_name <id>
+    attribute_characters <b1>
+    attribute_name <lent>
+    attribute_characters <yes>
+  end_of_element <book>
+  start_of_element <book>
+    attribute_name <id>
+    attribute_characters <b2>
+    start_of_element <title>
+      content_characters <Tom >
+      content_predefined_reference x27
+      content_characters <n>
+      content_predefined_reference x27
+      content_characters < Jerry >
+      content_predefined_reference x3E
+      content_characters < Cat>
+    end_of_element <title>
+    start_of_element <note>
+      start_of_cdata <<![CDATA[>
+      content_characters <keep <dry> & cool>
+      end_of_cdata <]]>>
+    end_of_element <note>
+  end_of_element <book>
+end_of_element <catalog>
+exception 1 at offset 278
+content_characters <e>
+exception 1 at offset 279
+content_characters <n>
+exception 1 at offset 280
+content_characters <d>
+end_of_document
+events:                 42
+[exit 0]

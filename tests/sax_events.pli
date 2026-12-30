@@ -1,0 +1,225 @@
+ /* PLISAXA in the style of IBM's documentation: a package, the event table declared with
+    DEFINE ALIAS and TYPE, BYVALUE and NODESCRIPTOR handlers that use PROCNAME().
+    The user token points to a structure the handlers update (nesting depth, events).
+    Covers the standalone declaration, a comment, a processing instruction with data,
+    predefined references (shown in hex), CDATA, an empty element, and text after the
+    root element, which gives exception 1 for each character. */
+ saxevents: package exports(saxevents);
+
+   define alias text_event
+      limited entry(pointer, pointer, fixed bin(31))
+      returns(byvalue fixed bin(31))
+      options(byvalue);
+   define alias end_event
+      limited entry(pointer)
+      returns(byvalue fixed bin(31))
+      options(byvalue);
+   define alias ref_event
+      limited entry(pointer, char(1))
+      returns(byvalue fixed bin(31))
+      options(byvalue nodescriptor);
+   define alias number_event
+      limited entry(pointer, fixed bin(31))
+      returns(byvalue fixed bin(31))
+      options(byvalue);
+   define alias pi_event
+      limited entry(pointer, pointer, fixed bin(31), pointer, fixed bin(31))
+      returns(byvalue fixed bin(31))
+      options(byvalue);
+   define alias error_event
+      limited entry(pointer, pointer, fixed bin(31), fixed bin(31))
+      returns(byvalue fixed bin(31))
+      options(byvalue);
+
+   dcl 1 state based,            /* what the user token points to */
+         2 depth  fixed bin(31),
+         2 events fixed bin(31);
+   dcl text char(32767) based;
+
+ saxevents: proc options(main);
+   dcl 1 handlers static,
+         2 h01 type text_event   init(start_of_document),
+         2 h02 type text_event   init(version_information),
+         2 h03 type text_event   init(encoding_declaration),
+         2 h04 type text_event   init(standalone_declaration),
+         2 h05 type text_event   init(document_type_declaration),
+         2 h06 type end_event    init(end_of_document),
+         2 h07 type text_event   init(start_of_element),
+         2 h08 type text_event   init(attribute_name),
+         2 h09 type text_event   init(attribute_characters),
+         2 h10 type ref_event    init(attribute_predefined_reference),
+         2 h11 type number_event init(attribute_character_reference),
+         2 h12 type text_event   init(end_of_element),
+         2 h13 type text_event   init(start_of_cdata),
+         2 h14 type text_event   init(end_of_cdata),
+         2 h15 type text_event   init(content_characters),
+         2 h16 type ref_event    init(content_predefined_reference),
+         2 h17 type number_event init(content_character_reference),
+         2 h18 type pi_event     init(processing_instruction),
+         2 h19 type text_event   init(comment),
+         2 h20 type text_event   init(unknown_attribute_reference),
+         2 h21 type text_event   init(unknown_content_reference),
+         2 h22 type text_event   init(start_of_prefix_mapping),
+         2 h23 type text_event   init(end_of_prefix_mapping),
+         2 h24 type error_event  init(exception);
+   dcl 1 st like state;
+   dcl doc char(2000) varying;
+
+   doc = '<?xml version="1.0" standalone="no"?>'
+      || '<!-- two books, one of them lent out -->'
+      || '<catalog owner="Mo &amp; Lee">'
+      ||   '<?shelf row=3 side=left?>'
+      ||   '<book id="b1" lent="yes"/>'
+      ||   '<book id="b2">'
+      ||     '<title>Tom &apos;n&apos; Jerry &gt; Cat</title>'
+      ||     '<note><![CDATA[keep <dry> & cool]]></note>'
+      ||   '</book>'
+      || '</catalog>'
+      || 'end';
+   st.depth = 0;
+   st.events = 0;
+   call plisaxa(handlers, addr(st), addrdata(doc), length(doc));
+   put skip list('events:', st.events);
+ end saxevents;
+
+ /* one line of output, indented by the depth */
+ show: proc(token, what);
+   dcl token pointer, what char(*) varying;
+   token->state.events += 1;
+   put skip edit(copy('  ', token->state.depth), what) (a, a);
+ end show;
+
+ /* "name <text>" for the events that pass a piece of the document */
+ showText: proc(token, name, p, n);
+   dcl token pointer, name char(*) varying, p pointer, n fixed bin(31);
+   call show(token, name || ' <' || substr(p->text, 1, n) || '>');
+ end showText;
+
+ start_of_document: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call show(token, lowercase(procname()) || ', ' || trim(n) || ' bytes');
+   return(0);
+ end;
+ version_information: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ encoding_declaration: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ standalone_declaration: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ document_type_declaration: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ end_of_document: proc(token) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer;
+   call show(token, lowercase(procname()));
+   return(0);
+ end;
+ start_of_element: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   token->state.depth += 1;
+   return(0);
+ end;
+ attribute_name: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ attribute_characters: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ attribute_predefined_reference: proc(token, c) returns(byvalue fixed bin(31))
+      options(byvalue nodescriptor);
+   dcl token pointer, c char(1);
+   call show(token, lowercase(procname()) || ' x' || hex(c));
+   return(0);
+ end;
+ attribute_character_reference: proc(token, code) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, code fixed bin(31);
+   call show(token, lowercase(procname()) || ' ' || trim(code));
+   return(0);
+ end;
+ end_of_element: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   token->state.depth -= 1;
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ start_of_cdata: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ end_of_cdata: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ content_characters: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ content_predefined_reference: proc(token, c) returns(byvalue fixed bin(31))
+      options(byvalue nodescriptor);
+   dcl token pointer, c char(1);
+   call show(token, lowercase(procname()) || ' x' || hex(c));
+   return(0);
+ end;
+ content_character_reference: proc(token, code) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, code fixed bin(31);
+   call show(token, lowercase(procname()) || ' ' || trim(code));
+   return(0);
+ end;
+ processing_instruction: proc(token, target, tn, data, dn) returns(byvalue fixed bin(31))
+      options(byvalue);
+   dcl token pointer, target pointer, tn fixed bin(31), data pointer, dn fixed bin(31);
+   call show(token, lowercase(procname()) || ' <' || substr(target->text, 1, tn) || '> data <'
+             || substr(data->text, 1, dn) || '>');
+   return(0);
+ end;
+ comment: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ unknown_attribute_reference: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ unknown_content_reference: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ start_of_prefix_mapping: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ end_of_prefix_mapping: proc(token, p, n) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, n fixed bin(31);
+   call showText(token, lowercase(procname()), p, n);
+   return(0);
+ end;
+ exception: proc(token, p, offset, code) returns(byvalue fixed bin(31)) options(byvalue);
+   dcl token pointer, p pointer, offset fixed bin(31), code fixed bin(31);
+   call show(token, lowercase(procname()) || ' ' || trim(code) || ' at offset ' || trim(offset));
+   return(0);
+ end;
+
+ end saxevents;

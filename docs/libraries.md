@@ -185,9 +185,9 @@ end;
   Codes from 100 on (such as 115, the document ends inside an element) end parsing.
 * The text is single-byte (ASCII or Latin-1): the code page argument and the
   encoding declaration are not checked. The parser does not validate against a DTD.
-* `tests/sax_ibm.pli` is IBM's example, with the output IBM's Programming Guide gives,
-  except for the hex codes, which are ASCII here. `tests/sax_more.pli` shows the other
-  events and exceptions.
+* `tests/sax_events.pli` is written the way IBM's documentation writes a SAX program:
+  a package, the event table declared with `DEFINE ALIAS` and `TYPE`, and `BYVALUE`
+  handlers. `tests/sax_more.pli` shows the other events and exceptions.
 
 ## Sorting (PLISRTA to PLISRTD)
 

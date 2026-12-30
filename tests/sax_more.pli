@@ -1,4 +1,4 @@
- /* PLISAXA and PLISAXB: the events and exceptions IBM's example does not show */
+ /* PLISAXA and PLISAXB: the events and exceptions sax_events.pli does not show */
  saxmore: proc options(main);
 
    dcl 1 ev static,
