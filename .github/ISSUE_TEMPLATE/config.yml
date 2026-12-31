@@ -3,3 +3,6 @@ contact_links:
   - name: Try a program in the playground
     url: https://arsheynkin.github.io/pli-compiler/
     about: Compile and run PL/I in your browser, to check what plic does before you report it.
+  - name: Ask a question
+    url: https://github.com/arsheynkin/pli-compiler/discussions/categories/q-a
+    about: Questions about plic or PL/I go in Discussions, not issues.

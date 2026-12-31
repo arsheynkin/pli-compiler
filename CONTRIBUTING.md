@@ -18,6 +18,10 @@ The smallest program that shows the problem helps most. Cut it down until removi
 more makes the problem go away. Please include the output of `plic --version` and
 `java -version`.
 
+Questions, ideas and programs you've run with plic are welcome in
+[Discussions](https://github.com/arsheynkin/pli-compiler/discussions). Issues are for
+problems to fix.
+
 Don't post code you may not share. A program from your employer is usually not yours to
 publish, so write a small program of your own that shows the same thing.
 
