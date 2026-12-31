@@ -24,6 +24,11 @@ All 0.x versions are pre-releases.
 - A file opened for input without `TITLE` is also looked for under its name as written
   (`CUSTFILE`) when there is no file with the lower-case name.
 - CI builds and tests on Windows and macOS as well as Linux.
+- CI also runs `plic.cmd` on Windows: arguments, standard input and exit codes.
+- The API documentation, made from the source comments by `./javadoc.sh`, is published
+  with the playground at https://arsheynkin.github.io/pli-compiler/api/.
+- `CONTRIBUTING.md`, issue forms (bug, difference from IBM PL/I, feature request) and a
+  pull request template.
 
 ### Changed
 - `&`, `|` and `^` on a number or a `CHAR` string convert it to a bit string first, as
@@ -31,6 +36,7 @@ All 0.x versions are pre-releases.
   So `'1'B & 1` is now `'0'B`, as with IBM's compiler.
 - A scale factor means `FIXED`: `DEC(12,2)` is `FIXED DEC(12,2)`. It was an error before.
 - On Windows, plic's messages end their lines with a line feed, like program output.
+- The README is short; the reference is in `docs/`, one page per subject.
 
 ### Fixed
 - Error messages list the Java methods a call could have meant in a fixed order.
