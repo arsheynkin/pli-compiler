@@ -147,10 +147,6 @@ public final class JavaCall {
     }
 
     /**
-     * An exception thrown by a Java method: PL/I's own signals pass through; anything else raises
-     * ERROR (an ON ERROR unit runs; ONCODE is 1000), naming the entry and the Java exception.
-     */
-    /**
      * RETURNS(POINTER) from a Java method that returns Object: o must be a pointer the program gave Java (or null,
      * NULL). An object Java made itself, such as a String or a number, is not one: ERROR.
      */
@@ -162,8 +158,14 @@ public final class JavaCall {
         return o;
     }
 
+    /**
+     * An exception thrown by a Java method: PL/I's own signals (a condition, GO TO, STOP or EXIT
+     * in an ON-unit the call raised) pass through; anything else raises
+     * ERROR (an ON ERROR unit runs; ONCODE is 1000), naming the entry and the Java exception.
+     */
     public static Throwable error(Throwable t, String entry) {
-        if (t instanceof PLIError || t instanceof GotoSignal || t instanceof VirtualMachineError) return t;
+        if (t instanceof PLIError || t instanceof GotoSignal || t instanceof StopSignal
+                || t instanceof VirtualMachineError) return t;
         String what = t.getClass().getName();
         String msg = t.getMessage();
         return RT.signal("ERROR", "the Java method " + entry + " threw " + what + (msg != null ? ": " + msg : ""));

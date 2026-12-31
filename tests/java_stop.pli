@@ -1,0 +1,19 @@
+ /* STOP, and GO TO out of an ON-unit, raised inside a Java call (here PLIHTTP's): the
+    program stops or goes on at the label, with no ERROR about the Java method */
+ JSTOP: PROC OPTIONS(MAIN);
+   %INCLUDE PLIHTTP;
+   DCL S FIXED BIN(31);
+
+   ON CONDITION(HTTPERROR) GO TO AGAIN;
+   S = HTTP_GET('http://127.0.0.1:1/');
+   PUT SKIP LIST('not reached');
+ AGAIN:
+   PUT SKIP LIST('GO TO out of the ON-unit: ' || HTTP_MSG());
+
+   ON CONDITION(HTTPERROR) BEGIN;
+     PUT SKIP LIST('STOP in the ON-unit');
+     STOP;
+   END;
+   S = HTTP_GET('http://127.0.0.1:1/');
+   PUT SKIP LIST('not reached either');
+ END JSTOP;

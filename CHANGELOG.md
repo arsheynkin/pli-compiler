@@ -52,6 +52,9 @@ All 0.x versions are pre-releases.
   default one (a sieve of ten million bits: 1.4 s instead of 7 s).
 
 ### Fixed
+- `STOP` in an ON-unit raised inside a library or Java call (such as `HTTPERROR` or
+  `SQLERROR`) stops the program. Before, it raised `ERROR` saying the Java method threw
+  `StopSignal`.
 - `INITIAL` with a large iteration factor, such as `INIT((100000)(1)'1'B)` or
   `INIT((50000)(1, 2))`, no longer makes the class file too large: it becomes one fill, or
   one group copied by the run-time library.

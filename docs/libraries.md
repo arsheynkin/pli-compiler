@@ -24,6 +24,12 @@ END DEMO;
   `HTTP_POST(url, body)`, `HTTP_PUT(url, body)` and `HTTP_PATCH(url, body)`.
   `HTTP_REQUEST(method, url)` or `HTTP_REQUEST(method, url, body)` sends any other method.
   Redirects are followed.
+* **HTTPS** works like HTTP. The server's certificate must be signed by an authority
+  that Java trusts. For a server with a certificate of your own organization's, give Java
+  a trust store that holds it, for example
+  `JDK_JAVA_OPTIONS="-Djavax.net.ssl.trustStore=certs.p12 -Djavax.net.ssl.trustStorePassword=..."`.
+  A certificate that isn't trusted raises `HTTPERROR` with a message that starts with
+  `TLS (https) failed`.
 * **The body** goes as UTF-8. Its `Content-Type` is `application/json` if it starts with
   `{` or `[`, and `text/plain` otherwise, unless a header says otherwise.
 * `CALL HTTP_HEADER(name, value)` adds a header to the next request only.
