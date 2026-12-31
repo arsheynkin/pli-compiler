@@ -47,6 +47,9 @@ All 0.x versions are pre-releases.
   `permission denied`), a directory given as a source, and counts (`1 argument`, not
   `1 argument(s)`).
 - `END L;` when no open group is labelled `L` gives a warning.
+- `plic -r` and programs run from the IDE use Java's parallel garbage collector: a program
+  that stores into large `CHAR` or `BIT` arrays runs several times faster than with the
+  default one (a sieve of ten million bits: 1.4 s instead of 7 s).
 
 ### Fixed
 - `INITIAL` with a large iteration factor, such as `INIT((100000)(1)'1'B)` or

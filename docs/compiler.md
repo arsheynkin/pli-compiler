@@ -34,6 +34,19 @@ Errors and warnings name the file and the line, as `prog.pli:12: error: ...`, th
 editors can follow. A compile error gives exit code 1, and a problem with the command line, such as an
 unknown option or a missing file, exit code 2. With `-r`, the exit code is the program's.
 
+## Running a compiled program
+
+`java -jar prog.jar` runs it. A program that stores into large `CHAR` or `BIT` arrays (a
+sieve of a million bits, say) runs several times faster with Java's parallel garbage
+collector than with its default one:
+
+```sh
+java -XX:+UseParallelGC -jar prog.jar
+```
+
+`plic -r` and the IDE use the parallel collector already, unless `JDK_JAVA_OPTIONS` or
+`JAVA_TOOL_OPTIONS` chooses one.
+
 ## External procedures and linking
 
 Each source file is a compilation unit, and it may hold several external procedures:

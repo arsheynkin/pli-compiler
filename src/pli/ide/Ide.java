@@ -2305,7 +2305,10 @@ public final class Ide extends JFrame {
             return;
         }
         String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
+        // the parallel collector: stores into large CHAR or BIT arrays are several times faster than with G1
         List<String> cmd = new ArrayList<>(List.of(java, "-Xss64m"));
+        String javaOpts = System.getenv("JDK_JAVA_OPTIONS") + " " + System.getenv("JAVA_TOOL_OPTIONS");
+        if (!javaOpts.contains("GC")) cmd.add("-XX:+UseParallelGC");
         if (debug) {
             dbg = new Debugger(r.debug, debugListener());
             try {

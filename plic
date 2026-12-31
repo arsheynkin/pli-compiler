@@ -1,3 +1,9 @@
 #!/bin/sh
 # PL/I compiler launcher
-exec java -jar "$(dirname "$(readlink -f "$0")")/plic.jar" "$@"
+# The parallel collector: programs that store into large CHAR or BIT arrays run several
+# times faster than with the default (G1). Left out if the Java options choose a collector.
+case " $JDK_JAVA_OPTIONS $JAVA_TOOL_OPTIONS" in
+    *GC*) gc= ;;
+    *) gc=-XX:+UseParallelGC ;;
+esac
+exec java $gc -jar "$(dirname "$(readlink -f "$0")")/plic.jar" "$@"
