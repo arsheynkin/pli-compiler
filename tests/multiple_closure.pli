@@ -9,6 +9,9 @@ MULTIPLE_CLOSURE: PROC OPTIONS(MAIN);
     WHEN (3) DO;
        PUT SKIP LIST('three');
   END S;
+  B: BEGIN;
+    PUT SKIP LIST('begin');
+  END BB;  /* no group is labelled BB: a warning, and it ends the BEGIN block */
   BEGIN;
     PUT SKIP LIST('done');
 END MULTIPLE_CLOSURE;

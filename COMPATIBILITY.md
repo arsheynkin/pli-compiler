@@ -13,7 +13,7 @@ existing PL/I code is written in.
 
 `plic` compiles most of the PL/I language as it is used in self-contained programs:
 the data types, structures, arrays, storage classes, conditions, stream and record
-I/O, and the preprocessor. Its test suite has 183 programs, and it runs 256 Rosetta
+I/O, and the preprocessor. Its test suite has 184 programs, and it runs 256 Rosetta
 Code solutions.
 
 It is **not** a replacement for the mainframe environment. Code that uses `EXEC CICS`,
@@ -138,10 +138,11 @@ language page has [the full list](docs/language.md#deliberate-differences-from-i
   storage, but pointers cannot leave the variable they came from.
   * A pointer stored in bytes holds an address that `plic` gives each storage: it is not
     a machine address, but distances between pointers into the same storage are kept.
-    A pointer is 8 bytes, or 4 with `--map=ibm`. `NULL` and `SYSNULL` are both 0. A `DEFINED` item
-  must have the attributes of its base, except for `CHARACTER` and `BIT` strings, so
-  `N FIXED BIN(31) DEFINED C` on a `CHAR(4)` is rejected; a `BASED` variable can do
-  that overlay instead.
+    A pointer is 8 bytes, or 4 with `--map=ibm`. `NULL` and `SYSNULL` are both 0.
+  * A `DEFINED` item must have the attributes of its base, except for `CHARACTER` and
+    `BIT` strings (a `CHAR` string can also be defined on a structure). So
+    `N FIXED BIN(31) DEFINED C` on a `CHAR(4)` is rejected; a `BASED` variable can do
+    that overlay instead.
 
 ### Output
 

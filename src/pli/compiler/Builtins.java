@@ -794,8 +794,9 @@ final class Builtins {
         }
         List<Expr> a = r.args;
         if (a.size() < ar[0] || a.size() > ar[1])
-            throw new CompileError(r.line, raw + " takes " + (ar[0] == ar[1] ? String.valueOf(ar[0]) : ar[0] + " to " + ar[1])
-                    + " argument(s), but " + a.size() + " were given");
+            throw new CompileError(r.line, raw + " takes " + (ar[0] == ar[1] ? String.valueOf(ar[0])
+                    : ar[0] + (ar[1] == ar[0] + 1 ? " or " : " to ") + ar[1])
+                    + (ar[1] == 1 ? " argument" : " arguments") + ", but " + Resolver.given(a.size()));
         Type rewritten = rewrite(res, r, n, raw, b, ctx);
         if (rewritten != null) return rewritten;
         Type withEntry = withEntry(res, r, n, raw, b, ctx);
@@ -1555,7 +1556,7 @@ final class Builtins {
         List<Ref> leaves = res.structLeafRefs(x, b, ctx, false);
         if (leaves.size() != SAX_EVENTS.length)
             throw new CompileError(line, n + ": the event structure " + sv.qual + " must have 24 ENTRY members, one for each"
-                    + " event from start_of_document to exception; it has " + leaves.size() + " member(s)");
+                    + " event from start_of_document to exception; it has " + Resolver.n(leaves.size(), "member"));
         for (int i = 0; i < leaves.size(); i++) {
             Symbols.Var v = sv.leaves.get(i);
             String ev = SAX_EVENTS[i];

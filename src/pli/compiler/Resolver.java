@@ -14,6 +14,21 @@ import java.util.Set;
  * types, and works out which enclosing-procedure variables each nested procedure needs.
  */
 final class Resolver {
+    /** "1 dimension", "2 dimensions": a count in a message */
+    static String n(int count, String word) {
+        return count + " " + word + (count == 1 ? "" : "s");
+    }
+
+    /** "1 subscript is given", "2 subscripts are given" */
+    static String given(int count, String word) {
+        return n(count, word) + (count == 1 ? " is" : " are") + " given";
+    }
+
+    /** "1 is given", "2 are given": after a count of the same things */
+    static String given(int count) {
+        return count + (count == 1 ? " is" : " are") + " given";
+    }
+
     final Block global = new Block(null);
     final List<Proc> procs = new ArrayList<>();
     final List<OnUnit> onUnits = new ArrayList<>();
@@ -209,7 +224,7 @@ final class Resolver {
         List<Var> pl = param.structLeaves;
         String what = "structure argument " + (i + 1) + " of " + pname;
         if (al.size() != pl.size())
-            throw new CompileError(line, what + " has " + al.size() + " elementary member(s), but the parameter has " + pl.size());
+            throw new CompileError(line, what + " has " + n(al.size(), "elementary member") + ", but the parameter has " + pl.size());
         int outer = sv.dims == null ? 0 : sv.dims.size();
         for (int k = 0; k < al.size(); k++) {
             Var x = al.get(k), y = pl.get(k);
@@ -1283,7 +1298,7 @@ final class Resolver {
         if (given != vd) {
             if (vd > 0 && given == 0)
                 throw new CompileError(line, v.qual + " is an array in a UNION: use it element by element (" + v.qual + "(i))");
-            throw new CompileError(line, v.qual + " has " + vd + " dimension(s) but " + given + " subscript(s) were given");
+            throw new CompileError(line, v.qual + " has " + n(vd, "dimension") + ", but " + given(given, "subscript"));
         }
         List<Expr> hsubs = new ArrayList<>();
         for (int k = 0; k < hd; k++) hsubs.add(copyExpr(r.args.get(k)));
@@ -2593,7 +2608,7 @@ final class Resolver {
             throw new CompileError(a.line, "an array expression cannot be assigned to a scalar ("
                     + ((Ref) a.targets.get(0)).fullName() + ")");
         if (vr != 0 && vr != tr)
-            throw new CompileError(a.line, "the array expression has " + vr + " dimension(s) but the target has " + tr);
+            throw new CompileError(a.line, "the array expression has " + n(vr, "dimension") + ", but the target has " + tr);
         int base = idxBase;
         List<Expr> idx = indexes(tr, ctx, a.line);
         idxBase += tr;
@@ -3102,8 +3117,8 @@ final class Resolver {
         if (it.dims != null) {
             if (v.structure || !v.isArray()) throw new CompileError(it.line, "ALLOCATE " + v.qual + ": bounds can be given only for an array");
             if (it.dims.size() != v.dims.size())
-                throw new CompileError(it.line, "ALLOCATE gives " + it.dims.size() + " bound(s) but " + v.qual + " has "
-                        + v.dims.size() + " dimension(s)");
+                throw new CompileError(it.line, "ALLOCATE gives " + n(it.dims.size(), "bound") + ", but " + v.qual + " has "
+                        + n(v.dims.size(), "dimension"));
             for (Bound bd : it.dims) {
                 if (bd.star) throw new CompileError(it.line, "ALLOCATE cannot use (*) bounds");
                 if (bd.lo != null) needInteger(resolveExpr(bd.lo, b, ctx, false), bd.lo.line, "array bound");
@@ -4365,8 +4380,8 @@ final class Resolver {
                     int n = v.dims == null ? 0 : v.dims.size();
                     if (r.args.size() != n)
                         throw new CompileError(r.line, n == 0 ? "structure " + v.qual + " is not an array"
-                                : v.qual + " is an array of structures with " + n + " dimension(s), but " + r.args.size()
-                                + " subscript(s) were given");
+                                : v.qual + " is an array of structures with " + n(n, "dimension") + ", but "
+                                + given(r.args.size(), "subscript"));
                     for (Expr a : r.args) needInteger(resolveExpr(a, b, ctx, false), a.line, "subscript");
                 }
                 r.kind = RefKind.STRUCT;
@@ -4415,8 +4430,8 @@ final class Resolver {
                 return;
             }
             if (r.args.size() != v.dims.size())
-                throw new CompileError(r.line, "array " + v.qual + " has " + v.dims.size() + " dimension(s) but "
-                        + r.args.size() + " subscript(s) were given");
+                throw new CompileError(r.line, "array " + v.qual + " has " + n(v.dims.size(), "dimension") + ", but "
+                        + given(r.args.size(), "subscript"));
             for (Expr a : r.args) needInteger(resolveExpr(a, b, ctx, false), a.line, "subscript");
             r.kind = RefKind.ELEMENT;
         } else {
@@ -4456,7 +4471,7 @@ final class Resolver {
                 int k = Integer.parseInt(r.names.get(0).substring(0, r.names.get(0).length() - 3));
                 if (k < 1 || k > subs.size())
                     throw new CompileError(d.line, r.names.get(0) + " in the DEFINED base of " + d.qual + ": " + d.qual + " has "
-                            + subs.size() + " dimension(s)");
+                            + n(subs.size(), "dimension"));
                 return copyExpr(subs.get(k - 1));
             }
             List<Expr> args = null;
@@ -4607,8 +4622,8 @@ final class Resolver {
                     throw new CompileError(line, d.qual + " overlays a string, so it can be used only element by element ("
                             + d.qual + "(i)), not as a whole array");
                 if (r.args.size() != d.dims.size())
-                    throw new CompileError(line, "array " + d.qual + " has " + d.dims.size() + " dimension(s) but "
-                            + r.args.size() + " subscript(s) were given");
+                    throw new CompileError(line, "array " + d.qual + " has " + n(d.dims.size(), "dimension") + ", but "
+                            + given(r.args.size(), "subscript"));
                 // offset of the element, in elements, in row-major order
                 Expr off = null;
                 for (int k = 0; k < d.dims.size(); k++) {
@@ -4675,7 +4690,7 @@ final class Resolver {
         List<Expr> args = r.args == null ? new ArrayList<>() : r.args;
         r.args = args;
         if (p.checked && args.size() != p.params.size())
-            throw new CompileError(r.line, p.name + " expects " + p.params.size() + " argument(s) but got " + args.size());
+            throw new CompileError(r.line, p.name + " expects " + n(p.params.size(), "argument") + ", but " + given(args.size()));
         List<JavaLink.ArgShape> shapes = new ArrayList<>();
         for (int i = 0; i < args.size(); i++) {
             Expr a = args.get(i);
@@ -4898,7 +4913,7 @@ final class Resolver {
             while (need > 0 && p.params.get(need - 1).optional) need--;
             if (args.size() > p.params.size() || args.size() < need)
                 throw new CompileError(r.line, pname + " expects " + (need == p.params.size() ? "" : need + " to ")
-                        + p.params.size() + " argument(s) but got " + args.size()
+                        + n(p.params.size(), "argument") + ", but " + given(args.size())
                         + (args.size() < need && need < p.params.size() ? " (only OPTIONAL parameters at the end can be left out)" : ""));
             while (args.size() < p.params.size()) {
                 // trailing OPTIONAL parameters left out: passed as omitted
@@ -4967,7 +4982,7 @@ final class Resolver {
                     if ((av.dims == null ? 0 : av.dims.size()) != (param.dims == null ? 0 : param.dims.size())
                             || !(av.type.sameStorage(param.type) || param.type.len < 0 && av.type.kind == param.type.kind))
                         throw new CompileError(r.line, "argument " + (i + 1) + " of " + pname + " must be CONTROLLED "
-                                + param.type + (param.dims == null ? "" : " with " + param.dims.size() + " dimension(s)")
+                                + param.type + (param.dims == null ? "" : " with " + n(param.dims.size(), "dimension"))
                                 + " (it is " + av.type + ")");
                     continue;
                 }

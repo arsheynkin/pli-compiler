@@ -2464,6 +2464,7 @@ public final class Ide extends JFrame {
     private static final Pattern RUNTIME_LINE = Pattern.compile("at line (\\d+)(?: of (\\S+))?");
     private static final Pattern COMPILE_LINE = Pattern.compile("^(\\S+?):(\\d+): (?:error|warning)");
     private static final Pattern FILE_ERROR = Pattern.compile("^(\\S+?): error:");
+    // the form plic wrote warnings in up to 0.8.1 (COMPILE_LINE matches the current one)
     private static final Pattern WARN_LINE = Pattern.compile("^(\\S+?): (?:warning|note): line (\\d+)");
 
     /** the line in the edited file that a message refers to, or 0 if it is about another file */

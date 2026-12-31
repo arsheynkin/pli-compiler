@@ -1,2 +1,2 @@
-broken.inc:2: error: expected an expression but found '='
+broken.inc:2: error: '==' is not a PL/I operator: '=' compares (and '^=' or '<>' is not equal)
 [exit 1]

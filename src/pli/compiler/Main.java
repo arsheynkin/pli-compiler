@@ -20,46 +20,68 @@ import java.util.jar.Manifest;
 public final class Main {
     static final String VERSION = "0.8.1";
 
+    private static final String USAGE = String.join("\n",
+            "usage: plic [options] main.pli [more.pli ... lib.jar ...]   compile to main.jar",
+            "       plic -r [options] main.pli [...] [program arguments]   compile and run",
+            "       plic -c [options] lib.pli [...]                        make a library");
+
+    /** plic --help: on standard output, so that it can be paged or searched */
     private static void usage() {
-        System.err.println(String.join("\n",
-                "PL/I compiler " + VERSION + " (targets the Java virtual machine)",
+        System.out.println(String.join("\n",
+                "plic " + VERSION + ": a PL/I compiler for the Java virtual machine",
                 "",
-                "usage: plic [options] main.pli [other.pli ... library.jar ...] [-- program arguments]",
+                USAGE,
                 "",
-                "  -o FILE     write the program to FILE (default: first source name with .jar)",
-                "  -r, --run   compile and run immediately, without writing a jar",
-                "  -c          compile only: write an object library (a .jar of external",
-                "              procedures, with no MAIN needed) to link into programs later",
-                "  -L DIR      also look in DIR for external procedures: NAME.pli or NAME.jar",
-                "              (the directories of the sources are always searched)",
-                "  -I DIR      also look in DIR for %INCLUDE files (after the including",
-                "              file's own directory)",
-                "  -D NAME=VAL set preprocessor variable NAME (FIXED if VAL is a whole number,",
-                "              else CHARACTER); -D NAME sets it to 1",
-                "  -cp PATH    where the Java classes that OPTIONS(JAVA) entries call are: jars",
-                "              and directories, separated by " + java.io.File.pathSeparator + " (the JDK's classes need none)",
-                "  -d DIR      also write the generated .class files into DIR",
-                "  -w          suppress warnings",
-                "  --no-deps   ignore NAME.deps files (the dependencies the IDE records)",
-                "  --charset=48  the sources are in the 48-character set (GT, CAT, ..);",
-                "              a *PROCESS CHARSET(48); line does the same for one file",
-                "  --json=OPTS   the JSON built-ins: CASE(UPPER|LOWER|ASIS) for names, and",
-                "              SKIP to read over names not in the structure (as JSON(...) on *PROCESS)",
-                "  --mainframe  data as z/OS holds it: all three of the following",
-                "  --map=ibm   map structures by IBM's rules (ALIGNED items on their boundaries)",
-                "  --ebcdic[=CP]  characters in EBCDIC, code page 37 (or 1140, 1047, 500, 1148),",
-                "              as *PROCESS DEFAULT(EBCDIC) CODEPAGE(CP)",
-                "  --hexadec   FLOAT in IBM hexadecimal floating point, as *PROCESS DEFAULT(HEXADEC)",
-                "  -h, --help  show this help",
+                "Output:",
+                "  -o FILE         write the program or library to FILE (the default is the",
+                "                  first source's name with .jar)",
+                "  -r, --run       compile and run, without writing a jar; the arguments after",
+                "                  the sources (or after --) go to the program",
+                "  -c              write an object library: a jar of external procedures, with",
+                "                  no MAIN procedure, to link into programs later",
+                "  -d DIR          also write the generated .class files into DIR",
+                "  -w              suppress warnings",
                 "",
-                "Several sources and object libraries are linked into one program; an external",
-                "procedure that none of them defines is looked for as NAME.pli in the search",
-                "directories. NAME.deps next to NAME.pli lists more: source files, object",
-                "libraries and folders, one per line, and java: lines for the Java class",
-                "path (like -cp). With -r, the arguments after the",
-                "sources go to the program.",
+                "Finding code:",
+                "  -L DIR          also look in DIR for external procedures (NAME.pli or",
+                "                  NAME.jar); the sources' own directories are always searched",
+                "  -I DIR          also look in DIR for %INCLUDE files, after the including",
+                "                  file's own directory",
+                "  -cp PATH        the jars and directories holding the Java classes that",
+                "                  OPTIONS(JAVA) entries call, separated by " + java.io.File.pathSeparator
+                        + " (also --class-path)",
+                "  --no-deps       ignore NAME.deps files (the dependencies the IDE records)",
                 "",
-                "Run a compiled program with:  java -jar program.jar"));
+                "Language:",
+                "  -D NAME=VALUE   set a preprocessor variable: FIXED if VALUE is a whole",
+                "                  number, else CHARACTER; -D NAME sets it to 1",
+                "  --charset=48    the sources are in the 48-character set (GT, CAT, ...), as",
+                "                  *PROCESS CHARSET(48) does for one file; --charset=60 undoes it",
+                "  --json=OPTIONS  the JSON built-ins, as JSON(...) on *PROCESS: ASIS, LOWER or",
+                "                  UPPER for names, and SKIP to pass over names not in the",
+                "                  structure (such as --json=lower,skip)",
+                "",
+                "Mainframe data, as z/OS holds it:",
+                "  --mainframe     all three of the following",
+                "  --map=ibm       map structures by IBM's rules (ALIGNED items on their",
+                "                  boundaries), as *PROCESS MAP(IBM)",
+                "  --ebcdic[=CP]   characters in EBCDIC: code page 37, or 1140, 1047, 500 or",
+                "                  1148, as *PROCESS DEFAULT(EBCDIC) CODEPAGE(CP)",
+                "  --hexadec       FLOAT in IBM's hexadecimal floating point, as *PROCESS",
+                "                  DEFAULT(HEXADEC)",
+                "  --map=plic, --ascii and --ieee turn these off again.",
+                "",
+                "  --version       show the version",
+                "  -h, --help      show this help",
+                "",
+                "Several sources and object libraries are linked into one program. An external",
+                "procedure that none of them defines is looked for as NAME.pli or NAME.jar in",
+                "the search directories. NAME.deps, next to NAME.pli, lists more places to look:",
+                "source files, object libraries and directories, one per line, and java: lines",
+                "for the Java class path.",
+                "",
+                "Run a compiled program with:  java -jar main.jar",
+                "Documentation: https://github.com/arsheynkin/pli-compiler/tree/main/docs"));
     }
 
     static boolean isOption(String a) {
@@ -202,7 +224,8 @@ public final class Main {
             }
         }
         if (inputs.isEmpty()) {
-            usage();
+            System.err.println(USAGE);
+            System.err.println("plic --help lists the options.");
             System.exit(2);
         }
         if (!run && !progArgs.isEmpty())
@@ -236,7 +259,7 @@ public final class Main {
                             if (!JavaLink.classPath.contains(j)) JavaLink.classPath.add(j);
                         }
                     } catch (IOException e) {
-                        die("cannot read " + Deps.fileFor(src) + ": " + e.getMessage());
+                        die("cannot read " + Deps.fileFor(src) + ": " + Linker.why(e));
                         return;
                     }
                     List<Path> fresh = new ArrayList<>();
@@ -251,11 +274,12 @@ public final class Main {
             }
             for (String in : inputs) {
                 Path p = Paths.get(in);
+                if (Files.isDirectory(p)) die(in + " is a directory, not a source file or object library");
                 if (in.toLowerCase(Locale.ROOT).endsWith(".jar")) {
                     try {
                         units.add(Linker.readLibrary(p));
                     } catch (IOException e) {
-                        die("cannot read " + in + ": " + e.getMessage());
+                        die("cannot read " + in + ": " + Linker.why(e));
                     }
                     continue;
                 }
@@ -263,7 +287,7 @@ public final class Main {
                 try {
                     text = Linker.readSource(p);
                 } catch (IOException e) {
-                    die("cannot read " + in + ": " + e.getMessage());
+                    die("cannot read " + in + ": " + Linker.why(e));
                     return;
                 }
                 units.add(linker.compileSource(text, p.getFileName().toString(), p.toAbsolutePath().getParent(), separate));
@@ -305,7 +329,9 @@ public final class Main {
             if (objOnly) writeLibrary(Paths.get(out), prog);
             else writeJar(Paths.get(out), prog);
         } catch (IOException e) {
-            die("cannot write output: " + e.getMessage());
+            String f = e instanceof java.nio.file.FileSystemException && ((java.nio.file.FileSystemException) e).getFile() != null
+                    ? ((java.nio.file.FileSystemException) e).getFile() : out;
+            die("cannot write " + f + ": " + Linker.why(e));
         }
     }
 

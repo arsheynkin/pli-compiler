@@ -1,10 +1,12 @@
-multiple_closure.pli: warning: line 7: END OUTER also ends the DO group at line 5, which has no END of its own
-multiple_closure.pli: warning: line 11: END S also ends the DO group at line 9, which has no END of its own
-multiple_closure.pli: warning: line 14: END MULTIPLE_CLOSURE also ends the BEGIN block at line 12, which has no END of its own
+multiple_closure.pli:7: warning: END OUTER also ends the DO group at line 5, which has no END of its own
+multiple_closure.pli:11: warning: END S also ends the DO group at line 9, which has no END of its own
+multiple_closure.pli:14: warning: END BB: no group labelled BB is open; this END ends the BEGIN block at line 12
+multiple_closure.pli:17: warning: END MULTIPLE_CLOSURE also ends the BEGIN block at line 15, which has no END of its own
 1                       1
 1                       2
 2                       1
 2                       2
 three
+begin
 done
 [exit 0]

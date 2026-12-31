@@ -37,8 +37,21 @@ All 0.x versions are pre-releases.
 - A scale factor means `FIXED`: `DEC(12,2)` is `FIXED DEC(12,2)`. It was an error before.
 - On Windows, plic's messages end their lines with a line feed, like program output.
 - The README is short; the reference is in `docs/`, one page per subject.
+- Warnings have the form of errors, `prog.pli:12: warning: ...`, which editors can follow.
+  They were `prog.pli: warning: line 12: ...`.
+- `plic --help` groups the options and lists them all (`--version`, `--class-path`,
+  `--ascii`, `--ieee`, `--map=plic`, `--charset=60` were missing); it is printed on standard
+  output. With no arguments, plic shows the usage lines only.
+- Clearer messages: a missing `;` at the end of a declaration, a group with no `END` (it names
+  the group and its line), `==` in a comparison, a missing or unreadable file (`no such file`,
+  `permission denied`), a directory given as a source, and counts (`1 argument`, not
+  `1 argument(s)`).
+- `END L;` when no open group is labelled `L` gives a warning.
 
 ### Fixed
+- `INITIAL` with a large iteration factor, such as `INIT((100000)(1)'1'B)` or
+  `INIT((50000)(1, 2))`, no longer makes the class file too large: it becomes one fill, or
+  one group copied by the run-time library.
 - Error messages list the Java methods a call could have meant in a fixed order.
 
 ## 0.8.1 — 2026-12-30

@@ -1,2 +1,2 @@
-err_include.pli:2: error: %INCLUDE nosuch: there is no nosuch.inc (or .cpy, .mac, .pli) in the current directory or inc
+err_include.pli:2: error: %INCLUDE nosuch: no file nosuch.inc (or .cpy, .mac, .pli) in the current directory or inc
 [exit 1]

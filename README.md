@@ -38,7 +38,7 @@ java -jar examples/hello.jar
 * **Separate compilation:** external procedures in several files, object libraries, and
   `FETCH` ([the compiler](docs/compiler.md)).
 
-It is tested by 183 regression tests on Linux, Windows and macOS, and by 256 Rosetta Code
+It is tested by 184 regression tests on Linux, Windows and macOS, and by 256 Rosetta Code
 programs.
 
 ## Download

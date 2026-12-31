@@ -1,2 +1,2 @@
-err_subscripts.pli:3: error: array A has 1 dimension(s) but 2 subscript(s) were given
+err_subscripts.pli:3: error: array A has 1 dimension, but 2 subscripts are given
 [exit 1]

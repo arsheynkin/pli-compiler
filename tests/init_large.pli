@@ -1,0 +1,27 @@
+/* INITIAL with large iteration factors: (n)(1)'1'B, (n)(a, b) and nested groups compile
+   to a fill or a copied block, not to code for each element (100000 elements used to
+   overflow the class file) */
+INIT_LARGE: PROC OPTIONS(MAIN);
+  DCL F(100000) BIT(1) INIT((100000)(1)'1'B);
+  DCL G(100000) FIXED BIN(31) INIT((99999)7, 8);
+  DCL H(100000) FIXED DEC(5) INIT((50000)(1, 2));
+  DCL A(10) FIXED BIN(31) INIT((4)(1, 2), 9);
+  DCL B(9) CHAR(2) INIT((2)('x', (2)(1)'yy'), 'z');
+  DCL C(6) FLOAT BIN(53) INIT((2)((2)(1.5), 3));
+  DCL 1 S(20000), 2 M FIXED BIN(31) INIT((20000)(1)5), 2 N CHAR(2) INIT((10000)('ab', 'cd'));
+  DCL D(20000) CHAR(3) CONTROLLED;
+  DCL I FIXED BIN(31), K FIXED BIN(31) INIT(0);
+
+  DO I = 1 TO 100000;
+    IF F(I) THEN K = K + 1;
+  END;
+  PUT SKIP LIST('F:', K, 'G:', G(1), G(99999), G(100000));
+  PUT SKIP LIST('H:', H(1), H(2), H(99999), H(100000), SUM(H));
+  PUT SKIP LIST('A:', A(1), A(2), A(7), A(8), A(9), A(10));
+  PUT SKIP EDIT('B:', (B(I) DO I = 1 TO 9)) (A, 9 (X(1), A));
+  PUT SKIP LIST('C:', C(1), C(3), C(6));
+  PUT SKIP LIST('S:', S(1).M, S(20000).M, S(1).N, S(2).N, S(19999).N, S(20000).N);
+  ALLOCATE D INITIAL((10000)((1)'x', 'yz'));
+  PUT SKIP LIST('D:', D(1), D(2), D(19999), D(20000));
+  FREE D;
+END INIT_LARGE;

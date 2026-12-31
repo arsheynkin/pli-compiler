@@ -81,6 +81,21 @@ final class Linker {
     }
 
     /**
+     * Why a file could not be read, in words: Java's NoSuchFileException and its kin give only the path as
+     * their message, which "cannot read X: " + message would repeat.
+     */
+    static String why(java.io.IOException e) {
+        if (e instanceof java.nio.file.NoSuchFileException) return "no such file";
+        if (e instanceof java.nio.file.AccessDeniedException) return "permission denied";
+        if (e instanceof java.nio.file.FileSystemException) {
+            String r = ((java.nio.file.FileSystemException) e).getReason();
+            return r == null ? "cannot be opened" : r.isEmpty() ? r : Character.toLowerCase(r.charAt(0)) + r.substring(1);
+        }
+        if (e instanceof java.nio.charset.CharacterCodingException) return "not a text file";
+        return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+    }
+
+    /**
      * The text before its first Ctrl-Z ('1A'x): CP/M and DOS end a text file there, and fill the rest of its last
      * record with more of them.
      */
@@ -186,11 +201,13 @@ final class Linker {
                 u.externVars.add(new String[] {v[0], v[1], String.valueOf(map == null ? ln : map.line(ln)),
                         map == null ? fileName : map.file(ln, fileName)});
             }
+            // "FILE:LINE: warning: ...", the form errors have, which editors can follow
             for (String w : r.warnings) {
                 java.util.regex.Matcher m = WARNING_LINE.matcher(w);
-                if (map != null && m.matches()) {
+                if (m.matches()) {
                     int ln = Integer.parseInt(m.group(1));
-                    u.warnings.add(map.file(ln, fileName) + ": warning: line " + map.line(ln) + ": " + m.group(2));
+                    u.warnings.add((map == null ? fileName + ":" + ln : map.file(ln, fileName) + ":" + map.line(ln))
+                            + ": warning: " + m.group(2));
                 } else {
                     u.warnings.add(fileName + ": warning: " + w);
                 }
@@ -424,7 +441,7 @@ final class Linker {
                     try {
                         text = readSource(p);
                     } catch (IOException e) {
-                        throw new CompileError(p.toString(), 0, "cannot read " + p + ": " + e.getMessage());
+                        throw new CompileError(p.toString(), 0, "cannot read " + p + ": " + why(e));
                     }
                     Unit u = compileSource(text, p.getFileName().toString(), d, true);
                     boolean defines = false;

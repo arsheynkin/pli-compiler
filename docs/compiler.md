@@ -1,11 +1,16 @@
 # The command-line compiler
 
 ```
-plic [options] main.pli [other.pli ... lib.jar ...] [-- program arguments]
+plic [options] main.pli [more.pli ... lib.jar ...]     compile to main.jar
+plic -r [options] main.pli [...] [program arguments]   compile and run
+plic -c [options] lib.pli [...]                        make an object library
 ```
 
+`plic --help` lists the options:
+
 * `-o FILE` names the output jar.
-* `-r` runs the program without writing a jar.
+* `-r` runs the program without writing a jar. The arguments after the sources, or
+  after `--`, go to the program.
 * `-d DIR` also writes the `.class` files.
 * `-w` hides warnings.
 * `-L DIR` adds a directory to search for external procedures.
@@ -20,6 +25,14 @@ plic [options] main.pli [other.pli ... lib.jar ...] [-- program arguments]
   `lower`, `upper`, `skip` (see [JSON](libraries.md#json)).
 * `-cp PATH` gives the jars and directories that hold Java classes the program calls
   (see [Calling Java methods](java.md)). Separate several entries with `:` (`;` on Windows).
+* `--mainframe`, `--map=ibm`, `--ebcdic[=CP]` and `--hexadec` lay data out as z/OS does
+  (see [mainframe data](mainframe.md)); `--map=plic`, `--ascii` and `--ieee` turn them
+  off again.
+* `--version` shows the version.
+
+Errors and warnings name the file and the line, as `prog.pli:12: error: ...`, the form
+editors can follow. A compile error gives exit code 1, and a problem with the command line, such as an
+unknown option or a missing file, exit code 2. With `-r`, the exit code is the program's.
 
 ## External procedures and linking
 

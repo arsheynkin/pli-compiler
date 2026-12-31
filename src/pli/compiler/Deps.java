@@ -223,7 +223,7 @@ public final class Deps {
                     try {
                         text = Linker.readSource(a);
                     } catch (IOException e) {
-                        throw new CompileError(listedIn, 0, "cannot read dependency " + a + ": " + e.getMessage());
+                        throw new CompileError(listedIn, 0, "cannot read dependency " + a + ": " + Linker.why(e));
                     }
                     Linker.Unit u = l.compileSource(text, a.getFileName().toString(), a.getParent(), true);
                     if (u.mainName != null)

@@ -763,9 +763,33 @@ final class CodeGen {
                     genArrayInit(v, List.of(one), pos, line);
                     continue;
                 }
+                if (ii.group != null && ii.group.size() == 1 && ii.group.get(0).group == null
+                        && !ii.group.get(0).starRepeat && !star) {
+                    // (n)(k)'1'B: one item, n * k times (one fill, however large n is)
+                    InitItem in = ii.group.get(0);
+                    Long k = in.repeat == null ? Long.valueOf(1) : Resolver.constValue(in.repeat);
+                    if (k == null) throw err(line, "INITIAL repetition factors must be integer constants");
+                    InitItem one = new InitItem();
+                    one.value = in.value;
+                    one.repeat = new NumLit(String.valueOf(Math.max(0, Math.min((long) rep * k, Integer.MAX_VALUE))));
+                    genArrayInit(v, List.of(one), pos, line);
+                    continue;
+                }
                 if (ii.group != null) {
                     if (star) throw err(line, "(*) cannot repeat a group of INITIAL values");
-                    for (int i = 0; i < rep; i++) genArrayInit(v, ii.group, pos, line);
+                    if (rep <= 0) continue;
+                    // the group once, then copied by the run-time library the other rep - 1 times
+                    int start = pos[0];
+                    genArrayInit(v, ii.group, pos, line);
+                    int len = pos[0] - start;
+                    if (rep > 1 && len > 0) {
+                        code.op(DUP, 1);
+                        code.iconst(start);
+                        code.iconst(len);
+                        code.iconst(rep - 1);
+                        code.invokevirtual(PARR, "repeatBlock", "(III)V");
+                        pos[0] += len * (rep - 1);
+                    }
                     continue;
                 }
                 if (rep <= 0 && !star) continue;

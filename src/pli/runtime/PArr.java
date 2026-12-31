@@ -159,6 +159,17 @@ public final class PArr {
         for (int i = 0; i < n; i++) o[start + i] = v;
     }
 
+    /**
+     * INITIAL((n)(a, b, ...)): the len elements from start were set to the group once; copies them
+     * times more after it, so a large factor does not need code for each element.
+     */
+    public void repeatBlock(int start, int len, int times) {
+        if (len <= 0 || times <= 0) return;
+        if ((long) start + (long) len * (times + 1) > size) throw RT.signal("ERROR", "too many INITIAL values for array");
+        Object a = l != null ? l : d != null ? d : s != null ? s : b != null ? b : o;
+        for (int k = 1; k <= times; k++) System.arraycopy(a, start, a, start + k * len, len);
+    }
+
     /** Whole-array assignment A = B (same element representation, same element count). */
     public void copyFrom(PArr o) {
         if (o.size != size) throw RT.signal("ERROR", "array assignment with different sizes");

@@ -655,11 +655,13 @@ object library made with `plic -c plugin.pli -o PLUGIN.jar`, while the program r
 
 ## Deliberate differences from IBM PL/I
 
-* Storage is kept per item, with no byte layout. So `DEFINED` follows PL/I's rules for
-  simple, iSUB and string-overlay defining. Overlays that depend on the byte layout,
-  such as a `FIXED BIN` on a `CHAR` string, are rejected. A `DEFINED` item cannot be
-  `BASED`, a parameter, or used with `->`, and a structure that is `DEFINED` cannot
-  be transmitted by record I/O.
+* `DEFINED` follows PL/I's rules for simple, iSUB and string-overlay defining, and a
+  `CHAR` string can also be defined on a structure. Other overlays that depend on the
+  byte layout, such as a `FIXED BIN` defined on a `CHAR` string, are rejected. Write
+  them with `BASED`, which overlays storage byte for byte:
+  `DCL F FIXED BIN(31) BASED(ADDR(C))`. A `DEFINED` item cannot be `BASED`, a
+  parameter, or used with `->`, and a structure that is `DEFINED` cannot be
+  transmitted by record I/O.
 * `REFER` bounds and lengths are fixed at `ALLOCATE`. Changing the `REFER` member later
   does not resize the allocation.
 * `COMPLEX` values are held as two doubles (about 16 digits). For `COMPLEX FIXED`, each

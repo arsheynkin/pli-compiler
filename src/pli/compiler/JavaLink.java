@@ -240,7 +240,7 @@ final class JavaLink {
         String sam = c.getSimpleName() + "." + m.getName();
         Class<?>[] ps = m.getParameterTypes();
         if (p.params.size() != ps.length)
-            return p.name + " has " + p.params.size() + " parameter(s), but " + sam + " passes " + ps.length;
+            return p.name + " has " + Resolver.n(p.params.size(), "parameter") + ", but " + sam + " passes " + ps.length;
         for (int i = 0; i < ps.length; i++) {
             Symbols.Var v = p.params.get(i);
             if (v.isArray() || v.structLeaves != null || v.structOf != null || v.controlled || v.structure)

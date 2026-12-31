@@ -1,5 +1,5 @@
-extmain.pli: warning: line 13: BUMP is not declared; it is taken to be an external procedure (declare it with DCL BUMP ENTRY(...) to have its arguments checked and converted)
-extmain.pli: warning: line 25: NOTE is not declared; it is taken to be an external procedure (declare it with DCL NOTE ENTRY(...) to have its arguments checked and converted)
+extmain.pli:13: warning: BUMP is not declared; it is taken to be an external procedure (declare it with DCL BUMP ENTRY(...) to have its arguments checked and converted)
+extmain.pli:25: warning: NOTE is not declared; it is taken to be an external procedure (declare it with DCL NOTE ENTRY(...) to have its arguments checked and converted)
 mean                    4.00000E+00
 HELLO!
 tally                   7

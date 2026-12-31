@@ -1360,7 +1360,7 @@ final class Preprocessor {
                 v = new PVar(ty);
                 v.active = true;
                 (frame != null ? frame.locals : globals).put(a.name, v);
-                result.warnings.add(file + ": warning: line " + st.line + ": " + a.name + " is not declared with %DECLARE;"
+                result.warnings.add(file + ":" + st.line + ": warning: " + a.name + " is not declared with %DECLARE;"
                         + " it is taken to be " + (ty == 'C' ? "CHARACTER" : "FIXED"));
             }
             v.val = convert(val, v.type, file, st.line, a.name);
@@ -1502,9 +1502,10 @@ final class Preprocessor {
                 String ds = Linker.display(dirs.get(i));
                 where.append(ds.equals(".") ? "the current directory" : ds);
             }
-            String tried = literal || member.contains(".") ? member
+            String tried = member.contains(".") ? member
+                    : literal ? member + " (or " + member + ".inc, .cpy, .mac, .pli)"
                     : member.toLowerCase(Locale.ROOT) + ".inc (or .cpy, .mac, .pli)";
-            throw err(from.name, line, "%INCLUDE " + what + ": there is no " + tried + " in " + where);
+            throw err(from.name, line, "%INCLUDE " + what + ": no file " + tried + " in " + where);
         }
         Path real;
         if (builtin != null) {
@@ -1529,7 +1530,7 @@ final class Preprocessor {
                 text = Linker.readSource(found);
                 if (charset48) text = Charset48.convert(text);
             } catch (IOException e) {
-                throw err(from.name, line, "%INCLUDE " + what + ": cannot read " + found + ": " + e.getMessage());
+                throw err(from.name, line, "%INCLUDE " + what + ": cannot read " + found + ": " + Linker.why(e));
             }
         }
         if (!text.isEmpty() && !text.endsWith("\n")) text += "\n";

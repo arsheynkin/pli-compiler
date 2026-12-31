@@ -318,6 +318,8 @@ final class Parser {
                 return true;
             }
         }
+        warnings.add("line " + peek().line + ": END " + l + ": no group labelled " + l + " is open; this END ends the "
+                + g.kind + " at line " + g.line);
         return false;
     }
 
@@ -415,7 +417,9 @@ final class Parser {
         List<Stmt> body = new ArrayList<>();
         while (true) {
             Token t = peek();
-            if (t.type == T.EOF) throw err("missing END");
+            if (t.type == T.EOF)
+                throw new CompileError(g.line(), "the " + g.kind() + " that starts here has no END (each DO, SELECT,"
+                        + " BEGIN and PROCEDURE needs one; the file ends at line " + t.line + ")");
             int i = 0;
             while (peek(i).type == T.IDENT && peek(i + 1).is(":")) i += 2;
             if (i > 0 && peek(i).is("END") && (peek(i + 1).is(";") || (peek(i + 1).type == T.IDENT && peek(i + 2).is(";")))) {
@@ -1088,6 +1092,11 @@ final class Parser {
                     a.condition = true;
                     break;
                 default:
+                    // a name on a new line, after the attributes: most likely the next statement
+                    Token before = p >= 2 ? toks.get(p - 2) : null;
+                    if (before != null && before.line < t.line)
+                        throw new CompileError(before.line, "is a ';' missing at the end of this line? The declaration goes"
+                                + " on with " + t.text + " on line " + t.line + ", which is not an attribute");
                     throw new CompileError(t.line, "attribute " + t.text + " is not supported by this compiler");
             }
         }
@@ -2671,6 +2680,8 @@ final class Parser {
                     if (e instanceof Ref) ((Ref) e).parenthesized = true;
                     return e;
                 }
+                if (t.is("=") && p > 0 && toks.get(p - 1).is("="))
+                    throw err("'==' is not a PL/I operator: '=' compares (and '^=' or '<>' is not equal)");
                 throw err("expected an expression but found " + t);
         }
     }

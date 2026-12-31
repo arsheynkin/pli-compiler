@@ -869,7 +869,8 @@ public final class RT {
         }
         if (m.getParameterCount() != all.length)
             throw signal("ERROR", "procedure " + en.name + " called through " + var + " with " + args.length
-                    + " argument(s); it has " + (m.getParameterCount() - en.captured.length) + " parameter(s)");
+                    + (args.length == 1 ? " argument" : " arguments") + "; it has " + (m.getParameterCount() - en.captured.length)
+                    + (m.getParameterCount() - en.captured.length == 1 ? " parameter" : " parameters"));
         Object[] where = Conds.saved(); // the procedure records its own lines (when lines are tracked)
         try {
             Object r = m.invoke(null, all);
