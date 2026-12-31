@@ -56,9 +56,35 @@ public final class RT {
 
     // ------------------------------------------------------------------ driver
 
+    /** the program runs under the IDE's debugger */
+    static final boolean DEBUGGED = Boolean.getBoolean("pli.debug");
+
     static {
         // the IDE's debugger calls Dbg while the program is stopped: it must be loaded
-        if (Boolean.getBoolean("pli.debug")) Dbg.init();
+        if (DEBUGGED) Dbg.init();
+    }
+
+    /**
+     * S = S || e in a loop that keeps S in a StringBuilder: append e if S stays within its maximum
+     * length max. False (nothing appended) if it would not, or under the debugger (which shows S
+     * itself): then the compiled code makes the assignment as usual.
+     */
+    public static boolean appendFits(StringBuilder sb, String e, int max) {
+        if (DEBUGGED || sb.length() + e.length() > max) return false;
+        sb.append(e);
+        return true;
+    }
+
+    /**
+     * The same, with STRINGSIZE disabled: what does not fit is cut off, as the assignment would
+     * (see fitVar). False only under the debugger.
+     */
+    public static boolean appendCut(StringBuilder sb, String e, int max) {
+        if (DEBUGGED) return false;
+        int room = max - sb.length();
+        if (e.length() <= room) sb.append(e);
+        else if (room > 0) sb.append(e, 0, room);
+        return true;
     }
 
     /** the program's arguments (the MAIN procedure's parameter gets them, separated by blanks) */

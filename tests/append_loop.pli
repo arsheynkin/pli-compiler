@@ -1,0 +1,120 @@
+ /* Loops that build a string with S = S || x: plic keeps S in a StringBuilder while the
+    loop runs. S must have the same value as without that, however the loop ends. */
+ APPEND: PROC OPTIONS(MAIN);
+   DCL (S, T) CHAR(1000) VAR, SMALL CHAR(10) VAR, (I, J, N) FIXED BIN(31);
+   DCL NUMS CHAR(20) VAR INIT('1 2 x 4');
+   DCL W CHAR(5) VAR;
+   DCL HITS FIXED BIN(31) INIT(0);
+   DCL BIG CHAR(32767) VAR;
+
+   /* a plain loop; a number appended is converted */
+   S = '<';
+   DO I = 1 TO 12;
+     S = S || I;
+   END;
+   PUT SKIP LIST(LENGTH(S), S);
+
+   /* LEAVE and ITERATE; IF and SELECT in the loop; two strings at once */
+   S = ''; T = '';
+   DO I = 1 TO 100;
+     IF MOD(I, 2) = 0 THEN ITERATE;
+     SELECT;
+       WHEN (I < 10) S = S || 'a';
+       OTHERWISE T = T || 'b';
+     END;
+     IF I > 20 THEN LEAVE;
+   END;
+   PUT SKIP LIST(S, T);
+
+   /* nested loops: the outer one is changed */
+   S = '';
+   DO I = 1 TO 3;
+     DO J = 1 TO I;
+       S = S || CHAR(J);
+     END;
+     S = S || '/';
+   END;
+   PUT SKIP LIST(S);
+
+   /* a string that reaches its maximum length: truncated, as before */
+   SMALL = '';
+   DO I = 1 TO 8;
+     SMALL = SMALL || 'xy';
+   END;
+   PUT SKIP LIST(LENGTH(SMALL), SMALL);
+
+   /* with STRINGSIZE enabled, its ON-unit runs for each append that does not fit */
+   ON STRINGSIZE HITS = HITS + 1;
+   SMALL = '';
+   (STRINGSIZE): DO I = 1 TO 8;
+     (STRINGSIZE): SMALL = SMALL || 'xy';
+   END;
+   PUT SKIP LIST(LENGTH(SMALL), SMALL, HITS);
+
+   /* a condition in the appended value whose ON-unit goes out of the loop: S keeps the
+      appends made before it */
+   S = '';
+   ON CONVERSION GO TO OUT;
+   DO I = 1 TO 4;
+     GET STRING(SUBSTR(NUMS, I * 2 - 1, 1)) LIST(N);
+     S = S || N || ',';
+   END;
+ OUT:
+   PUT SKIP LIST('after CONVERSION:', S);
+
+   /* the same, with the condition raised in the appended value itself */
+   S = '';
+   ON CONVERSION GO TO OUT2;
+   DO I = 1 TO 4;
+     S = S || '[' || BINARY(SUBSTR(NUMS, I * 2 - 1, 1)) || ']';
+   END;
+ OUT2:
+   PUT SKIP LIST('after CONVERSION:', S);
+   REVERT CONVERSION;
+
+   /* a DO WHILE that reads S is not changed, and still works */
+   S = '';
+   DO WHILE(LENGTH(S) < 7);
+     S = S || '*';
+   END;
+   PUT SKIP LIST(S);
+
+   /* a loop that also reads S is not changed */
+   S = 'a';
+   DO I = 1 TO 4;
+     S = S || S;
+   END;
+   PUT SKIP LIST(LENGTH(S));
+
+   /* each recursive call has its own S */
+   PUT SKIP LIST(BUILD(3));
+
+   /* a string a nested procedure reads is not changed */
+   W = '';
+   DO I = 1 TO 3;
+     W = W || 'w';
+     CALL SHOW;
+   END;
+
+   /* many appends */
+   BIG = '';
+   DO I = 1 TO 40000;
+     BIG = BIG || 'z';
+   END;
+   PUT SKIP LIST(LENGTH(BIG));
+
+ BUILD: PROC(K) RETURNS(CHAR(100) VAR) RECURSIVE;
+   DCL K FIXED BIN(31), R CHAR(100) VAR, M FIXED BIN(31);
+   R = '';
+   DO M = 1 TO K;
+     R = R || '(';
+     IF K > 1 & M = 1 THEN R = R || BUILD(K - 1);
+     R = R || ')';
+   END;
+   RETURN(R);
+ END BUILD;
+
+ SHOW: PROC;
+   PUT SKIP LIST('W is', W);
+ END SHOW;
+ END APPEND;

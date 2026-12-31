@@ -48,8 +48,11 @@ final class CodeGen {
 
     /** the compilation unit has BASED variables (whose stores may go to overlays) */
     private boolean anyBased;
+    /** loops that append to a string, kept in a StringBuilder while they run */
+    private AppendLoops appendLoops;
 
     byte[] generate() {
+        appendLoops = AppendLoops.find(res);
         for (Var v : res.allVars) if (v.based) anyBased = true;
         for (Var v : res.allVars) if (v.isField) cf.addField(v.javaName, v.fieldDesc());
         for (Proc p : res.procs) {
@@ -299,6 +302,8 @@ final class CodeGen {
         final Map<String, Label> labels = new HashMap<>();
         private final Map<Var, String> descs = new HashMap<>();
         final Deque<Loop> loops = new ArrayDeque<>();
+        /** in a loop of AppendLoops: the local holding each string's StringBuilder */
+        final Map<Var, Integer> builders = new HashMap<>();
 
         final class Loop {
             List<String> names;
@@ -3997,6 +4002,11 @@ final class CodeGen {
         }
 
         void genAssign(AssignStmt a) {
+            Var app = appendLoops.appends.get(a);
+            if (app != null && builders.containsKey(app)) {
+                genAppend(a, app);
+                return;
+            }
             if (a.expanded != null) {
                 for (Stmt x : a.expanded) genStmt(x);
                 return;
@@ -4511,6 +4521,83 @@ final class CodeGen {
         }
 
         void genDo(DoStmt d) {
+            List<Ref> built = appendLoops.loops.get(d);
+            if (built == null) {
+                genDo0(d);
+                return;
+            }
+            // S = S || e in this loop appends to a StringBuilder; S gets its value when the loop ends,
+            // and when an exception (a condition, a GO TO out of an ON-unit, STOP) leaves it
+            for (Ref r : built) {
+                int slot = code.allocLocal(1);
+                code.newObject("java/lang/StringBuilder");
+                code.op(DUP, 1);
+                genRef(r);
+                code.invokeInit("java/lang/StringBuilder", "(" + S + ")V");
+                code.astore(slot);
+                builders.put(r.var, slot);
+            }
+            Label start = code.label(), end = code.label(), handler = code.label(), after = code.label();
+            code.place(start);
+            genDo0(d);
+            code.place(end);
+            for (Ref r : built) builderToVar(r);
+            code.jump(GOTO, after);
+            code.placeHandler(handler);
+            for (Ref r : built) builderToVar(r);
+            code.op(ATHROW, -1);
+            code.addHandler(start, end, handler, "java/lang/Throwable");
+            code.place(after);
+            for (Ref r : built) builders.remove(r.var);
+        }
+
+        /** S = the string in S's StringBuilder */
+        void builderToVar(Ref r) {
+            scalarAddress(r);
+            code.aload(builders.get(r.var));
+            code.invokevirtual("java/lang/StringBuilder", "toString", "()" + S);
+            arrStore(r.var.type);
+        }
+
+        /**
+         * S = S || e in a loop of AppendLoops: e is appended to S's StringBuilder, cut off at S's maximum
+         * length; with STRINGSIZE enabled, only when it fits. Otherwise (and under the debugger) S gets the
+         * builder's string, the assignment is made as any other, and the builder starts again from S.
+         */
+        void genAppend(AssignStmt a, Var v) {
+            Ref t = (Ref) a.targets.get(0);
+            int sb = builders.get(v), e = code.allocLocal(1);
+            // S = S || e1 || e2 ...: the string appended is e1 || e2 ...
+            List<Expr> parts = AppendLoops.appended(a.value);
+            for (int i = 0; i < parts.size(); i++) {
+                genAs(parts.get(i), Type.CHARVAR);
+                if (i > 0) code.invokevirtual("java/lang/String", "concat", "(" + S + ")" + S);
+            }
+            code.astore(e);
+            code.aload(sb);
+            code.aload(e);
+            code.iconst(v.type.len);
+            code.invokestatic(RT, enabled(pli.runtime.Conds.STRINGSIZE) ? "appendFits" : "appendCut",
+                    "(Ljava/lang/StringBuilder;" + S + "I)Z");
+            Label done = code.label();
+            code.jump(IFNE, done);
+            builderToVar(t);
+            genStore(t, () -> {
+                genAs(t, Type.CHARVAR);
+                code.aload(e);
+                code.invokevirtual("java/lang/String", "concat", "(" + S + ")" + S);
+            }, a.value.type);
+            code.aload(sb);
+            code.iconst(0);
+            code.invokevirtual("java/lang/StringBuilder", "setLength", "(I)V");
+            code.aload(sb);
+            genRef(t);
+            code.invokevirtual("java/lang/StringBuilder", "append", "(" + S + ")Ljava/lang/StringBuilder;");
+            code.op(POP, -1);
+            code.place(done);
+        }
+
+        void genDo0(DoStmt d) {
             Loop lp = new Loop();
             lp.names = d.labels;
             lp.brk = code.label();

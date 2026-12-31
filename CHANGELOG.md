@@ -50,6 +50,10 @@ All 0.x versions are pre-releases.
 - `plic -r` and programs run from the IDE use Java's parallel garbage collector: a program
   that stores into large `CHAR` or `BIT` arrays runs several times faster than with the
   default one (a sieve of ten million bits: 1.4 s instead of 7 s).
+- A loop that builds a string with `S = S || x` (or `S = S || x || y ...`) runs in time
+  proportional to the string's length, not to its square: 300,000 appends take 0.6 s
+  instead of 3.8 s. The compiler keeps `S` in a Java `StringBuilder` while the loop runs,
+  when nothing else can see `S` until the loop ends.
 
 ### Fixed
 - `STOP` in an ON-unit raised inside a library or Java call (such as `HTTPERROR` or
