@@ -56,6 +56,8 @@ All 0.x versions are pre-releases.
   when nothing else can see `S` until the loop ends.
 
 ### Fixed
+- Compiling a program twice gives the same class files. The names of local variables
+  for debuggers could come in a different order.
 - `STOP` in an ON-unit raised inside a library or Java call (such as `HTTPERROR` or
   `SQLERROR`) stops the program. Before, it raised `ERROR` saying the Java method threw
   `StopSignal`.

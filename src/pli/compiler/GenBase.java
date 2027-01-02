@@ -31,7 +31,8 @@ abstract class GenBase {
     final Code code;
     /** the line last recorded with track(), to record again after a call returns */
     int trackedLine;
-    final Map<Var, Integer> slots = new HashMap<>();
+    /** the local of each variable held in one; in order, so the LocalVariableTable is the same on every run */
+    final Map<Var, Integer> slots = new LinkedHashMap<>();
     final Map<String, Label> labels = new HashMap<>();
     final Map<Var, String> descs = new HashMap<>();
     final Deque<Loop> loops = new ArrayDeque<>();
