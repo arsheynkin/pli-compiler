@@ -30,8 +30,30 @@ Code's (GNU FDL 1.3).
 | Lexer | `Lexer.java` | case-insensitive; `/* */` comments; `'..'B` bit and `'..'X` hex strings; `¬ ~ ^` all mean NOT; `*PROCESS` lines are skipped; `Charset48.java` converts the 48-character set first |
 | Parser | `Parser.java` | recursive descent; keywords are not reserved (`IF = 1;` is an assignment) |
 | Resolver | `Resolver.java`, `Builtins.java`, `TypeRules.java` | scopes, implicit declarations, PL/I conversion rules, closure analysis for nested procedures |
-| Code generator | `CodeGen.java`, `Code.java`, `ClassFile.java` | writes class files directly (version 49, so no stack-map frames are needed) |
+| Code generator | `CodeGen.java`, `Gen*.java`, `MethodGen.java`, `AppendLoops.java`, `Code.java`, `ClassFile.java` | writes class files directly (version 49, so no stack-map frames are needed); see below |
 | Runtime | `src/pli/runtime` | stream I/O, conversions, strings, conditions, storage management, tasking; copied into every output jar |
+
+The code generator is in parts. `CodeGen` makes a program's class: its fields, the
+`main` method and the static initializer. Each JVM method (a procedure, an ENTRY point of
+one, or an ON-unit) is made by a `MethodGen`. That class is the last of a chain of
+classes, each adding to the one before:
+
+| Class | Generates |
+|---|---|
+| `GenBase` | the state for one method, storage of variables, byte layouts of overlays, temporaries, conversions |
+| `GenExpr` | expressions: operators, comparisons, references |
+| `GenCalls` | calls of procedures, `ENTRY` variables, Java methods and fetched procedures |
+| `GenBuiltinCases`, `GenBuiltins` | built-in functions and pseudovariables |
+| `GenBlocks` | block entry, ON-units and GO TO handlers, creating and initializing variables, `ALLOCATE`, `FREE` |
+| `GenStatements` | assignments and most statements |
+| `GenControl` | `IF`, `DO`, `SELECT`, `LEAVE`, `RETURN` |
+| `GenStreamIO` | `PUT` and `GET` |
+| `MethodGen` | the method itself: procedure entry, ENTRY points, ON-units |
+
+A part may call a method of a later part through the abstract declarations at the top of
+`GenBase`: when a new method is called from an earlier part, javac asks for one.
+`AppendLoops` finds the loops that build a string with `S = S || x`, which the code
+generator keeps in a `StringBuilder` while they run.
 
 * Every scalar variable lives in a one-element array, a "cell", so arguments are passed by
   reference as PL/I requires. Array elements passed as arguments use copy-in/copy-out.
